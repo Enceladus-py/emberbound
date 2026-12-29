@@ -8,7 +8,8 @@
 //! a second Talk opens their screen: the Smith the Forge, the Quartermaster
 //! the equipment, the Alchemist the potions, the Tailor the Shop, the
 //! Chronicler the records, the Dragon keeper the dragons, and the realm gate
-//! the hero screen, where a run begins. The daily board shows today's
+//! the hero screen, where a run begins; the spark bowl leads to the ember vale
+//! (`crate::vale`) while its embers are gathered. The daily board shows today's
 //! challenge on a card first, and a second Talk sets out on it. On touch, tapping someone walks the
 //! hero over and starts the talk. Leaving any of those screens returns here,
 //! the hero still standing where they talked, and what was picked there shows:
@@ -22,7 +23,6 @@
 //! setting shows the old grid menu (`crate::main_menu`) instead. Menus only:
 //! nothing here runs in a run.
 
-mod chase;
 mod credits;
 pub(crate) mod guide;
 mod herd;
@@ -55,7 +55,7 @@ use crate::widgets::{
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<CampHero>()
         .init_resource::<DragonsReturn>()
-        .add_plugins((stage::plugin, credits::plugin, chase::plugin, herd::plugin, guide::plugin))
+        .add_plugins((stage::plugin, credits::plugin, herd::plugin, guide::plugin))
         // Before the stage is set: it stands the hero where this says.
         .add_systems(OnEnter(GameState::Hearth), spawn_camp.in_set(RunSetup::Reset))
         .add_systems(
@@ -66,7 +66,11 @@ pub(crate) fn plugin(app: &mut App) {
         )
         .add_systems(
             Update,
-            lift_veil.run_if(in_state(GameState::Hearth).or_else(in_state(GameState::Undercity))),
+            lift_veil.run_if(
+                in_state(GameState::Hearth)
+                    .or_else(in_state(GameState::Undercity))
+                    .or_else(in_state(GameState::EmberVale)),
+            ),
         )
         // After the menus have moved the focus for the frame.
         .add_systems(PostUpdate, keep_talk_focused.run_if(in_state(GameState::Hearth)));
@@ -122,8 +126,6 @@ pub struct CampHero {
     torches: u32,
     /// The place they were last in, whose name was shown.
     place: Option<PlaceId>,
-    /// The dragon chases sparks in the meadow (#650): nobody talks meanwhile.
-    playing: bool,
 }
 
 /// Who or where a tap sends the hero.
@@ -139,16 +141,9 @@ impl CampHero {
         self.head_for(Some(Goal::Npc(npc)));
     }
 
-    /// Starts the game in the meadow (#650), as the spark bowl does.
-    pub fn play(&mut self) {
-        self.playing = true;
-        self.talking = None;
-        self.head_for(None);
-    }
-
-    /// Who is near enough to talk to; nobody in the middle of a game.
+    /// Who is near enough to talk to.
     fn near(&self, hub: &HubTable, runs: u32) -> Option<NpcId> {
-        self.at.filter(|_| !self.playing).and_then(|at| hub.in_reach(at, runs))
+        self.at.and_then(|at| hub.in_reach(at, runs))
     }
 
     /// Whether they are where the last tap sent them.
@@ -252,7 +247,7 @@ struct DailyCard {
 }
 
 /// The screen talking to `npc` opens; none for the daily board, which starts
-/// today's challenge, and the spark bowl, which starts its game.
+/// today's challenge.
 pub(crate) fn opens(npc: NpcId) -> Option<GameState> {
     Some(match npc {
         NpcId::Smith => GameState::Forge,
@@ -264,7 +259,8 @@ pub(crate) fn opens(npc: NpcId) -> Option<GameState> {
         NpcId::Undercity => GameState::Undercity,
         NpcId::DragonKeeper => GameState::Dragons,
         NpcId::RealmGate => GameState::Heroes,
-        NpcId::NoticeBoard | NpcId::SparkBowl => return None,
+        NpcId::SparkBowl => GameState::EmberVale,
+        NpcId::NoticeBoard => return None,
     })
 }
 
@@ -341,7 +337,6 @@ fn spawn_camp(
     hero.head_for(None);
     // A screen visited is a talk ended: back here, they greet anew.
     hero.talking = None;
-    hero.playing = false;
     let runs = profile.camp_runs();
     commands.spawn(veil(GameState::Hearth));
     commands
@@ -761,9 +756,14 @@ fn talk(
     cues: &mut MessageWriter<GameCue>,
     (potions_return, dragons_return): (&mut PotionsReturn, &mut DragonsReturn),
     met: (&PlayerProfile, &mut CampGuide),
+    bowl_rests: bool,
 ) {
     let Some(npc) = near else { return };
     match hero.talking {
+        // Its bubble says for how long.
+        Some((NpcId::SparkBowl, _)) if npc == NpcId::SparkBowl && bowl_rests => {
+            cues.write(GameCue::UiTap);
+        }
         Some((talking, _)) if talking == npc => {
             // These two are also steps of other screens: say where back is.
             match npc {
@@ -773,7 +773,6 @@ fn talk(
             }
             match opens(npc) {
                 Some(screen) => _ = screens.write(ChangeScreen(screen)),
-                None if npc == NpcId::SparkBowl => hero.play(),
                 None => _ = daily.write(StartDaily),
             }
         }
@@ -828,6 +827,7 @@ fn choose(
     mut dragons_return: ResMut<DragonsReturn>,
     mut cues: MessageWriter<GameCue>,
     mut guide: ResMut<CampGuide>,
+    clock: Res<DailyRun>,
 ) {
     if guide.holds() {
         // The open page has the presses.
@@ -863,6 +863,7 @@ fn choose(
             &mut cues,
             returns,
             (&profile, &mut guide),
+            profile.flights.ready_in(clock.now, &tuning.bond.flight) > 0,
         );
     }
 }
@@ -1072,9 +1073,10 @@ fn turn_card(
 
 /// The bubble over whoever is in reach: their name, or their greeting once
 /// they talk; and the Talk button's caption.
-#[allow(clippy::type_complexity)]
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn show_bubble(
     tuning: Res<Tuning>,
+    clock: Res<DailyRun>,
     hero: Res<CampHero>,
     profile: Res<PlayerProfile>,
     language: Res<Language>,
@@ -1111,8 +1113,20 @@ fn show_bubble(
         let hidden = near == Some(npc) || covered;
         visibility.set_if_neq(if hidden { Visibility::Hidden } else { Visibility::Inherited });
     }
+    let rests = profile.flights.ready_in(clock.now, &tuning.bond.flight);
+    let at_bowl =
+        near == Some(NpcId::SparkBowl) && hero.talking.is_some_and(|(npc, _)| npc == NpcId::SparkBowl);
     for (mut text, mut color, is_bubble) in &mut texts {
         let (words, tint) = match (near, hero.talking, is_bubble) {
+            // The spark bowl tells when the next flight is, or what it adds to a streak.
+            (_, _, true) if at_bowl && rests > 0 => (crate::vale::rests(rests, lang), theme::PARCHMENT),
+            (_, _, true) if at_bowl && profile.flights.streak_at(clock.now, &tuning.bond.flight) > 0 => {
+                let streak = profile.flights.streak_at(clock.now, &tuning.bond.flight).saturating_add(1);
+                let bonus = tuning.bond.flight.streak_bonus(streak);
+                (say_with(lang, Key::FlightStreak, &[&streak, &bonus]), theme::PARCHMENT)
+            }
+            (_, _, false) if at_bowl && rests > 0 => (say(lang, Key::HubTalk), theme::MUTED),
+            (_, _, false) if at_bowl => (say(lang, Key::FlightGo), theme::XP),
             (Some(npc), Some((talking, line)), true) if talking == npc => {
                 (say(lang, Key::NpcGreeting(npc, line)), theme::PARCHMENT)
             }
@@ -1322,10 +1336,35 @@ pub(super) mod tests {
             press(&mut app, Item::Talk);
             match opens(npc) {
                 Some(screen) => assert_eq!(screens(&mut app), [ChangeScreen(screen)], "{npc:?}"),
-                None if npc == NpcId::SparkBowl => assert!(app.world().resource::<CampHero>().playing),
                 None => assert_eq!(npc, NpcId::NoticeBoard),
             }
         }
+    }
+
+    /// After a flight the bowl rests: it says for how long and leads nowhere,
+    /// then leads to the vale again.
+    #[test]
+    fn the_bowl_rests_after_a_flight() {
+        let mut app = app();
+        let now = 1_800_000_000;
+        let rules = app.world().resource::<Tuning>().bond.flight;
+        app.world_mut().resource_mut::<PlayerProfile>().flights.land(now, &rules);
+        app.world_mut().resource_mut::<DailyRun>().now = now + 60;
+        stand_by(&mut app, NpcId::SparkBowl);
+        press(&mut app, Item::Talk);
+        let bubble = |app: &mut App| {
+            let mut texts = app.world_mut().query_filtered::<&Text, With<BubbleText>>();
+            texts.single(app.world()).unwrap().0.clone()
+        };
+        let lang = app.world().resource::<Language>().0;
+        assert_eq!(bubble(&mut app), say_with(lang, Key::FlightRests, &[&3, &59]));
+        press(&mut app, Item::Talk);
+        assert!(screens(&mut app).is_empty());
+        app.world_mut().resource_mut::<DailyRun>().now = now + u64::from(rules.rest_hours) * 3_600;
+        app.update();
+        assert_eq!(bubble(&mut app), say_with(lang, Key::FlightStreak, &[&2, &rules.streak_bonus(2)]));
+        press(&mut app, Item::Talk);
+        assert_eq!(screens(&mut app), [ChangeScreen(GameState::EmberVale)]);
     }
 
     /// Every time the camp opens, it is covered while it is raised, however

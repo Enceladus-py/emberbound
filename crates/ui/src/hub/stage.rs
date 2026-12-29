@@ -503,8 +503,7 @@ fn fly_dragon(
 ) {
     let Some(at) = camp.at.map(Vec2::from) else { return };
     let ahead = ViewAngle::get().to_screen(hero.0).normalize_or(Vec2::X);
-    // In the meadow's game it flies where the hero ran (#650).
-    let goal = if camp.playing { at } else { beside_hero(|spot| tuning.hub.open(spot), at, ahead) };
+    let goal = beside_hero(|spot| tuning.hub.open(spot), at, ahead);
     flutter(&time, &library, (at, goal), to_world, dragon.into_inner());
 }
 

@@ -63,7 +63,7 @@ use emberbound_domain::potions::PotionId;
 use emberbound_domain::profile::{DragonId, GraphicsQuality, HeroId, Profile, RealmId};
 use emberbound_domain::realm::Realms;
 use emberbound_domain::roster::WeaponId;
-use emberbound_ui::{CampGuide, CampHero, GuidePage, SettingsTab, Visitor};
+use emberbound_ui::{CampGuide, CampHero, Flyer, GuidePage, SettingsTab, Visitor};
 
 /// One step of the tour.
 #[derive(Debug, Clone)]
@@ -141,8 +141,8 @@ enum Step {
     /// Walks the hero over to a foe's statue in the undercity, or to its shut
     /// gate, and waits until they are there.
     Statue(Option<Foe>),
-    /// Starts the game in the meadow, as the spark bowl does.
-    Chase,
+    /// Has the dragon over the ember vale fly by itself, or not.
+    FlyItself(bool),
     /// Walk the hero to a place in the camp or on its path.
     Stroll(f32, f32),
     /// Draw in this graphics quality.
@@ -292,13 +292,13 @@ fn camp() -> Vec<Step> {
     use NpcId::*;
     for npc in [SparkBowl, Quartermaster, Smith, RealmGate, NoticeBoard, Storyteller] {
         steps.extend([Step::Visit(npc), Step::Arrive, Step::Wait(SETTLE), shot(npc.slug())]);
-        if npc == SparkBowl {
-            steps.extend([Step::Chase, Step::Wait(80), shot("chase")]);
-        }
     }
     for npc in [Alchemist, Tailor, Chronicler, Undercity] {
         steps.extend([Step::Visit(npc), Step::Arrive, Step::Wait(SETTLE), shot(npc.slug())]);
     }
+    // The bowl's own place, the player a dragon there.
+    steps.extend([Step::Go(GameState::EmberVale), Step::FlyItself(true), Step::Wait(120), shot("vale")]);
+    steps.push(Step::FlyItself(false));
     // Down there, where most of the first hall was beaten by now.
     steps.extend([Step::Go(GameState::Undercity), Step::Wait(SETTLE), shot("undercity-hall")]);
     // Past a lesser foe, through the gates, to the last hall's tyrant.
@@ -317,7 +317,7 @@ fn camp() -> Vec<Step> {
     steps
 }
 
-/// The dragon meadow and its game (#650), and the hearts on the dragons' cards.
+/// The dragon meadow, the flight over the ember vale (#650), and the hearts on the dragons' cards.
 fn meadow() -> Vec<Step> {
     let shot = |name: &str| Step::Shot(format!("meadow-{name}"));
     let mut steps = vec![Step::Wait(60), Step::Go(GameState::Hearth), Step::Wait(60)];
@@ -326,19 +326,24 @@ fn meadow() -> Vec<Step> {
         Step::Arrive,
         Step::Wait(SETTLE),
         shot("bowl"),
-        Step::Chase,
+        Step::Go(GameState::EmberVale),
+        Step::Wait(SETTLE),
+        shot("vale"),
+        Step::FlyItself(true),
     ]);
-    steps.push(Step::Wait(90));
-    // Round and round, through whatever is lit there.
     for lap in 0..3 {
-        for (x, y) in [(-340.0, -40.0), (-390.0, -20.0), (-450.0, -5.0), (-400.0, 10.0)] {
-            steps.push(Step::Stroll(x, y));
-        }
-        steps.push(shot(&format!("chase-{lap}")));
+        steps.extend([Step::Wait(150), shot(&format!("flight-{lap}"))]);
     }
     steps.extend([
-        Step::Wait(1_320),
-        shot("result"),
+        Step::Wait(2_100),
+        shot("landed"),
+        Step::FlyItself(false),
+        Step::Go(GameState::Hearth),
+        Step::Wait(SETTLE),
+        Step::Visit(NpcId::SparkBowl),
+        Step::Arrive,
+        Step::Wait(SETTLE),
+        shot("bowl-rests"),
         Step::Played,
         Step::Go(GameState::Settings),
         Step::Wait(20),
@@ -1126,6 +1131,7 @@ fn menus(suffix: &str) -> Vec<Step> {
         (GameState::Achievements, "achievements"),
         (GameState::Scrolls, "scrolls"),
         (GameState::Undercity, "undercity"),
+        (GameState::EmberVale, "vale"),
         (GameState::Shop, "shop"),
         (GameState::Skins, "skins"),
         (GameState::Potions, "potions"),
@@ -1685,8 +1691,8 @@ fn run_tour(
             }
             visitor.arrived() || tour.frames > 1_200
         }
-        Step::Chase => {
-            camp.play();
+        Step::FlyItself(alone) => {
+            commands.queue(move |world: &mut World| world.resource_mut::<Flyer>().by_itself = alone);
             true
         }
         // As fast as the hero walks at 60 frames a second.

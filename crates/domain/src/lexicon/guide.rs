@@ -70,8 +70,8 @@ pub(super) fn introduction(npc: NpcId) -> [&'static str; 2] {
             "¤ karşılığı iksir kaynatırım. Yola çıkmadan kuşağına en çok üç tane koy. Orada bir şeye basman gerekmez: her biri işini kendi görür, bir kez, sonra biter.",
         ],
         NpcId::SparkBowl => [
-            "A bowl of embers, and your dragon's favourite game. Run and it chases the sparks behind you. A good game wins hearts, and each heart makes its breath a little stronger for good.",
-            "Köz dolu bir çanak, ejderinin de en sevdiği oyun. Sen koş, o ardından kıvılcım kovalasın. İyi bir oyun kalp kazandırır, her kalp nefesini kalıcı olarak biraz güçlendirir.",
+            "Look in and you are your dragon, over the ember vale. Embers turn into ¤, more for flights in a row, and a good flight wins hearts for a stronger breath. It fills again every four hours.",
+            "Çanağa bak, köz vadisinde ejderin sen ol. Közler ¤ olur, üst üste uçuşlarda daha çok. İyi uçuş, nefesini güçlendiren kalpler kazandırır. Vadi dört saatte bir yeniden dolar.",
         ],
         NpcId::Chronicler => [
             "I write down what you do: your best runs, all you have slain, and your achievements. Some of those pay ¤, so look in now and then.",

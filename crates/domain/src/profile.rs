@@ -201,6 +201,8 @@ pub struct Profile {
     pub scrolls: crate::scrolls::Scrolls,
     /// The bond with each dragon (#650), saved as `bond.<dragon>=<best>:<runs>`.
     pub bonds: BTreeMap<DragonId, crate::bond::Bond>,
+    /// The flights over the ember vale, saved as `flights=<last>:<streak>`.
+    pub flights: crate::flight::Flights,
     /// The foe that remembers the hero (#559), saved as
     /// `grudge=<kind>:<name>`; it comes back in the next run.
     pub grudge: Option<crate::grudge::Grudge>,
@@ -264,6 +266,7 @@ impl Default for Profile {
             slain: crate::bestiary::Slain::default(),
             scrolls: crate::scrolls::Scrolls::default(),
             bonds: BTreeMap::new(),
+            flights: crate::flight::Flights::default(),
             grudge: None,
             shade: None,
             best_run: None,
@@ -589,6 +592,31 @@ impl Profile {
     /// The bond with `dragon`: none yet if they never played or ran together.
     pub fn bond(&self, dragon: DragonId) -> crate::bond::Bond {
         self.bonds.get(&dragon).copied().unwrap_or_default()
+    }
+
+    /// Brings `dragon` home from a flight of `points` at `now` (seconds since
+    /// 1970): keeps its best, and pays the flight's gold and counts it, if the
+    /// vale's embers had gathered and it caught any. The gold is not counted as
+    /// earned by runs, like a duplicate item's.
+    pub fn land(
+        &mut self,
+        rules: &crate::bond::BondRules,
+        dragon: DragonId,
+        points: u32,
+        now: u64,
+    ) -> crate::flight::Landing {
+        let before = self.bond(dragon);
+        let mut after = before;
+        after.best = before.best.max(points);
+        if after != before {
+            self.bonds.insert(dragon, after);
+        }
+        let counts = points > 0 && self.flights.ready_in(now, &rules.flight) == 0;
+        let streak = if counts { self.flights.land(now, &rules.flight) } else { 0 };
+        let gold = if counts { rules.flight.pay(points, streak) } else { 0 };
+        self.gold = self.gold.saturating_add(gold);
+        let hearts = rules.hearts(after) - rules.hearts(before);
+        crate::flight::Landing { points, best: after.best, hearts, gold, streak }
     }
 
     /// Adds a finished run to the lifetime totals and weighs it against the

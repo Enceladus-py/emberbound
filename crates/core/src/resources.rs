@@ -491,6 +491,9 @@ pub struct DailyRun {
     pub today: u32,
     /// Seconds until the next day's daily, by the same clock.
     pub seconds_left: u32,
+    /// Seconds since 1970 by the same clock, kept fresh in the camp and the
+    /// ember vale, whose flights rest by it.
+    pub now: u64,
 }
 
 /// The boons currently on offer while in [`crate::RunPhase::ChoosingBoon`].

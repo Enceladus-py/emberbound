@@ -317,12 +317,14 @@ impl Mood {
         }
     }
 
-    /// The light on `screen`: the camp's or the undercity's own, or in a run its
+    /// The light on `screen`: the camp's, the undercity's or the ember vale's own, or in a run its
     /// `realm`'s.
     pub(crate) fn on(screen: GameState, realm: RealmId) -> Self {
         match screen {
             GameState::Hearth => Self::CAMP,
             GameState::Undercity => Self::HALLS,
+            // The sun is always going down over the ember vale.
+            GameState::EmberVale => Self::WOODS.at(SUNSET),
             _ => Self::of(realm),
         }
     }

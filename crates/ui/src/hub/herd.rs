@@ -1,6 +1,6 @@
 //! The dragons the player has but did not bring along live in the camp's
 //! meadow: each flies from spot to spot over the grass, rests, and turns to a
-//! hero who comes near or to the game being played. For the eye only.
+//! hero who comes near. For the eye only.
 
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
@@ -100,10 +100,9 @@ fn roam(
             look = Some(way);
         } else {
             resident.rest -= dt;
-            let near = |at: &Vec2| camp.playing || at.distance(resident.at) < NOTICE;
+            let near = |at: &Vec2| at.distance(resident.at) < NOTICE;
             look = hero_at.filter(near).map(|at| at - resident.at).or(look);
-            // Nobody flies into the game.
-            if resident.rest <= 0.0 && !camp.playing {
+            if resident.rest <= 0.0 {
                 resident.rest = rng.range(REST.0, REST.1);
                 if let Some(goal) = tuning.hub.spot_in(PlaceId::Meadow, || rng.range(-1.0, 1.0)) {
                     resident.goal = goal.into();

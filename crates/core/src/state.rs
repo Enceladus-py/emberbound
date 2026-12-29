@@ -31,6 +31,9 @@ pub enum GameState {
     Scrolls,
     /// The undercity (#549): a statue for every foe beaten.
     Undercity,
+    /// The ember vale (#650), where the spark bowl leads: the player flies the
+    /// dragon and gathers embers.
+    EmberVale,
     /// The Shop, reached from the main menu: looks bought with Dragon
     /// Scales, and the store's products.
     Shop,
@@ -141,7 +144,7 @@ pub enum BoonStep {
 }
 
 /// Ordered phases of `OnEnter(GameState::InRun)`, and of entering the camp
-/// ([`GameState::Hearth`]) and the undercity, which are drawn as a run's world is.
+/// ([`GameState::Hearth`]), the undercity and the ember vale, which are drawn as a run's world is.
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RunSetup {
     /// Run resources are reset (terrain generated, stats and progress zeroed).
@@ -150,9 +153,10 @@ pub enum RunSetup {
     Spawn,
 }
 
-/// The screens that show the world: a run, the Hearth camp (#424) and the
-/// undercity under it (#549).
-pub const WORLD_SCREENS: [GameState; 3] = [GameState::InRun, GameState::Hearth, GameState::Undercity];
+/// The screens that show the world: a run, the Hearth camp (#424), the
+/// undercity under it (#549) and the ember vale.
+pub const WORLD_SCREENS: [GameState; 4] =
+    [GameState::InRun, GameState::Hearth, GameState::Undercity, GameState::EmberVale];
 
 /// Whether the world is on screen ([`WORLD_SCREENS`]).
 pub fn world_shown(state: Option<Res<State<GameState>>>) -> bool {
@@ -201,5 +205,6 @@ pub(crate) fn register(app: &mut App) {
         .configure_sets(OnEnter(GameState::InRun), (RunSetup::Reset, RunSetup::Spawn).chain())
         // The camp is laid out the same way: its ground, then who stands on it.
         .configure_sets(OnEnter(GameState::Hearth), (RunSetup::Reset, RunSetup::Spawn).chain())
-        .configure_sets(OnEnter(GameState::Undercity), (RunSetup::Reset, RunSetup::Spawn).chain());
+        .configure_sets(OnEnter(GameState::Undercity), (RunSetup::Reset, RunSetup::Spawn).chain())
+        .configure_sets(OnEnter(GameState::EmberVale), (RunSetup::Reset, RunSetup::Spawn).chain());
 }

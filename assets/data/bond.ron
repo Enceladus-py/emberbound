@@ -1,28 +1,49 @@
-// The bond with each dragon friend (#650): a game in the camp's meadow and
-// runs played side by side earn it hearts, each once and for good. Every
+// The bond with each dragon friend (#650): flights over the ember
+// vale and runs played side by side earn it hearts, each once and for good. Every
 // build embeds this file; `sim --data <dir>` reads `<dir>/bond.ron` instead.
 (
-    // Points in one game for a bronze, a silver and a gold medal: a heart each.
+    // Points in one flight for a bronze, a silver and a gold medal: a heart each.
     medals: (15, 30, 50),
     // Runs together for a heart each, and the seconds one must last to count.
     runs: (3, 10),
     run_seconds: 60.0,
     // The share each heart adds to what the dragon's breath does.
     breath: 0.04,
-    // The game: the dragon chases sparks behind the hero.
-    chase: (
-        seconds: 30.0,
-        // How near a spark the dragon must fly, steps up the screen counted
-        // double.
-        reach: 20.0,
-        // Sparks at once, seconds between two, and how long one burns.
-        at_once: 3,
-        every: 0.45,
+    // The flight from the spark bowl: the player flies the dragon.
+    flight: (
+        seconds: 40.0,
+        // How far the vale reaches each way, the dragon's speed, and how
+        // quickly it answers.
+        half: (250.0, 115.0),
+        speed: 135.0,
+        answers: 5.0,
+        // How near an ember it must fly, steps up the screen counted double.
+        reach: 16.0,
+        // Trails at once, seconds between two, the embers of each, how far
+        // apart they hang and how long they burn.
+        trails: 3,
+        every: 3.2,
+        trail: 5,
+        apart: 26.0,
         burns: 5.0,
-        // Every fifth is golden: it circles, and is worth three.
-        golden_every: 5,
+        // Every third trail ends in a golden ember: it circles, and is worth
+        // three.
+        golden_every: 3,
         golden_worth: 3,
         golden_circle: 16.0,
         golden_turn: 2.4,
+        // The longest pause between two embers in a row; every tenth in a row
+        // is worth as much as a golden one.
+        chain_seconds: 1.5,
+        chain_every: 10,
+        // Hours until the embers gather again, and until a streak of flights
+        // is over: long enough for one flight a day.
+        rest_hours: 4,
+        streak_hours: 36,
+        // A flight pays 1 gold a point up to this, and so many percent more
+        // for each flight in a row before it, up to so many.
+        gold_most: 60,
+        streak_percent: 10,
+        streak_most: 5,
     ),
 )

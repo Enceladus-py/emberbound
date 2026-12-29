@@ -23,6 +23,7 @@ pub mod daily;
 pub mod dodge;
 pub mod economy;
 pub mod encounter;
+pub mod flight;
 pub mod forge;
 pub mod gear;
 pub mod grudge;

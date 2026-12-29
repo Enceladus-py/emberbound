@@ -98,7 +98,8 @@ pub(super) fn read_touches(
         } else if !screen.is_menu() && map_button.hits(position) {
             // The large map opens, and the fight waits.
             maps.write(OpenMap);
-        } else if layout.in_stick_zone(position) {
+        } else if layout.in_stick_zone(position) || screen.0 == GameState::EmberVale {
+            // Nothing but flying in the ember vale: the stick is wherever it is touched.
             if fingers.stick.is_none() {
                 fingers.stick = Some((id, anchor));
             }
@@ -314,6 +315,19 @@ mod tests {
             touch(&mut app, 1, TouchPhase::Ended, landed);
             assert_eq!(pad(&app).stick, None);
             assert_eq!(app.world().resource::<Fingers>().intent.movement, Vec2::ZERO);
+        }
+
+        /// Flying is all there is to do in the ember vale, so any thumb steers.
+        #[test]
+        fn a_finger_anywhere_flies_in_the_ember_vale() {
+            let mut app = app();
+            app.insert_state(GameState::EmberVale);
+            app.update();
+            let landed = Vec2::new(600.0, 150.0);
+            assert!(!PadLayout::for_window(SIZE).in_stick_zone(landed));
+            touch(&mut app, 1, TouchPhase::Started, landed);
+            touch(&mut app, 1, TouchPhase::Moved, landed + Vec2::new(radius(), 0.0));
+            assert_eq!(app.world().resource::<Fingers>().intent.movement, Vec2::X);
         }
 
         #[test]
