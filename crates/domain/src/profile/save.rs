@@ -125,6 +125,9 @@ impl Profile {
             lines.push(format!("bond.{}={}", dragon.slug(), bond.to_text()));
         }
 
+        if let Some(flights) = self.flights.to_text() {
+            lines.push(format!("flights={flights}"));
+        }
         if let Some(grudge) = self.grudge {
             lines.push(format!("grudge={}", grudge.slug()));
         }
@@ -168,6 +171,7 @@ impl Profile {
         let kept = unknown.lines.iter().filter(|(key, _)| match key.as_str() {
             "grudge" => self.grudge.is_none(),
             "shade" => self.shade.is_none(),
+            "flights" => self.flights.last.is_none(),
             _ => true,
         });
         lines.extend(kept.map(|(key, value)| format!("{key}={value}")));
@@ -289,6 +293,10 @@ impl Profile {
             "tutorial_done" => set_flag(&mut self.tutorial_done, value),
             "guide.story" => set_flag(&mut self.guide.story, value),
             "guide.met" => self.guide.met.extend(ids(value).filter_map(crate::hub::NpcId::from_slug)),
+            "flights" => match crate::flight::Flights::from_text(value) {
+                Some(flights) => self.flights = flights,
+                None => self.unknown.remember(key, value),
+            },
             "scales" => set(&mut self.scales, value),
             "heroes" => {
                 for slug in ids(value) {

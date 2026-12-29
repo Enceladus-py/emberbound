@@ -268,7 +268,7 @@ pub enum GameCue {
     Weather(emberbound_domain::weather::WeatherKind),
     /// A ribbon of the wishing tree was tied (`monsters`, #615).
     Wish,
-    /// The dragon caught a spark in the camp's meadow, its `streak`th (`ui`,
+    /// The dragon caught an ember over the ember vale, its `streak`th (`ui`,
     /// #650).
     Spark { streak: u8 },
     /// Lightning struck (`monsters`, #608).

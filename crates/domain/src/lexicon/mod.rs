@@ -440,17 +440,32 @@ pub enum Key {
     NpcName(NpcId),
     /// A part of the camp (#649), on its signpost and as the hero walks in.
     PlaceName(crate::hub::PlaceId),
-    /// The game in the meadow (#650): `{0}` sparks caught, `{1}` seconds left.
-    ChaseScore,
-    /// `{0}`: the sparks the dragon's next heart needs.
-    ChaseNext,
-    /// Every heart the game gives is won.
-    ChaseAll,
-    /// What a game came to: `{0}` sparks, `{1}` the most so far.
-    ChaseResult,
+    /// The flight over the ember vale (#650): the vale's name.
+    ValeName,
+    /// `{0}` points so far, `{1}` seconds left.
+    FlightScore,
+    /// `{0}` embers caught in a row.
+    FlightChain,
+    /// `{0}`: the points the dragon's next heart needs.
+    FlightNext,
+    /// Every heart a flight gives is won.
+    FlightAll,
+    /// What a flight came to: `{0}` points, `{1}` the most so far.
+    FlightResult,
     /// Hearts won: `{0}` the dragon, `{1}` how many, `{2}` how many percent
     /// stronger its breath is for them.
-    ChaseWon,
+    FlightWon,
+    /// `{0}`: the gold a flight pays.
+    FlightPaid,
+    /// `{0}` flights in a row, `{1}` the percent more gold for it.
+    FlightStreak,
+    /// `{0}` hours and `{1}` minutes until the next flight.
+    FlightRests,
+    /// Under the Talk button at the bowl: off to the vale.
+    FlightGo,
+    /// How to fly.
+    FlightHintKeys,
+    FlightHintTouch,
     /// One of their greetings, `0` to `MAX_GREETINGS - 1`.
     NpcGreeting(NpcId, u8),
     /// The camp's Talk button.
@@ -1175,11 +1190,19 @@ impl Key {
             Key::GearFound,
             Key::GearDuplicate,
             Key::HubTalk,
-            Key::ChaseScore,
-            Key::ChaseNext,
-            Key::ChaseAll,
-            Key::ChaseResult,
-            Key::ChaseWon,
+            Key::ValeName,
+            Key::FlightScore,
+            Key::FlightChain,
+            Key::FlightNext,
+            Key::FlightAll,
+            Key::FlightResult,
+            Key::FlightWon,
+            Key::FlightPaid,
+            Key::FlightStreak,
+            Key::FlightRests,
+            Key::FlightGo,
+            Key::FlightHintKeys,
+            Key::FlightHintTouch,
             Key::HubOpen,
             Key::HubHintKeys,
             Key::HubHintTouch,

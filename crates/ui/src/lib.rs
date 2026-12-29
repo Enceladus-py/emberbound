@@ -48,6 +48,7 @@ mod share;
 mod shop;
 mod skins;
 mod undercity;
+mod vale;
 // Run variety: synergies
 mod calendar;
 mod synergies;
@@ -61,6 +62,7 @@ pub use hub::CampHero;
 pub use hub::guide::{CampGuide, GuidePage};
 pub use settings::SettingsTab;
 pub use undercity::Visitor;
+pub use vale::Flyer;
 
 use bevy::prelude::*;
 
@@ -77,7 +79,7 @@ impl Plugin for UiPlugin {
             (settings::plugin, licences::plugin),
             forge::plugin,
             equipment::plugin,
-            (records::plugin, scrolls::plugin, undercity::plugin),
+            (records::plugin, scrolls::plugin, undercity::plugin, vale::plugin),
             achievements::plugin,
             heroes::plugin,
             dragons::plugin,

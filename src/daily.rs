@@ -17,8 +17,12 @@ impl Plugin for DailyPlugin {
         app.add_systems(Startup, keep_today)
             .add_systems(OnEnter(GameState::MainMenu), keep_today)
             // The camp may stay open past midnight.
-            .add_systems(Update, turn_day.run_if(in_state(GameState::Hearth)))
+            .add_systems(
+                Update,
+                turn_day.run_if(in_state(GameState::Hearth).or_else(in_state(GameState::EmberVale))),
+            )
             .add_systems(OnEnter(GameState::Hearth), keep_today.before(emberbound_core::RunSetup::Reset))
+            .add_systems(OnEnter(GameState::EmberVale), keep_today.before(emberbound_core::RunSetup::Reset))
             // From the camp's board or the main menu, or again from a daily's end screen.
             .add_systems(Update, start.run_if(not(in_state(GameState::InRun))))
             // Picking a run by hand plays an ordinary one.
@@ -62,18 +66,21 @@ fn start(mut asked: MessageReader<StartDaily>, mut queue: ResMut<CommandQueue>, 
     let today = day_of(now());
     let daily = Daily::of(today);
     queue.extend(commands(&daily));
-    *run = DailyRun { day: Some(daily.day), today, seconds_left: seconds_left(now()), ..default() };
+    *run =
+        DailyRun { day: Some(daily.day), today, seconds_left: seconds_left(now()), now: now(), ..default() };
 }
 
-/// Turns to the new day as it comes, so the board shows what it starts.
+/// Keeps the clock, and turns to the new day as it comes, so the board shows
+/// what it starts.
 fn turn_day(run: ResMut<DailyRun>) {
-    if run.today != day_of(now()) {
+    if run.now != now() {
         keep_today(run);
     }
 }
 
 fn keep_today(mut run: ResMut<DailyRun>) {
     let now = now();
+    run.now = now;
     run.today = day_of(now);
     run.seconds_left = seconds_left(now);
 }
@@ -85,7 +92,7 @@ fn seconds_left(unix_seconds: u64) -> u32 {
 }
 
 fn forget(mut run: ResMut<DailyRun>) {
-    *run = DailyRun { today: run.today, seconds_left: run.seconds_left, ..default() };
+    *run = DailyRun { today: run.today, seconds_left: run.seconds_left, now: run.now, ..default() };
 }
 
 #[cfg(test)]

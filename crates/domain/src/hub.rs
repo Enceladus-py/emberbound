@@ -45,7 +45,7 @@ slug_id! {
         Storyteller => "storyteller",
         /// The stairs down to the undercity (#549).
         Undercity => "undercity",
-        /// The bowl of embers in the meadow: the dragon's game (#650).
+        /// The bowl of embers in the meadow: the way to the ember vale (#650).
         SparkBowl => "spark_bowl",
     }
 }
@@ -664,7 +664,7 @@ fn to_segment(at: (f32, f32), start: (f32, f32), end: (f32, f32)) -> f32 {
 }
 
 /// A steady roll in 0..100 for a tile.
-fn scatter(x: i32, y: i32) -> u32 {
+pub(crate) fn scatter(x: i32, y: i32) -> u32 {
     let mut n = (x as u32).wrapping_mul(0x9e37_79b1) ^ (y as u32).wrapping_mul(0x85eb_ca77);
     n = (n ^ (n >> 15)).wrapping_mul(0x2c1b_3c6d);
     (n ^ (n >> 13)) % 100

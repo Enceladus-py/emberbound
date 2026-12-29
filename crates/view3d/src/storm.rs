@@ -59,7 +59,9 @@ pub(crate) fn blow(
     mut images: ResMut<Assets<Image>>,
     mut commands: Commands,
 ) {
-    let Some(now) = stats.weather.now.filter(|_| *screen.get() != GameState::Undercity) else {
+    let Some(now) =
+        stats.weather.now.filter(|_| !matches!(screen.get(), GameState::Undercity | GameState::EmberVale))
+    else {
         for (speck, _) in &specks {
             commands.entity(speck).despawn();
         }

@@ -74,7 +74,7 @@ fn aspect_of(window: Option<&Window>) -> f32 {
 }
 
 /// Fits the view to the window's shape (see [`view_height`]), and to the camp
-/// (and the undercity's halls, as wide) while the hero is there.
+/// (and the undercity's halls and the ember vale, as wide) while the hero is there.
 fn fit_view(
     window: Query<&Window, With<PrimaryWindow>>,
     screen: Res<State<GameState>>,
@@ -82,7 +82,7 @@ fn fit_view(
 ) {
     let aspect = aspect_of(window.single().ok());
     let run = view_height(aspect);
-    let height = if matches!(screen.get(), GameState::Hearth | GameState::Undercity) {
+    let height = if matches!(screen.get(), GameState::Hearth | GameState::Undercity | GameState::EmberVale) {
         camp_view_height(run, aspect)
     } else {
         run

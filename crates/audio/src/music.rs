@@ -137,6 +137,7 @@ pub(crate) fn wanted(screen: &GameState, realm: RealmId, fight: Option<DragonPha
         | GameState::Achievements
         | GameState::Scrolls
         | GameState::Undercity
+        | GameState::EmberVale
         | GameState::Shop
         | GameState::Skins
         | GameState::Potions
@@ -300,6 +301,7 @@ mod tests {
             GameState::Achievements,
             GameState::Scrolls,
             GameState::Undercity,
+            GameState::EmberVale,
             GameState::Shop,
             GameState::Skins,
             GameState::Potions,
