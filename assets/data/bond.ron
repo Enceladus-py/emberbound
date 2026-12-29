@@ -19,7 +19,7 @@
         answers: 5.0,
         // How near an ember it must fly, steps up the screen counted double.
         reach: 16.0,
-        // Trails at once, seconds between two, the embers of each, how far
+        // Trails at once, seconds between two (the next comes at once when none is left), the embers of each, how far
         // apart they hang and how long they burn.
         trails: 3,
         every: 3.2,

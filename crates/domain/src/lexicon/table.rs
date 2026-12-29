@@ -507,7 +507,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         FlightNext => ["{0} embers win a heart", "{0} köz bir kalp kazandırır"],
         FlightAll => ["Every heart of the vale is won", "Vadinin bütün kalpleri kazanıldı"],
         FlightResult => ["Embers {0} - best {1}", "Köz {0} - en iyi {1}"],
-        FlightWon => ["{0}: +{1} heart, breath +{2}% for good", "{0}: +{1} kalp, nefesi kalıcı olarak +%{2}"],
+        FlightWon => ["{0}: hearts +{1}, breath +{2}% for good", "{0}: +{1} kalp, nefesi kalıcı olarak +%{2}"],
         FlightPaid => ["Brought home: ¤{0}", "Eve getirdiğin: ¤{0}"],
         FlightStreak => ["Flight streak {0}: ¤ +{1}%", "Uçuş serisi {0}: ¤ +%{1}"],
         FlightRests => ["The embers gather again in {0}h {1}m", "Közler {0}sa {1}dk sonra yine toplanır"],

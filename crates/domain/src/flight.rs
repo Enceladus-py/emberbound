@@ -106,23 +106,22 @@ impl FlightRules {
         math::hypot(at.0 / self.half.0, at.1 / self.half.1)
     }
 
-    /// The vale's ground: open grass and flowers with two ponds, woods all
-    /// round. `to_screen` turns a step across the ground into the vale's units.
+    /// The vale's ground: open grass and flowers with two patches of earth the
+    /// embers scorched, woods all round. `to_screen` turns a step across the ground into the vale's units.
     pub fn ground(&self, to_screen: impl Fn((f32, f32)) -> (f32, f32)) -> WorldMap {
         let middle = middle();
         let side = MAP_TILES as i32;
         let tiles = (0..side).flat_map(|y| (0..side).map(move |x| (x, y))).map(|(x, y)| {
             let centre = WorldMap::tile_center(x, y);
             let at = to_screen((centre.0 - middle.0, centre.1 - middle.1));
-            let pond = PONDS
+            let scorched = SCORCHED
                 .iter()
                 .map(|&((px, py), (w, h))| math::hypot((at.0 - px) / w, (at.1 - py) / h))
                 .fold(f32::INFINITY, f32::min);
             match (self.out(at), crate::hub::scatter(x, y)) {
                 (out, 0..=61) if out > WOODS => Tile::Tree,
                 (out, 62..=67) if out > WOODS => Tile::Rock,
-                _ if pond < 1.0 => Tile::Water,
-                _ if pond < SHORE => Tile::Sand,
+                _ if scorched < 1.0 => Tile::Sand,
                 (_, 0..=30) => Tile::Flowers,
                 (_, 31..=56) => Tile::TallGrass,
                 _ => Tile::Grass,
@@ -138,10 +137,9 @@ pub const MAP_TILES: u32 = 112;
 /// Where the woods begin, as a share of the oval: past where the dragon's wings
 /// reach.
 const WOODS: f32 = 1.2;
-/// The ponds: their middles and how far they reach; and how far their shore
-/// does, as a share of that.
-const PONDS: [((f32, f32), (f32, f32)); 2] = [((-120.0, 34.0), (62.0, 26.0)), ((112.0, -38.0), (70.0, 30.0))];
-const SHORE: f32 = 1.35;
+/// The scorched patches: their middles and how far they reach.
+const SCORCHED: [((f32, f32), (f32, f32)); 2] =
+    [((-120.0, 34.0), (50.0, 20.0)), ((112.0, -38.0), (58.0, 24.0))];
 
 /// The middle of the vale's map, in the world.
 pub fn middle() -> (f32, f32) {
@@ -252,7 +250,8 @@ impl Flight {
         let caught = self.catch(rules);
         let burning = |trail: u32| self.embers.iter().any(|ember| ember.trail == trail);
         let trails = (1..=self.laid).rev().take(rules.trails).filter(|&trail| burning(trail)).count();
-        if self.due <= 0.0 && trails < rules.trails && !self.over() {
+        // The last ember caught, the next trail lights at once: nobody waits.
+        if (self.due <= 0.0 || self.embers.is_empty()) && trails < rules.trails && !self.over() {
             self.lay(rules, &mut dice);
         }
         caught
@@ -440,6 +439,20 @@ mod tests {
         assert!(!idle.over() && !idle.begun(), "the clock waits for the first push");
     }
 
+    /// However quick the dragon, there is always an ember to fly for.
+    #[test]
+    fn the_vale_is_never_empty() {
+        let rules = rules();
+        let mut rng = TestRng(7);
+        let mut flight = Flight::new(&rules);
+        while !flight.over() {
+            let to = flight.embers.first().map_or((1.0, 0.0), |ember| ember.at(&rules));
+            flight.at = to;
+            flight.step(1.0 / 60.0, (1.0, 0.0), &rules, || rng.range(-1.0, 1.0));
+            assert!(flight.over() || !flight.embers.is_empty(), "{} s left", flight.left);
+        }
+    }
+
     /// Flying is a treat between runs, no way round them: a minute of it pays
     /// about what a minute of a first run does, and a whole day of flights at
     /// the longest streak less than one cleared realm.
@@ -470,6 +483,8 @@ mod tests {
         flight.begun = true;
         flight.due = f32::INFINITY;
         flight.embers = (0..rules.chain_every).map(ember).collect();
+        // One burns out of reach, so that no other trail is lit.
+        flight.embers.push(Ember { home: (200.0, 0.0), age: -60.0, ..ember(99) });
         assert_eq!(flight.step(0.01, (0.0, 0.0), &rules, || 0.0), rules.chain_every);
         assert_eq!(flight.points, rules.chain_every - 1 + rules.golden_worth);
         assert_eq!(flight.chain, rules.chain_every);
@@ -545,7 +560,7 @@ mod tests {
     }
 
     #[test]
-    fn the_vale_is_open_with_ponds_and_woods_round_it() {
+    fn the_vale_is_open_with_woods_round_it() {
         let rules = rules();
         let map = rules.ground(|step| step);
         let middle = MAP_TILES as i32 / 2;
@@ -556,6 +571,6 @@ mod tests {
                 .filter(|&(x, y)| map.tile(x, y) == wanted)
                 .count()
         };
-        assert!(count(Tile::Water) > 20 && count(Tile::Tree) > 1_000);
+        assert!(count(Tile::Sand) > 20 && count(Tile::Tree) > 1_000);
     }
 }
