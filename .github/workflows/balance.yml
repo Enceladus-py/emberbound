@@ -1,10 +1,7 @@
 name: Balance
 
-# Plays `sim balance` on CI, where the native build has its system libraries,
-# for branches that try tuning (`balance/...`) or by hand. The report lands
-# in the job summary. Informs only: it never gates a merge.
+# Measurement only, on `balance/...` branches: never merged.
 on:
-  workflow_dispatch:
   push:
     branches: ['balance/**']
 
@@ -12,13 +9,16 @@ permissions:
   contents: read
 
 jobs:
-  balance:
-    name: Balance report
+  probe:
+    name: Scenario probe
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release -p emberbound --no-default-features --features unlocked --bin sim
-      - name: Balance report
-        run: bash scripts/balance/report.sh | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: cargo build --profile sim -p emberbound --no-default-features --features unlocked --bin sim
+      - run: bash scripts/balance/probe.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: probe
+          path: probe/
