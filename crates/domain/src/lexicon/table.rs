@@ -213,7 +213,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         BeginRun => ["Begin", "Başla"],
         StatHealth => ["Health", "Can"],
         StatSpeed => ["Speed", "Hız"],
-        StatArmor => ["Armor", "Zırh"],
+        StatAttack => ["Attack", "Saldırı"],
         SignatureMove => ["Signature", "Özel hamle"],
         ComingSoon => ["Coming soon", "Yakında"],
         RealmLocked => ["Locked: {0}/{1} objectives in {2}", "Kilitli: {2} diyarında {0}/{1} görev"],
@@ -1266,10 +1266,10 @@ fn gear_blurb(item: GearId) -> [&'static str; 2] {
             "+8% movement speed, and your special move leaves a trail of fire",
             "+%8 hareket hızı; özel hamlen ardında ateşten iz bırakır",
         ],
-        GearId::IronBracers => ["+0.5 armor", "+0,5 zırh"],
+        GearId::IronBracers => ["+1 armor", "+1 zırh"],
         GearId::ThornguardBracers => [
-            "+0.5 armor, and monsters that touch you take 5 damage",
-            "+0,5 zırh ve sana dokunan canavarlar 5 hasar alır",
+            "+1 armor, and monsters that touch you take 5 damage",
+            "+1 zırh ve sana dokunan canavarlar 5 hasar alır",
         ],
         GearId::FuryBracers => [
             "Attack 8% faster, and faster still for each fresh kill",
@@ -1299,7 +1299,7 @@ fn gear_blurb(item: GearId) -> [&'static str; 2] {
             ["+3% movement speed, +3 pickup reach", "+%3 hareket hızı, +3 toplama menzili"]
         }
         GearId::SoftSoles => ["Your special move recharges 3% faster", "Özel hamlen %3 daha hızlı dolar"],
-        GearId::MarshWaders => ["+0.5 armor", "+0,5 zırh"],
+        GearId::MarshWaders => ["+1 armor", "+1 zırh"],
         GearId::DuneRunners => [
             "+5% movement speed, your special move recharges 4% faster",
             "+%5 hareket hızı, özel hamlen %4 daha hızlı dolar",
@@ -1307,16 +1307,16 @@ fn gear_blurb(item: GearId) -> [&'static str; 2] {
         GearId::ShadowTreads => {
             ["Your special move recharges 10% faster", "Özel hamlen %10 daha hızlı dolar"]
         }
-        GearId::IronGreaves => ["+1 armor, 4% slower", "+1 zırh, %4 daha yavaş"],
+        GearId::IronGreaves => ["+2 armor, 4% slower", "+2 zırh, %4 daha yavaş"],
         GearId::StormStriders => [
             "+10% movement speed, and lightning strikes near you",
             "+%10 hareket hızı; yakınına yıldırımlar düşer",
         ],
-        GearId::LeatherBracers => ["+0.3 armor", "+0,3 zırh"],
+        GearId::LeatherBracers => ["+5 max health", "+5 azami can"],
         GearId::CordWraps => ["Attacks 2% faster", "%2 daha hızlı saldırı"],
-        GearId::ScaleBracers => ["+0.8 armor", "+0,8 zırh"],
+        GearId::ScaleBracers => ["+1 armor, +3 max health", "+1 zırh, +3 azami can"],
         GearId::HunterBracers => ["+3% critical chance, +3% reach", "+%3 kritik vuruş şansı, +%3 menzil"],
-        GearId::BloodBracers => ["+5% attack damage, -0.3 armor", "+%5 saldırı hasarı, -0,3 zırh"],
+        GearId::BloodBracers => ["+5% attack damage, -4 max health", "+%5 saldırı hasarı, -4 azami can"],
         GearId::WardenBracers => ["+1 armor, +6 max health", "+1 zırh, +6 azami can"],
         GearId::AshenGauntlets => [
             "+8% attack damage, and your blows set foes alight",

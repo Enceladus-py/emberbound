@@ -85,7 +85,8 @@ const LINE_HEIGHT: f32 = 1.2;
 /// What a full stat bar stands for.
 const FULL_HEALTH: f32 = 200.0;
 const FULL_SPEED: f32 = 120.0;
-const FULL_ARMOR: f32 = 10.0;
+/// Damage a second of the weapon in hand.
+const FULL_ATTACK: f32 = 60.0;
 
 /// Set when Equipment is pressed, so the screen reopens with focus there
 /// when the Equipment screen's Back returns to it.
@@ -487,6 +488,7 @@ fn card(shown: Browse, lively: bool, library: &SpriteLibrary, shop: &Shop, lang:
         timer: Timer::from_seconds(FIRST_STRIKE_SECONDS, TimerMode::Once),
     };
     let spec = shop.roster.heroes.get(&hero).copied();
+    let attack = shop.roster.weapons.get(&shown.weapon).map(|weapon| weapon.damage_per_second());
     let stat = |key: Key, value: Option<f32>, full: f32, color: Color| {
         stat_bar(say(lang, key), value.map_or(0.0, |value| value / full), color)
     };
@@ -539,7 +541,7 @@ fn card(shown: Browse, lively: bool, library: &SpriteLibrary, shop: &Shop, lang:
             (label(say(lang, Key::HeroEpithet(hero)), font::SMALL, theme::MUTED), CardDetail),
             (stat(Key::StatHealth, spec.map(|spec| spec.max_health), FULL_HEALTH, theme::HEALTH), CardDetail),
             (stat(Key::StatSpeed, spec.map(|spec| spec.move_speed), FULL_SPEED, theme::FROST), CardDetail),
-            (stat(Key::StatArmor, spec.map(|spec| spec.armor), FULL_ARMOR, theme::MOSS), CardDetail),
+            (stat(Key::StatAttack, attack, FULL_ATTACK, theme::FLAME), CardDetail),
             (
                 label(
                     format!("{}: {}", say(lang, Key::SignatureMove), say(lang, Key::Signature(signature))),

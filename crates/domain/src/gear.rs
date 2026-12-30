@@ -835,6 +835,18 @@ mod tests {
         }
     }
 
+    /// A blow's damage is rounded once armor is taken off it, so part of a
+    /// point would often change nothing.
+    #[test]
+    fn armor_on_gear_comes_in_whole_points() {
+        for spec in &GearTable::shipped().gear {
+            for effect in spec.effects.iter().filter(|effect| effect.stat == Stat::Armor) {
+                let Change::Plus(points) = effect.change else { panic!("{:?} adds no armor", spec.item) };
+                assert!(points >= 1.0 && points.fract() == 0.0, "{:?}: {points}", spec.item);
+            }
+        }
+    }
+
     #[test]
     fn equipped_items_change_the_starting_stats() {
         let base = HeroStats::default();

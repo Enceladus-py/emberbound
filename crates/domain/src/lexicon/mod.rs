@@ -206,7 +206,7 @@ pub enum Key {
     BeginRun,
     StatHealth,
     StatSpeed,
-    StatArmor,
+    StatAttack,
     SignatureMove,
     ComingSoon,
     Selected,
@@ -964,7 +964,7 @@ impl Key {
         };
         use Key::{
             BeginRun, BondLabel, BreathLabel, ComingSoon, ElderLabel, Hero, HeroEpithet, MenuDragons,
-            MenuHeroes, MenuRealms, NextStep, ReadyStep, Selected, SignatureBlurb, SignatureMove, StatArmor,
+            MenuHeroes, MenuRealms, NextStep, ReadyStep, Selected, SignatureBlurb, SignatureMove, StatAttack,
             StatHealth, StatSpeed, SwipeHint, UnlockFor, Weapon,
         };
         let mut keys = vec![
@@ -995,7 +995,7 @@ impl Key {
             BeginRun,
             StatHealth,
             StatSpeed,
-            StatArmor,
+            StatAttack,
             SignatureMove,
             ComingSoon,
             Selected,

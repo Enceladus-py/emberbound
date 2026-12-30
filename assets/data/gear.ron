@@ -63,12 +63,13 @@
                 (stat: DashTrailDamage, change: Plus(5.0)),
             ],
         ),
-        // Bracers: guard and pace.
-        (item: IronBracers, rarity: Common, effects: [(stat: Armor, change: Plus(0.5))]),
+        // Bracers: guard and pace. Armor comes in whole points: a blow's damage is
+        // rounded once armor is taken off, so less than a point often does nothing.
+        (item: IronBracers, rarity: Common, effects: [(stat: Armor, change: Plus(1.0))]),
         (
             item: ThornguardBracers,
             rarity: Epic,
-            effects: [(stat: Thorns, change: Plus(5.0)), (stat: Armor, change: Plus(0.5))],
+            effects: [(stat: Thorns, change: Plus(5.0)), (stat: Armor, change: Plus(1.0))],
         ),
         (
             item: FuryBracers,
@@ -95,16 +96,16 @@
         (item: PhoenixAmulet, rarity: Legendary, effects: [(stat: MaxHealth, change: Plus(10.0)), (stat: WardSeconds, change: Set(25.0))]),
         (item: TravelerBoots, rarity: Common, effects: [(stat: MoveSpeed, change: Times(1.03)), (stat: PickupRadius, change: Plus(3.0))]),
         (item: SoftSoles, rarity: Common, effects: [(stat: DashCooldown, change: Times(0.97), at_least: Some(0.3))]),
-        (item: MarshWaders, rarity: Rare, effects: [(stat: Armor, change: Plus(0.5))]),
+        (item: MarshWaders, rarity: Rare, effects: [(stat: Armor, change: Plus(1.0))]),
         (item: DuneRunners, rarity: Rare, effects: [(stat: MoveSpeed, change: Times(1.05)), (stat: DashCooldown, change: Times(0.96), at_least: Some(0.3))]),
         (item: ShadowTreads, rarity: Epic, effects: [(stat: DashCooldown, change: Times(0.9), at_least: Some(0.3))]),
-        (item: IronGreaves, rarity: Epic, effects: [(stat: Armor, change: Plus(1.0)), (stat: MoveSpeed, change: Times(0.96))]),
+        (item: IronGreaves, rarity: Epic, effects: [(stat: Armor, change: Plus(2.0)), (stat: MoveSpeed, change: Times(0.96))]),
         (item: StormStriders, rarity: Legendary, effects: [(stat: MoveSpeed, change: Times(1.1)), (stat: ThunderDamage, change: Plus(10.0))]),
-        (item: LeatherBracers, rarity: Common, effects: [(stat: Armor, change: Plus(0.3))]),
+        (item: LeatherBracers, rarity: Common, effects: [(stat: MaxHealth, change: Plus(5.0))]),
         (item: CordWraps, rarity: Common, effects: [(stat: AttackCooldown, change: Times(0.98), at_least: Some(0.12))]),
-        (item: ScaleBracers, rarity: Rare, effects: [(stat: Armor, change: Plus(0.8))]),
+        (item: ScaleBracers, rarity: Rare, effects: [(stat: Armor, change: Plus(1.0)), (stat: MaxHealth, change: Plus(3.0))]),
         (item: HunterBracers, rarity: Rare, effects: [(stat: CritChance, change: Plus(0.03), at_most: Some(1.0)), (stat: AttackReach, change: Times(1.03))]),
-        (item: BloodBracers, rarity: Rare, effects: [(stat: Damage, change: Times(1.05)), (stat: Armor, change: Plus(-0.3), at_least: Some(0.0))]),
+        (item: BloodBracers, rarity: Rare, effects: [(stat: Damage, change: Times(1.05)), (stat: MaxHealth, change: Plus(-4.0), at_least: Some(1.0))]),
         (item: WardenBracers, rarity: Epic, effects: [(stat: Armor, change: Plus(1.0)), (stat: MaxHealth, change: Plus(6.0))]),
         (item: AshenGauntlets, rarity: Legendary, effects: [(stat: Damage, change: Times(1.08)), (stat: SmoulderDamage, change: Plus(3.0))]),
     ],
