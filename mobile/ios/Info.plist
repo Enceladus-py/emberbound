@@ -44,6 +44,9 @@
             </array>
         </dict>
     </dict>
+    <!-- Only the system's own HTTPS, which Apple asks no papers for. -->
+    <key>ITSAppUsesNonExemptEncryption</key>
+    <false/>
     <key>LSRequiresIPhoneOS</key>
     <true/>
     <key>UIDeviceFamily</key>
