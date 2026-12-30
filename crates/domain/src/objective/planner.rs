@@ -66,25 +66,6 @@ impl ObjectivePlanner {
         RunObjectives(drawn)
     }
 
-    /// Draws exactly `kinds`, in that order, each with its numbers and one
-    /// of its titles, as [`ObjectivePlanner::roll`] would draw it; a kind
-    /// this run can't have (nothing to hunt, no walkable ground for what
-    /// it places) is left out. Weights and `per_run` play no part: the
-    /// caller (a daily challenge's orders, say) has already chosen.
-    pub fn roll_kinds(
-        rules: &ObjectiveRules,
-        monsters: &[MonsterKind],
-        ground: &dyn TileSource,
-        rng: &mut dyn RandomSource,
-        kinds: &[ObjectiveKind],
-    ) -> RunObjectives {
-        let mut drawn = Vec::new();
-        for &kind in kinds {
-            drawn.extend(Self::apart(kind, rules, monsters, ground, rng, &drawn));
-        }
-        RunObjectives(drawn)
-    }
-
     /// Puts a new objective in the place of each one done or missed (#603),
     /// each of a kind not on the list, neither open nor just gone. What
     /// they place lies as far from the hero's tile `hero` as a run's first
@@ -643,23 +624,6 @@ mod tests {
             assert_eq!(objectives.0.len(), 3, "seed {seed}");
             assert!(objectives.places().is_empty(), "seed {seed}: {objectives:?}");
         }
-    }
-
-    #[test]
-    fn roll_kinds_draws_exactly_the_kinds_asked_for_in_order() {
-        let rules = ObjectiveRules::shipped();
-        let asked = [ObjectiveKind::Keen, ObjectiveKind::Relic, ObjectiveKind::Hunter, ObjectiveKind::Ascent];
-        for seed in 1..60 {
-            let draw = ObjectivePlanner::roll_kinds(&rules, &MONSTERS, &meadow(200), &mut rng(seed), &asked);
-            assert_eq!(kinds(&draw), asked, "seed {seed}");
-            assert!(draw.0.iter().all(|state| state.title < state.objective.kind().titles()));
-            let again = ObjectivePlanner::roll_kinds(&rules, &MONSTERS, &meadow(200), &mut rng(seed), &asked);
-            assert_eq!(draw, again, "the same seed draws the same");
-        }
-        // One the run can't have is left out, and the rest still come.
-        let draw = ObjectivePlanner::roll_kinds(&rules, &[], &meadow(200), &mut rng(3), &asked);
-        assert_eq!(kinds(&draw), [ObjectiveKind::Keen, ObjectiveKind::Relic, ObjectiveKind::Ascent]);
-        assert!(ObjectivePlanner::roll_kinds(&rules, &MONSTERS, &meadow(200), &mut rng(3), &[]).0.is_empty());
     }
 
     #[test]

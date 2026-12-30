@@ -50,7 +50,7 @@ mod tests {
     use emberbound_domain::shade::Shade;
 
     use super::*;
-    use emberbound_core::{CommandQueue, DailyRun, GameState, PlayerProfile};
+    use emberbound_core::{CommandQueue, GameState, PlayerProfile};
 
     const HELD: Shade = Shade { weapon: WeaponId::Longbow, boon: Boon::KeenEye };
 
@@ -61,11 +61,10 @@ mod tests {
         }
     }
 
-    /// A run (from `day`'s daily, if given) whose profile holds `held`.
-    fn run(held: Option<Shade>, day: Option<u32>) -> App {
+    /// A run whose profile holds `held`.
+    fn run(held: Option<Shade>) -> App {
         let mut app = crate::headless_gameplay();
         app.world_mut().resource_mut::<PlayerProfile>().shade = held;
-        app.world_mut().resource_mut::<DailyRun>().day = day;
         play(&mut app, &[Command::StartRun { seed: Some(3) }]);
         app
     }
@@ -88,7 +87,7 @@ mod tests {
 
     #[test]
     fn beaten_it_gives_back_its_kut_and_rests() {
-        let mut app = run(Some(HELD), None);
+        let mut app = run(Some(HELD));
         play(&mut app, &[Command::SetBalbal]);
         let stone = app.world().resource::<RunStats>().shade.stone.expect("a stone stands");
         play(&mut app, &[Command::Teleport { pos: stone }]);
@@ -105,19 +104,11 @@ mod tests {
     #[test]
     fn a_hero_who_falls_late_enough_leaves_their_own() {
         for (after, left) in [(10.0, Some(HELD)), (100.0, Some(Shade { boon: Boon::Fleetfoot, ..HELD }))] {
-            let mut app = run(Some(HELD), None);
+            let mut app = run(Some(HELD));
             play(&mut app, &[Command::GrantBoon { boon: Boon::Fleetfoot }]);
             let weapon = app.world().resource::<HeroState>().weapon;
             let left = left.map(|shade| if after > 60.0 { Shade { weapon, ..shade } } else { shade });
             assert_eq!(fall(&mut app, after), left);
         }
-    }
-
-    #[test]
-    fn a_daily_has_no_stone_and_leaves_none() {
-        let mut app = run(Some(HELD), Some(100));
-        assert_eq!(app.world().resource::<RunStats>().shade.held, None);
-        play(&mut app, &[Command::GrantBoon { boon: Boon::Fleetfoot }]);
-        assert_eq!(fall(&mut app, 100.0), Some(HELD));
     }
 }

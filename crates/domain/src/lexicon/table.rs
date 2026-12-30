@@ -10,6 +10,7 @@ use crate::boons::{self, Boon};
 use crate::gear::{self, GearId, Slot};
 use crate::grudge::GrudgeName as Vengeful;
 use crate::looks::{Dye, Skin, SkinTier};
+use crate::missions::Deed;
 use crate::potions::PotionId;
 use crate::profile::{DragonId, HeroId, RealmId};
 use crate::roster::{Signature as Move, WeaponId};
@@ -339,27 +340,24 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         ScrollPicked => ["Scroll: {0}", "Parşömen: {0}"],
         ScrollSpare => ["Old scroll, sold +¤{0}", "Eski parşömen, satıldı +¤{0}"],
         ScrollsThisRun => ["New scrolls: {0}", "Yeni parşömen: {0}"],
-        MenuDaily => ["Daily challenge", "Günün sınavı"],
+        MenuDaily => ["Daily missions", "Günlük görevler"],
         TrialOff => ["No trial", "Sınavsız"],
         TrialLevel => ["Ember Trial {0}", "Köz Sınavı {0}"],
         TrialLocked => ["Trials: clear it first", "Sınav: önce temizle"],
-        DailyStreak => ["{0} days in a row", "{0} gün üst üste"],
-        DailyNewBest => ["Today's best!", "Günün rekoru!"],
-        DailyNextIn => ["Done! Next in {0}h {1}m", "Tamam! Yenisi {0}sa {1}dk sonra"],
+        DailyNextIn => ["All done! New ones in {0}h {1}m", "Hepsi tamam! Yenileri {0}sa {1}dk sonra"],
         DailyKeepStreak => ["Keep your {0}-day streak", "{0} günlük seriyi sürdür"],
-        DailyToday => ["Today: {0}", "Bugün: {0}"],
-        DailyTodayTwist => ["Today: {0}, with {1}", "Bugün: {0}, {1} ile"],
-        DailyTodayOrders => ["Today: 3 orders in {0}", "Bugün: {0}, 3 buyruk"],
-        DailyOrdersTitle => ["Daily orders", "Günün buyrukları"],
-        DailyStartsWith => ["Starts with: {0}", "Başlangıçta: {0}"],
-        DailySetOut => ["Start", "Başla"],
-        DailyOrder(kind) => daily_order(kind),
-        DailyOrdersTally => ["Daily orders {0}/{1}", "Günün buyrukları {0}/{1}"],
+        DailyTally => ["{0} of {1} done", "{0}/{1} tamam"],
+        DailyHint => ["Every run counts", "Her tur sayılır"],
+        Mission(deed) => mission(deed),
+        MissionBoss => ["Bring down {1}", "Boss'u devir: {1}"],
+        MissionProgress => ["{0}/{1}", "{0}/{1}"],
+        MissionDone => ["Daily mission done!", "Günlük görev tamam!"],
+        MissionsDone => ["{0} daily missions done!", "{0} günlük görev tamam!"],
         ScalesEarned => ["+{0} Dragon Scales", "+{0} Ejder Pulu"],
         ShareButton => ["Share", "Paylaş"],
         ShareCopied => ["Copied!", "Kopyalandı!"],
         ShareFailed => ["Can't share here", "Burada paylaşılamıyor"],
-        ShareDaily => ["Alazar daily #{0} - {1}", "Alazar günün sınavı #{0} - {1}"],
+        ShareRun => ["Alazar: Dragon of Embers - {0}", "Alazar: Dragon of Embers - {0}"],
         ShareCleared => ["Cleared in {0}", "{0} içinde temizlendi"],
         ShareFell => ["Fell at {0}", "{0} dayandı"],
         ShareTally => ["{0} slain, {1}/{2} bosses", "{0} canavar, {1}/{2} boss"],
@@ -407,7 +405,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         ShopNeedScales => ["{0} Scales short", "{0} Pul eksik"],
         ShopWear => ["Wear", "Giy"],
         ShopWorn => ["Worn", "Giyili"],
-        ShopEarnHint => ["Play the daily challenge to earn Scales", "Pul kazanmak için günün sınavını oyna"],
+        ShopEarnHint => ["Do daily missions to earn Scales", "Pul kazanmak için günlük görevleri yap"],
         StatRuns => ["Runs played", "Oynanan tur"],
         StatVictories => ["Victories", "Kazanılan zafer"],
         StatGoldEarned => ["¤ earned", "Kazanılan ¤"],
@@ -1001,31 +999,39 @@ fn weapon_name(weapon: WeaponId) -> [&'static str; 2] {
     }
 }
 
-/// A daily order, in a few words for the camp's board (the run's tracker has
-/// the whole of it, [`objective_title`]).
-fn daily_order(kind: objective::ObjectiveKind) -> [&'static str; 2] {
-    use objective::ObjectiveKind::*;
-    match kind {
-        Relic => ["Find the relic", "Kadim emaneti bul"],
-        Elite => ["Slay the elite", "Seçkin düşmanı yen"],
-        Hunter => ["Hunt one kind of monster", "Bir tür canavarı avla"],
-        Shrine => ["Kindle the shrine", "Köz sunağını yak"],
-        Beacons => ["Light the beacons", "İşaret ateşlerini yak"],
-        Homecoming => ["Bring the ember home", "Közü yurda getir"],
-        Untouched => ["Stay unhurt for a while", "Bir süre yara alma"],
-        Frenzy => ["Slay a long chain", "Art arda düşman yen"],
-        Keen => ["Land critical hits", "Kritik vuruşlar yap"],
-        Reckoning => ["Slay a boss in time", "Süre dolmadan boss yen"],
-        Embers => ["Gather embers", "Köz topla"],
-        Ascent => ["Level up in time", "Süre dolmadan seviye atla"],
-        Cull => ["Clear the marked ring", "İşaretli halkayı temizle"],
-        Sprint => ["Race to the far stone", "Uzak taşa yetiş"],
-        Purge => ["Thin the horde in time", "Süre dolmadan sürüyü seyrelt"],
-        Wander => ["Walk far", "Uzaklara yürü"],
-        Shards => ["Gather the mirror's shards", "Ayna kırıklarını topla"],
-        Captive => ["Free the caged eagle", "Kafesteki kartalı kurtar"],
-        Cache => ["Break open the guarded hoard", "Bekçili hazineyi aç"],
-        Wisp => ["Follow the marsh light", "Bataklık ışığını izle"],
+/// What a daily mission asks for: `{0}` how much of it, `{1}` whom or what
+/// it is about.
+fn mission(deed: Deed) -> [&'static str; 2] {
+    use Deed::*;
+    match deed {
+        Slay => ["Slay {0} monsters", "{0} canavar öldür"],
+        SlayKind => ["Hunt {1} x{0}", "{0} {1} avla"],
+        SlayIn => ["{1}: slay {0} monsters", "{1}: {0} canavar öldür"],
+        SlayAs => ["Slay {0} monsters as {1}", "{1} ile {0} canavar öldür"],
+        SlayWith => ["Slay {0} monsters with {1}", "{1} ile {0} canavar öldür"],
+        Bosses => ["Slay bosses: {0}", "{0} boss öldür"],
+        BossKind => ["Bring down {1} x{0}", "Boss'u devir: {1} x{0}"],
+        Dodges => ["Make {0} perfect dodges", "{0} kusursuz kaçış yap"],
+        Crashes => ["Knock foes into things {0} times", "Düşmanları {0} kez bir yere çarptır"],
+        Duets => ["Strike {0} dragon duets", "Ejderinle {0} düet yap"],
+        RunKills => ["Slay {0} monsters in one run", "Tek turda {0} canavar öldür"],
+        RunLevel => ["Reach level {0} in a run", "Bir turda {0}. seviyeye ulaş"],
+        RunMinutes => ["Last {0} minutes in one run", "Tek turda {0} dakika dayan"],
+        RunBosses => ["Slay {0} bosses in one run", "Tek turda {0} boss öldür"],
+        Objectives => ["Complete {0} objectives in runs", "Turlarda {0} hedef tamamla"],
+        ObjectivesIn => ["{1}: complete {0} objectives", "{1}: {0} hedef tamamla"],
+        Lairs => ["Feed your dragon at {0} lairs", "Ejderini {0} inde doyur"],
+        Rides => ["Ride your dragon {0} times", "Ejderine {0} kez bin"],
+        Wishes => ["Tie ribbons to the wishing tree: {0}", "Dilek ağacına çaput bağla: {0}"],
+        Merchant => ["Spend ¤{0} at the goblin merchant", "Goblin tüccarda ¤{0} harca"],
+        Grudge => ["Settle your grudge", "Seni deviren düşmanla hesaplaş"],
+        Shade => ["Beat the shade of your fallen hero", "Düşen kahramanının gölgesini yen"],
+        Minutes => ["Fight for {0} minutes in all", "Toplam {0} dakika savaş"],
+        MinutesBeside => ["Fight {0} minutes beside {1}", "{1} ile {0} dakika savaş"],
+        Gold => ["Bring home ¤{0} from runs", "Turlardan ¤{0} kazan"],
+        Vale => ["Catch {0} embers over the vale", "Vadide {0} köz yakala"],
+        Clear => ["Clear {1}", "Temizle: {1}"],
+        Trial => ["Win an Ember Trial", "Bir Köz Sınavı kazan"],
     }
 }
 
@@ -1080,7 +1086,7 @@ fn npc_greeting(npc: crate::hub::NpcId, line: u8) -> [&'static str; 2] {
         (DragonKeeper, _) => ["Kivo saved you a spark.", "Kivo sana bir kıvılcım ayırdı."],
         (RealmGate, 0) => ["The gate hums with embers.", "Kapı közlerle uğulduyor."],
         (RealmGate, _) => ["Beyond: the realms.", "Ötede: diyarlar."],
-        (NoticeBoard, _) => ["Today's challenge is up.", "Günün sınavı asıldı."],
+        (NoticeBoard, _) => ["Today's missions are up.", "Günün görevleri asıldı."],
         (Undercity, _) => ["Steps go down. Someone lit the lamps.", "Basamaklar iniyor. Kandiller yanık."],
         (SparkBowl, 0) => ["Your dragon wants to fly.", "Ejderin uçmak istiyor."],
         (SparkBowl, 1) => ["Up there, you are the dragon.", "Yukarıda ejder sensin."],
@@ -1605,7 +1611,7 @@ fn achievement_blurb(id: Feat) -> [&'static str; 2] {
         Feat::FullyGirded => ["Wear an item in all {0} slots", "{0} yuvanın hepsinde bir eşya kuşan"],
         Feat::KurganHoard => ["Own every item of one slot", "Bir yuvanın bütün eşyalarına sahip ol"],
         Feat::DailyDevotee | Feat::EmberVigil => {
-            ["Play the daily challenge {0} days in a row", "Günün sınavını {0} gün üst üste oyna"]
+            ["Do a daily mission {0} days in a row", "{0} gün üst üste günlük görev yap"]
         }
     }
 }

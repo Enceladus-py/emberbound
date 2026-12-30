@@ -1,7 +1,7 @@
 //! The twelve-animal calendar (#624), as the old Turks counted their years:
 //! every run passes in the year of an animal, which tilts the whole of it by a
 //! [`Bargain`]. A year passes with every run, so the next is always known. The
-//! first runs have none, nor has the daily trial. The numbers are data:
+//! first runs have none. The numbers are data:
 //! `assets/data/calendar.ron`.
 
 use std::collections::BTreeMap;

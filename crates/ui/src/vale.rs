@@ -12,8 +12,8 @@
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 use emberbound_core::{
-    ChangeScreen, DailyRun, FxRng, GameCue, GameState, Heading, HeroState, Language, MainCamera, MenuInput,
-    Player, PlayerProfile, RunSetup, SpriteAnim, SpriteId, SpriteLibrary, Terrain, Tuning, ViewAngle, YSort,
+    ChangeScreen, FxRng, GameCue, GameState, Heading, HeroState, Language, MainCamera, MenuInput, Player,
+    PlayerProfile, RunSetup, SpriteAnim, SpriteId, SpriteLibrary, Terrain, Today, Tuning, ViewAngle, YSort,
     animate_sprites, layer,
 };
 use emberbound_domain::bond::BondRules;
@@ -304,7 +304,7 @@ fn fly(
     (queue, input): (Res<emberbound_core::CommandQueue>, Res<MenuInput>),
     tuning: Res<Tuning>,
     hero: Res<HeroState>,
-    clock: Res<DailyRun>,
+    clock: Res<Today>,
     mut flyer: ResMut<Flyer>,
     mut profile: ResMut<PlayerProfile>,
     mut rng: ResMut<FxRng>,
@@ -347,7 +347,7 @@ fn land(
 fn leave(
     tuning: Res<Tuning>,
     hero: Res<HeroState>,
-    clock: Res<DailyRun>,
+    clock: Res<Today>,
     mut flyer: ResMut<Flyer>,
     mut profile: ResMut<PlayerProfile>,
 ) {
@@ -479,6 +479,9 @@ fn landing_lines(dragon: DragonId, landing: &Landing, rules: &BondRules, lang: L
     if bonus > 0 {
         lines.push(say_with(lang, Key::FlightStreak, &[&landing.streak, &bonus]));
     }
+    if let Some((done, scales)) = crate::missions::finished(landing.missions, lang) {
+        lines.push(format!("{done} {scales}"));
+    }
     lines.push(if landing.hearts > 0 {
         let name = say(lang, Key::Companion(dragon));
         let percent = (rules.breath * 100.0).round() as u32 * landing.hearts;
@@ -501,7 +504,7 @@ fn show_landing(
     tuning: Res<Tuning>,
     language: Res<Language>,
     profile: Res<PlayerProfile>,
-    clock: Res<DailyRun>,
+    clock: Res<Today>,
     flyer: Res<Flyer>,
     shown: Query<(), With<LandingPanel>>,
 ) {
@@ -571,7 +574,7 @@ mod tests {
                 std::time::Duration::from_millis(33),
             ))
             .add_plugins(plugin);
-        app.world_mut().resource_mut::<DailyRun>().now = NOW;
+        app.world_mut().resource_mut::<Today>().now = NOW;
         app.update();
         go(&mut app, GameState::EmberVale);
         app

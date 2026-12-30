@@ -2,7 +2,7 @@
 //! the hero falls, one stands somewhere in their next run. Near it the
 //! [`Shade`] of that hero rises, with the weapon they bore; beaten, it gives
 //! back the kut they leaned on most. It can be passed by, and waits then for
-//! the run after. The daily trial has none.
+//! the run after.
 
 use serde::{Deserialize, Serialize};
 

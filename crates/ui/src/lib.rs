@@ -34,6 +34,7 @@ mod licences;
 mod main_menu;
 mod map;
 mod menu;
+mod missions;
 mod objectives;
 mod pad;
 mod pause;

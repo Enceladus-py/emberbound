@@ -17,6 +17,7 @@ use crate::gear::GearTable;
 use crate::hub::HubTable;
 use crate::hunt::HuntRules;
 use crate::merchant::MerchantRules;
+use crate::missions::MissionTable;
 use crate::objective::ObjectiveRules;
 use crate::potions::PotionTable;
 use crate::profile::{HeroId, RealmId};
@@ -71,6 +72,8 @@ pub struct Tables {
     pub calendar: Calendar,
     /// How the bond with a dragon grows, and what it gives (#650).
     pub bond: BondRules,
+    /// The daily missions a player can be given.
+    pub missions: MissionTable,
 }
 
 /// The bestiary's file name in a data directory.
@@ -114,9 +117,11 @@ pub const WISHES_FILE: &str = "wishes.ron";
 pub const CALENDAR_FILE: &str = "calendar.ron";
 /// The dragon bond's file name in a data directory.
 pub const BOND_FILE: &str = "bond.ron";
+/// The daily missions' file name in a data directory.
+pub const MISSIONS_FILE: &str = "missions.ron";
 
 /// The file names in a data directory, one per table.
-pub const FILES: [&str; 20] = [
+pub const FILES: [&str; 21] = [
     BESTIARY_FILE,
     DIRECTOR_FILE,
     PROGRESSION_FILE,
@@ -137,6 +142,7 @@ pub const FILES: [&str; 20] = [
     WISHES_FILE,
     CALENDAR_FILE,
     BOND_FILE,
+    MISSIONS_FILE,
 ];
 
 impl Tables {
@@ -212,6 +218,9 @@ impl Tables {
         }
         if let Some(text) = read(BOND_FILE) {
             tables.bond = BondRules::from_ron(&text).map_err(|error| named(BOND_FILE, error))?;
+        }
+        if let Some(text) = read(MISSIONS_FILE) {
+            tables.missions = MissionTable::from_ron(&text).map_err(|error| named(MISSIONS_FILE, error))?;
         }
         Ok(tables)
     }

@@ -14,9 +14,9 @@
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 use emberbound_core::{
-    DailyRun, Facing, FxRng, GameState, Heading, HeroState, MainCamera, Player, PlayerProfile, RunSetup,
-    SpriteAnim, SpriteId, SpriteLibrary, Terrain, TorchLight, Tuning, Velocity, ViewAngle, YSort,
-    animate_sprites, companion_sprite, facing_toward, gear_icon_frame, hero_cycle, layer,
+    Facing, FxRng, GameState, Heading, HeroState, MainCamera, Player, PlayerProfile, RunSetup, SpriteAnim,
+    SpriteId, SpriteLibrary, Terrain, TorchLight, Tuning, Velocity, ViewAngle, YSort, animate_sprites,
+    companion_sprite, facing_toward, gear_icon_frame, hero_cycle, layer,
 };
 use emberbound_domain::forge::Branch;
 use emberbound_domain::gear::Slot;
@@ -358,7 +358,6 @@ fn dress(
     library: Res<SpriteLibrary>,
     tuning: Res<Tuning>,
     profile: Res<PlayerProfile>,
-    daily: Res<DailyRun>,
     mut hero: ResMut<HeroState>,
     mut shows: Query<(&Shows, &mut Sprite, &mut Visibility, &mut Transform), Without<Dragon>>,
     mut dragon: Query<(&mut Dragon, &mut Sprite, &mut SpriteAnim)>,
@@ -386,7 +385,7 @@ fn dress(
     let belt = profile.satchel.run_belt();
     for (what, mut sprite, mut visibility, mut transform) in &mut shows {
         let frame = match *what {
-            Shows::Daily => Some(usize::from(profile.daily.best_on(daily.today).is_some())),
+            Shows::Daily => Some(usize::from(profile.daily.all_done())),
             Shows::Forge => Some(forge_glow(&profile)),
             Shows::Gear(slot) => {
                 if transform.scale.x != GEAR_SCALE {

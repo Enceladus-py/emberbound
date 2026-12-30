@@ -1,6 +1,6 @@
 //! Sends text out of the game: to the system share sheet where the device
 //! has one (phones, in the browser and in the Android app), else to the
-//! browser's clipboard. Used for a daily run's result.
+//! browser's clipboard. Used for a run's result.
 
 use emberbound_domain::lexicon::Key;
 

@@ -9,8 +9,8 @@
 //! the equipment, the Alchemist the potions, the Tailor the Shop, the
 //! Chronicler the records, the Dragon keeper the dragons, and the realm gate
 //! the hero screen, where a run begins; the spark bowl leads to the ember vale
-//! (`crate::vale`) while its embers are gathered. The daily board shows today's
-//! challenge on a card first, and a second Talk sets out on it. On touch, tapping someone walks the
+//! (`crate::vale`) while its embers are gathered. The daily board shows the day's
+//! missions on a card, which a second Talk closes. On touch, tapping someone walks the
 //! hero over and starts the talk. Leaving any of those screens returns here,
 //! the hero still standing where they talked, and what was picked there shows:
 //! the hero and their weapon and clothes, the dragon, the gear on the
@@ -31,15 +31,14 @@ pub(crate) mod stage;
 
 use bevy::prelude::*;
 use emberbound_core::{
-    CanSendStats, ChangeScreen, CommandQueue, DailyRun, FxRng, GameCue, GameState, Language, MainCamera,
-    PlayerProfile, RunSetup, SpriteId, SpriteLibrary, StartDaily, Tuning, VIEW_HEIGHT, ViewAngle,
-    companion_sprite, hero_cycle,
+    CanSendStats, ChangeScreen, CommandQueue, FxRng, GameCue, GameState, Language, MainCamera, PlayerProfile,
+    RunSetup, SpriteId, SpriteLibrary, Today, Tuning, VIEW_HEIGHT, ViewAngle,
 };
-use emberbound_domain::companion::GrowthStage;
-use emberbound_domain::daily::{Daily, status_line};
+use emberbound_domain::daily::status_line;
 use emberbound_domain::guide::Topic;
 use emberbound_domain::hub::{HubTable, NpcId, PlaceId};
 use emberbound_domain::lexicon::{Key, Lang, upper};
+use emberbound_domain::missions::Mission;
 use emberbound_domain::ports::RandomSource;
 use emberbound_pixelart::{TalkFace, UiIcon, talk_frame};
 
@@ -48,9 +47,7 @@ use crate::dragons::DragonsReturn;
 use crate::menu::{MenuItem, MenuPressed};
 use crate::potions::PotionsReturn;
 use crate::theme::{self, font};
-use crate::widgets::{
-    DeviceText, hint_backing, label, say, say_with, set_text, sprite_image, text_shadow, ui_icon,
-};
+use crate::widgets::{DeviceText, hint_backing, label, say, say_with, set_text, text_shadow, ui_icon};
 
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<CampHero>()
@@ -240,14 +237,12 @@ pub(crate) fn veil(screen: GameState) -> impl Bundle {
     )
 }
 
-/// Today's challenge, shown while the hero reads the board.
+/// The day's missions, shown while the hero reads the board.
 #[derive(Component)]
-struct DailyCard {
-    day: u32,
-}
+struct DailyCard(Vec<Mission>);
 
-/// The screen talking to `npc` opens; none for the daily board, which starts
-/// today's challenge.
+/// The screen talking to `npc` opens; none for the daily board, which shows
+/// the day's missions where it stands.
 pub(crate) fn opens(npc: NpcId) -> Option<GameState> {
     Some(match npc {
         NpcId::Smith => GameState::Forge,
@@ -318,7 +313,7 @@ fn spawn_camp(
     profile: Res<PlayerProfile>,
     tuning: Res<Tuning>,
     language: Res<Language>,
-    daily: Res<DailyRun>,
+    daily: Res<Today>,
     mut hero: ResMut<CampHero>,
     mut guide: ResMut<CampGuide>,
     can_send: Option<Res<CanSendStats>>,
@@ -641,75 +636,35 @@ fn lift_veil(
     }
 }
 
-/// Today's challenge: who plays it with what and where, what it starts with
-/// and its orders. [`show_bubble`] shows it while the hero reads the board.
+/// The day's missions, how they stand and that every run counts.
+/// [`show_bubble`] shows it while the hero reads the board.
 fn daily_card(
     library: &SpriteLibrary,
     profile: &PlayerProfile,
-    run: &DailyRun,
+    today: &Today,
     lang: Lang,
 ) -> impl Bundle + use<> {
-    let today = Daily::of(run.today);
-    let loadout = today.loadout;
     let line = |words: String, color: Color| (label(words, font::SMALL, color), text_shadow(font::SMALL));
-    let boons: Vec<String> =
-        today.boons.iter().chain(&today.twist).map(|&boon| say(lang, Key::BoonTitle(boon))).collect();
-    let orders: Vec<_> = today.orders.into_iter().flatten().collect();
-    let status = status_line(lang, &profile.daily, run.today, run.seconds_left);
-    let figure = |id: SpriteId, scale: f32| (sprite_image(library, id, scale, 4.0), Pickable::IGNORE);
-    let who = format!("{} - {}", say(lang, Key::Hero(loadout.hero)), say(lang, Key::Weapon(loadout.weapon)));
-    let with =
-        format!("{} - {}", say(lang, Key::Companion(loadout.dragon)), say(lang, Key::Realm(loadout.realm)));
+    let status = status_line(lang, &profile.daily, today.day, today.seconds_left);
     (
-        DailyCard { day: run.today },
+        DailyCard(profile.daily.missions.clone()),
         Visibility::Hidden,
         Pickable::IGNORE,
         crate::widgets::panel(Node {
             position_type: PositionType::Absolute,
             left: px(24),
             top: px(96),
-            width: px(440),
+            width: px(480),
             padding: UiRect::axes(px(18), px(14)),
             flex_direction: FlexDirection::Column,
-            row_gap: px(8),
+            row_gap: px(10),
             ..default()
         }),
         children![
             (label(say(lang, Key::MenuDaily), font::BODY, theme::EMBER), text_shadow(font::BODY)),
             line(upper(lang, &status), theme::XP),
-            (
-                Node { align_items: AlignItems::Center, column_gap: px(12), ..default() },
-                Pickable::IGNORE,
-                children![
-                    figure(hero_cycle(loadout.weapon, false), 4.0),
-                    figure(companion_sprite(loadout.dragon, GrowthStage::Hatchling), 3.5),
-                    (
-                        Node {
-                            flex_direction: FlexDirection::Column,
-                            row_gap: px(4),
-                            flex_shrink: 1.0,
-                            ..default()
-                        },
-                        Pickable::IGNORE,
-                        children![line(who, theme::PARCHMENT), line(with, theme::PARCHMENT)],
-                    ),
-                ],
-            ),
-            line(say_with(lang, Key::DailyStartsWith, &[&boons.join(", ")]), theme::FROST),
-            (
-                Node { flex_direction: FlexDirection::Column, row_gap: px(4), ..default() },
-                Pickable::IGNORE,
-                Children::spawn(SpawnIter(
-                    (!orders.is_empty())
-                        .then(|| line(say(lang, Key::DailyOrdersTitle), theme::EMBER))
-                        .into_iter()
-                        .chain(orders.into_iter().map(move |kind| {
-                            line(format!("- {}", say(lang, Key::DailyOrder(kind))), theme::PARCHMENT)
-                        }))
-                        .collect::<Vec<_>>()
-                        .into_iter(),
-                )),
-            ),
+            crate::missions::rows(&profile.daily.missions, lang, library),
+            line(say(lang, Key::DailyHint), theme::MUTED),
         ],
     )
 }
@@ -752,7 +707,7 @@ fn talk(
     near: Option<NpcId>,
     hub: &HubTable,
     rng: &mut FxRng,
-    (screens, daily): (&mut MessageWriter<ChangeScreen>, &mut MessageWriter<StartDaily>),
+    screens: &mut MessageWriter<ChangeScreen>,
     cues: &mut MessageWriter<GameCue>,
     (potions_return, dragons_return): (&mut PotionsReturn, &mut DragonsReturn),
     met: (&PlayerProfile, &mut CampGuide),
@@ -773,7 +728,11 @@ fn talk(
             }
             match opens(npc) {
                 Some(screen) => _ = screens.write(ChangeScreen(screen)),
-                None => _ = daily.write(StartDaily),
+                // The board, read.
+                None => {
+                    hero.talking = None;
+                    cues.write(GameCue::UiTap);
+                }
             }
         }
         _ => greet(hero, npc, hub, rng, cues, met),
@@ -822,12 +781,11 @@ fn choose(
     mut hero: ResMut<CampHero>,
     mut rng: ResMut<FxRng>,
     mut screens: MessageWriter<ChangeScreen>,
-    mut daily: MessageWriter<StartDaily>,
     mut potions_return: ResMut<PotionsReturn>,
     mut dragons_return: ResMut<DragonsReturn>,
     mut cues: MessageWriter<GameCue>,
     mut guide: ResMut<CampGuide>,
-    clock: Res<DailyRun>,
+    clock: Res<Today>,
 ) {
     if guide.holds() {
         // The open page has the presses.
@@ -859,7 +817,7 @@ fn choose(
             near,
             hub,
             &mut rng,
-            (&mut screens, &mut daily),
+            &mut screens,
             &mut cues,
             returns,
             (&profile, &mut guide),
@@ -1054,17 +1012,18 @@ pub(crate) fn put(node: &mut Mut<Node>, at: Vec2) {
     }
 }
 
-/// Posts the new day's card once the day turns.
+/// Posts the card anew when the missions change: the day's first look, or a new
+/// day.
 fn turn_card(
     mut commands: Commands,
     cards: Query<(Entity, &DailyCard, &ChildOf)>,
     library: Res<SpriteLibrary>,
     profile: Res<PlayerProfile>,
-    daily: Res<DailyRun>,
+    daily: Res<Today>,
     language: Res<Language>,
 ) {
     for (card, posted, root) in &cards {
-        if posted.day != daily.today {
+        if posted.0 != profile.daily.missions {
             commands.entity(card).despawn();
             commands.entity(root.0).with_child(daily_card(&library, &profile, &daily, language.0));
         }
@@ -1076,7 +1035,7 @@ fn turn_card(
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn show_bubble(
     tuning: Res<Tuning>,
-    clock: Res<DailyRun>,
+    clock: Res<Today>,
     hero: Res<CampHero>,
     profile: Res<PlayerProfile>,
     language: Res<Language>,
@@ -1132,7 +1091,7 @@ fn show_bubble(
             }
             (Some(npc), _, true) => (say(lang, Key::NpcName(npc)), theme::EMBER),
             (Some(npc), Some((talking, _)), false) if talking == npc => {
-                (say(lang, if reading { Key::DailySetOut } else { Key::HubOpen }), theme::XP)
+                (say(lang, if reading { Key::Back } else { Key::HubOpen }), theme::XP)
             }
             (Some(_), _, false) => (say(lang, Key::HubTalk), theme::EMBER),
             (None, _, true) => (String::new(), theme::PARCHMENT),
@@ -1349,7 +1308,7 @@ pub(super) mod tests {
         let now = 1_800_000_000;
         let rules = app.world().resource::<Tuning>().bond.flight;
         app.world_mut().resource_mut::<PlayerProfile>().flights.land(now, &rules);
-        app.world_mut().resource_mut::<DailyRun>().now = now + 60;
+        app.world_mut().resource_mut::<Today>().now = now + 60;
         stand_by(&mut app, NpcId::SparkBowl);
         press(&mut app, Item::Talk);
         let bubble = |app: &mut App| {
@@ -1360,7 +1319,7 @@ pub(super) mod tests {
         assert_eq!(bubble(&mut app), say_with(lang, Key::FlightRests, &[&3, &59]));
         press(&mut app, Item::Talk);
         assert!(screens(&mut app).is_empty());
-        app.world_mut().resource_mut::<DailyRun>().now = now + u64::from(rules.rest_hours) * 3_600;
+        app.world_mut().resource_mut::<Today>().now = now + u64::from(rules.rest_hours) * 3_600;
         app.update();
         assert_eq!(bubble(&mut app), say_with(lang, Key::FlightStreak, &[&2, &rules.streak_bonus(2)]));
         press(&mut app, Item::Talk);
@@ -1521,33 +1480,42 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn the_board_shows_todays_challenge_before_it_starts() {
+    fn the_board_shows_the_days_missions_while_it_is_read() {
+        use emberbound_domain::missions::{Deed, Subject};
         let mut app = app();
-        let started = |app: &mut App| app.world_mut().resource_mut::<Messages<StartDaily>>().drain().count();
+        let mission = |deed| Mission { deed, about: Subject::Any, goal: 40, done: 0, pay: 3 };
+        let post = |app: &mut App, day: u32, deed| {
+            app.world_mut().resource_mut::<PlayerProfile>().daily.post(day, vec![mission(deed)]);
+            app.update();
+            app.update();
+        };
         let card = |app: &mut App| {
             *app.world_mut().query_filtered::<&Visibility, With<DailyCard>>().single(app.world()).unwrap()
         };
+        let says = |app: &mut App, words: &str| {
+            app.world_mut().query::<&Text>().iter(app.world()).any(|text| text.0.contains(words))
+        };
+        post(&mut app, 5, Deed::Dodges);
         assert_eq!(card(&mut app), Visibility::Hidden);
         stand_by(&mut app, NpcId::NoticeBoard);
         assert_eq!(card(&mut app), Visibility::Hidden, "passing by shows nothing");
         press(&mut app, Item::Talk);
-        assert_eq!((card(&mut app), started(&mut app)), (Visibility::Inherited, 0), "read first");
-        // Walking off puts it away.
+        assert_eq!(card(&mut app), Visibility::Inherited);
+        assert!(says(&mut app, "40 perfect dodges") && says(&mut app, "0/40"));
+        // Past midnight, the new day's are up.
+        post(&mut app, 6, Deed::Slay);
+        assert_eq!(card(&mut app), Visibility::Inherited);
+        assert!(says(&mut app, "Slay 40 monsters") && !says(&mut app, "perfect dodges"));
+        press(&mut app, Item::Talk);
+        app.update();
+        assert_eq!(card(&mut app), Visibility::Hidden, "the second press puts it away, and starts nothing");
+        assert!(screens(&mut app).is_empty());
+        // So does walking off.
+        press(&mut app, Item::Talk);
+        assert_eq!(card(&mut app), Visibility::Inherited);
         app.world_mut().resource_mut::<CampHero>().at = Some(HubTable::shipped().start);
         app.update();
         assert_eq!(card(&mut app), Visibility::Hidden);
-        stand_by(&mut app, NpcId::NoticeBoard);
-        press(&mut app, Item::Talk);
-        press(&mut app, Item::Talk);
-        assert_eq!(started(&mut app), 1, "the second press sets out");
-        // Past midnight, the new day's card is up.
-        app.world_mut().resource_mut::<DailyRun>().today += 1;
-        app.update();
-        app.update();
-        let today = app.world().resource::<DailyRun>().today;
-        let mut cards = app.world_mut().query::<(&DailyCard, &Visibility)>();
-        let (posted, shown) = cards.single(app.world()).unwrap();
-        assert_eq!((posted.day, *shown), (today, Visibility::Inherited));
     }
 
     /// Whoever is new has a mark, and people arrive as runs are played.

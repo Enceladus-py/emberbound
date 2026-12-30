@@ -39,7 +39,7 @@ slug_id! {
         Chronicler => "chronicler",
         DragonKeeper => "dragon_keeper",
         RealmGate => "realm_gate",
-        /// The board the daily challenge is posted on.
+        /// The board the daily missions are posted on.
         NoticeBoard => "notice_board",
         /// Reads the lore scrolls found in runs (#548).
         Storyteller => "storyteller",

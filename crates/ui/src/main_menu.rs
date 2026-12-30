@@ -1,8 +1,8 @@
 //! The main menu, over the Hearth, shown with the Simple menu setting (the
 //! game otherwise opens into the Hearth camp, `crate::hub`, #424): the logotype over Play and a grid of
 //! Forge / Equipment / Records / Settings on the left, the hero silhouetted
-//! against the fire with Kivo asleep beside it, and on the right the wallet
-//! and the Daily challenge and Shop cards. Tapping or clicking the fire puffs
+//! against the fire with Kivo asleep beside it, and on the right the wallet,
+//! the day's missions and the Shop's card. Tapping or clicking the fire puffs
 //! sparks. Play opens the hero screen, where the run's loadout is picked and
 //! the run begins; Forge opens the Forge (`crate::forge`), Equipment the gear
 //! worn into every run (`crate::equipment`), Records the lifetime totals
@@ -11,11 +11,12 @@
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 use emberbound_core::{
-    CatchingUp, ChangeScreen, DailyRun, GameState, Language, MenuInput, PlayerProfile, SpriteId,
-    SpriteLibrary, StartDaily, hero_cycle,
+    CatchingUp, ChangeScreen, GameState, Language, MenuInput, PlayerProfile, SpriteId, SpriteLibrary, Today,
+    hero_cycle,
 };
 use emberbound_domain::daily::status_line;
-use emberbound_domain::lexicon::{Key, upper};
+use emberbound_domain::lexicon::{Key, Lang, upper};
+use emberbound_domain::missions::Mission;
 use emberbound_domain::roster::WeaponId;
 use emberbound_pixelart::UiIcon;
 
@@ -28,7 +29,7 @@ use crate::widgets::{
 
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(OnEnter(GameState::MainMenu), spawn_menu)
-        .add_systems(Update, (choose, puff_sparks, breathe).run_if(in_state(GameState::MainMenu)))
+        .add_systems(Update, (choose, turn_panel, puff_sparks, breathe).run_if(in_state(GameState::MainMenu)))
         .add_observer(puff_sparks_on_click);
 }
 
@@ -43,7 +44,6 @@ enum Choice {
     Equipment,
     Records,
     Settings,
-    Daily,
     Shop,
 }
 
@@ -56,7 +56,7 @@ fn spawn_menu(
     fire: Res<HearthFire>,
     library: Res<SpriteLibrary>,
     profile: Res<PlayerProfile>,
-    daily: Res<DailyRun>,
+    daily: Res<Today>,
     language: Res<Language>,
     mut next: ResMut<NextState<GameState>>,
     resuming: Option<Res<CatchingUp>>,
@@ -162,23 +162,13 @@ fn spawn_menu(
                             chip(Some(UiIcon::Scales), profile.scales.to_string(), theme::FROST, lib),
                         ],
                     ),
-                    // Today's daily challenge, and the days in a row played.
-                    (
-                        Choice::Daily,
-                        side_card(
-                            5,
-                            UiIcon::Daily,
-                            say(lang, Key::MenuDaily),
-                            upper(lang, &status_line(lang, &profile.daily, daily.today, daily.seconds_left)),
-                            theme::EMBER,
-                            lib,
-                        )
-                    ),
+                    // The day's missions.
+                    daily_panel(lib, &profile, &daily, lang),
                     // Looks for Scales.
                     (
                         Choice::Shop,
                         side_card(
-                            6,
+                            5,
                             UiIcon::Shop,
                             say(lang, Key::MenuShop),
                             say_with(lang, Key::ScalesAmount, &[&profile.scales]),
@@ -266,8 +256,69 @@ fn chip(icon: Option<UiIcon>, words: String, color: Color, library: &SpriteLibra
     )
 }
 
-/// The Daily challenge and Shop cards on the right: an icon beside a title
-/// and a line under it.
+/// The day's missions, on the right.
+#[derive(Component)]
+struct DailyPanel(Vec<Mission>, String);
+
+/// The width of the cards on the right.
+const SIDE_WIDTH: f32 = 380.0;
+
+fn daily_panel(
+    library: &SpriteLibrary,
+    profile: &PlayerProfile,
+    today: &Today,
+    lang: Lang,
+) -> impl Bundle + use<> {
+    let status = status_line(lang, &profile.daily, today.day, today.seconds_left);
+    (
+        DailyPanel(profile.daily.missions.clone(), status.clone()),
+        Node {
+            width: px(SIDE_WIDTH),
+            padding: UiRect::axes(px(12), px(8)),
+            border: px(2).all(),
+            border_radius: BorderRadius::all(px(8)),
+            flex_direction: FlexDirection::Column,
+            row_gap: px(6),
+            ..default()
+        },
+        BackgroundColor(theme::NIGHT.with_alpha(0.7)),
+        BorderColor::all(theme::PANEL_BORDER),
+        children![
+            (
+                Node { align_items: AlignItems::Center, column_gap: px(8), ..default() },
+                children![
+                    ui_icon(library, UiIcon::Daily, 1.0, theme::EMBER),
+                    label(say(lang, Key::MenuDaily), font::BODY, theme::EMBER),
+                ],
+            ),
+            label(upper(lang, &status), font::SMALL, theme::MUTED),
+            crate::missions::rows(&profile.daily.missions, lang, library),
+        ],
+    )
+}
+
+/// Shows the missions anew when they or the line over them change: the menu
+/// may stay open past midnight.
+fn turn_panel(
+    mut commands: Commands,
+    panels: Query<(Entity, &DailyPanel)>,
+    library: Res<SpriteLibrary>,
+    profile: Res<PlayerProfile>,
+    today: Res<Today>,
+    language: Res<Language>,
+) {
+    for (panel, shown) in &panels {
+        let status = status_line(language.0, &profile.daily, today.day, today.seconds_left);
+        if shown.0 != profile.daily.missions || shown.1 != status {
+            commands
+                .entity(panel)
+                .despawn_related::<Children>()
+                .insert(daily_panel(&library, &profile, &today, language.0));
+        }
+    }
+}
+
+/// The Shop's card on the right: an icon beside a title and a line under it.
 fn side_card(
     order: u32,
     icon: UiIcon,
@@ -279,7 +330,7 @@ fn side_card(
     (
         MenuItem { order, adjustable: false },
         Node {
-            width: px(330),
+            width: px(SIDE_WIDTH),
             padding: UiRect::axes(px(12), px(8)),
             border: px(2).all(),
             border_radius: BorderRadius::all(px(8)),
@@ -325,7 +376,6 @@ fn choose(
     mut pressed: MessageReader<MenuPressed>,
     choices: Query<&Choice>,
     mut screens: MessageWriter<ChangeScreen>,
-    mut daily: MessageWriter<StartDaily>,
 ) {
     for press in pressed.read() {
         match choices.get(press.item) {
@@ -343,9 +393,6 @@ fn choose(
             }
             Ok(Choice::Settings) => {
                 screens.write(ChangeScreen(GameState::Settings));
-            }
-            Ok(Choice::Daily) => {
-                daily.write(StartDaily);
             }
             Ok(Choice::Shop) => {
                 screens.write(ChangeScreen(GameState::Shop));
@@ -454,15 +501,7 @@ mod tests {
         order.sort_by_key(|(order, _)| *order);
         assert_eq!(
             order.into_iter().map(|(_, choice)| choice).collect::<Vec<_>>(),
-            [
-                Choice::Play,
-                Choice::Forge,
-                Choice::Equipment,
-                Choice::Records,
-                Choice::Settings,
-                Choice::Daily,
-                Choice::Shop,
-            ]
+            [Choice::Play, Choice::Forge, Choice::Equipment, Choice::Records, Choice::Settings, Choice::Shop,]
         );
 
         assert!(input(&mut app, |intent| intent.navigate.y = -1).is_empty(), "down moves the focus");

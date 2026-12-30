@@ -331,8 +331,8 @@ pub fn gate() -> Vec<Canvas> {
         .collect()
 }
 
-/// 24x24 notice board under a little roof, for the daily challenge: a fresh
-/// scroll with a red seal, then once today's is played a stamped one. Two
+/// 24x24 notice board under a little roof, for the daily missions: a fresh
+/// scroll with a red seal, then once today's are done a stamped one. Two
 /// frames.
 pub fn board() -> Vec<Canvas> {
     [false, true]
