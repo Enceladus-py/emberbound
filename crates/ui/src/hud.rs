@@ -111,6 +111,7 @@ fn spawn_hud(
         GlobalZIndex(theme::z::HUD),
         Pickable::IGNORE,
         size::HudRoot,
+        crate::notch::Edge::Both(32.0),
         Node {
             position_type: PositionType::Absolute,
             width: percent(100),

@@ -305,6 +305,7 @@ fn spawn_forge(
             ));
             root.spawn((Item::Back, back_button(99, say(lang, Key::Back), &library)));
             root.spawn((
+                crate::notch::Edge::Right(24.0),
                 Node { position_type: PositionType::Absolute, top: px(20), right: px(24), ..default() },
                 children![(
                     Wallet,
@@ -369,6 +370,7 @@ fn spawn_forge(
                 Item::Point,
                 MenuItem { order: 5, adjustable: false },
                 MenuRow(0),
+                crate::notch::Edge::Right(24.0),
                 Node {
                     position_type: PositionType::Absolute,
                     top: px(68),
@@ -386,14 +388,17 @@ fn spawn_forge(
                 children![(SheetText::Price, label("", font::BODY, theme::PARCHMENT))],
             ));
             // Zoom, on the right.
-            root.spawn(Node {
-                position_type: PositionType::Absolute,
-                right: px(24),
-                top: px(144),
-                flex_direction: FlexDirection::Column,
-                row_gap: px(10),
-                ..default()
-            })
+            root.spawn((
+                crate::notch::Edge::Right(24.0),
+                Node {
+                    position_type: PositionType::Absolute,
+                    right: px(24),
+                    top: px(144),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: px(10),
+                    ..default()
+                },
+            ))
             .with_children(|zoom| {
                 for (item, caption, order) in [(Item::ZoomIn, "+", 50), (Item::ZoomOut, "-", 51)] {
                     zoom.spawn((

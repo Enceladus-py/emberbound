@@ -143,6 +143,7 @@ fn open(
             ));
             root.spawn((Back, crate::menu::back_button(99, say(lang, Key::Back), &library)));
             root.spawn((
+                crate::notch::Edge::Right(24.0),
                 Node { position_type: PositionType::Absolute, top: px(20), right: px(24), ..default() },
                 children![(
                     Wallet,

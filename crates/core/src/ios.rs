@@ -4,6 +4,7 @@
 //! each call here is left for that thread's next turn.
 
 use std::cell::RefCell;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use objc2::rc::{Allocated, Retained};
@@ -165,4 +166,19 @@ pub fn uncover(script: &str) {
     if taken.is_err() {
         bevy::log::warn!("the loading screen could not be taken away");
     }
+}
+
+/// [`notch`]'s last answer from the main thread, as bits.
+static NOTCH: AtomicU32 = AtomicU32::new(0);
+
+/// How far the camera cut-out and the round corners reach in from the left or
+/// right edge, whichever is farther, in points: as it was at the last call,
+/// for each call only asks anew.
+pub fn notch() -> f32 {
+    on_main(|main| {
+        let Some(view) = game_screen(main).and_then(|game| game.view()) else { return };
+        let edges = view.safeAreaInsets();
+        NOTCH.store((edges.left.max(edges.right) as f32).to_bits(), Ordering::Relaxed);
+    });
+    f32::from_bits(NOTCH.load(Ordering::Relaxed))
 }

@@ -70,13 +70,12 @@ pub fn label(text: impl Into<String>, size: f32, color: Color) -> impl Bundle {
 /// [`crate::menu::back_button`], out of the flow of the screen's cards and
 /// lists, so a phone held sideways has the whole height for them (#340,
 /// #403). Every menu screen keeps Back there.
-pub fn title_beside_back() -> Node {
-    Node {
-        position_type: PositionType::Absolute,
-        top: px(18),
-        left: px(20.0 + crate::menu::BACK_CHIP_WIDTH + 16.0),
-        ..default()
-    }
+pub fn title_beside_back() -> impl Bundle {
+    let left = 20.0 + crate::menu::BACK_CHIP_WIDTH + 16.0;
+    (
+        crate::notch::Edge::Left(left),
+        Node { position_type: PositionType::Absolute, top: px(18), left: px(left), ..default() },
+    )
 }
 
 /// The room a screen that fills its height leaves at its top for the
