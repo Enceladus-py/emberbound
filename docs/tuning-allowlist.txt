@@ -20,6 +20,7 @@ crates/core/src/ground.rs RELIEF_RANGE cosmetic: how dark and light dune slopes 
 crates/core/src/ground.rs RELIEF_STEP cosmetic: pixels between shading samples
 crates/core/src/ground.rs RELIEF_STRENGTH cosmetic: how strongly slopes are shaded
 crates/core/src/ground.rs SUN_FROM cosmetic: where the shading's sun stands
+crates/core/src/ios.rs FADE cosmetic: how long the loading screen has to fade
 crates/core/src/interpolate.rs FIXED_HZ engine: gameplay steps a second
 crates/core/src/lib.rs ACTORS cosmetic: z layer
 crates/core/src/lib.rs FX cosmetic: z layer

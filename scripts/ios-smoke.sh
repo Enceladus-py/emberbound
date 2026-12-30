@@ -67,18 +67,19 @@ scale=3
 x=$(($(echo "$size" | awk '/pixelWidth/ {print $2}') / scale / 2))
 y=$(($(echo "$size" | awk '/pixelHeight/ {print $2}') / scale / 2))
 aside=$((x * 12 / 100))
-# On a busy Mac AXe may lose the simulator. That says nothing of the game, which then plays on untouched.
-taps=yes
+# On a busy Mac AXe may lose the simulator. That says nothing of the game, which after a few plays on untouched.
+taps=3
 tap() { # how far aside of the middle
-    [ "$taps" = yes ] || return 0
+    [ "$taps" -gt 0 ] || return 0
     if ! perl -e 'alarm 90; exec @ARGV' axe tap -x "$((x + $1))" -y "$y" --udid "$device" > /dev/null; then
-        taps=no
-        echo "::warning::A tap failed, so the rest runs without any ($kind)."
+        taps=$((taps - 1))
+        echo "::warning::A tap failed; after $taps more the rest runs without any ($kind)."
     fi
 }
 
-step loading 3
-step opening 20
+# The first web page a new simulator shows takes long to come.
+step loading 14
+step opening 12
 # A new player starts in a run. Tapping the middle picks a boon when one is offered.
 for part in 1 2 3 4 5 6 7 8 9 10 11 12; do
     case $((part % 3)) in
