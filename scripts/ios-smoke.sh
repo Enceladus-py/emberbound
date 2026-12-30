@@ -67,11 +67,17 @@ scale=3
 x=$(($(echo "$size" | awk '/pixelWidth/ {print $2}') / scale / 2))
 y=$(($(echo "$size" | awk '/pixelHeight/ {print $2}') / scale / 2))
 aside=$((x * 12 / 100))
+# AXe counts an iPhone's points as it is held for the game, on its side, but an iPad's upright.
+if [ "$kind" = iPhone ]; then
+    middle=$x x=$y y=$middle
+fi
 # On a busy Mac AXe may lose the simulator. That says nothing of the game, which after a few plays on untouched.
 taps=3
 tap() { # how far aside of the middle
     [ "$taps" -gt 0 ] || return 0
-    if ! perl -e 'alarm 90; exec @ARGV' axe tap -x "$((x + $1))" -y "$y" --udid "$device" > /dev/null; then
+    local at_x=$x at_y=$y
+    if [ "$kind" = iPhone ]; then at_y=$((y + $1)); else at_x=$((x + $1)); fi
+    if ! perl -e 'alarm 90; exec @ARGV' axe tap -x "$at_x" -y "$at_y" --udid "$device" > /dev/null; then
         taps=$((taps - 1))
         echo "::warning::A tap failed; after $taps more the rest runs without any ($kind)."
     fi
