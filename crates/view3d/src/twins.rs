@@ -190,13 +190,13 @@ impl Class {
             | CampRack | CampCauldron | CampVats | CampLectern | CampRoost | CampGate | CampBoard
             | CampStairs | CampYurt | CampBottles | CampTorch | CampTorchLit | CampSign | CampStall
             | CampHay | StatuePlinth | StatueCloth | HallWall | HallGate => Self::Body,
-            SlingStone | Arrow | Bolt | Glaive | Knife | FlailBall | IceShard | FrostShard | MireDrop
-            | SandSpit => Self::Shot,
+            SlingStone | Arrow | Bolt | Glaive | Knife | FlailBall | ChainLink | IceShard | FrostShard
+            | MireDrop | SandSpit => Self::Shot,
             Firebolt | VenomSpit | AshFlame | FireOrb | Spore | CurseBolt => Self::Glowing,
             SlashArc | ComboArc | ThrustStreak | FlameCone | ShieldBash | SlashWave | HalberdSpin
             | BulwarkWard | Lightning | SunBeam | TombBeam | AshGale | ChainArc => Self::Sweep,
-            GroundSlam | FlameNova | HammerQuake | MeteorMark | HydraScar | AimMark | AimPointer
-            | LavaCrack | ImpPortal | LavaFlood | SafeRing | FrostRing => Self::Mark,
+            GroundSlam | FlameNova | HammerQuake | MeteorMark | OwnMark | HydraScar | AimMark
+            | AimPointer | LavaCrack | ImpPortal | LavaFlood | SafeRing | FrostRing => Self::Mark,
             ChargeLane | Hoofprint => Self::Warning,
             WishRing => Self::Ring,
             FirePatch => Self::Flame,

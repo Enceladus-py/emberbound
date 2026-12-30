@@ -216,6 +216,13 @@ pub fn flail_ball() -> Vec<Canvas> {
     ]
 }
 
+/// One iron link of the flail's chain.
+pub fn chain_link() -> Vec<Canvas> {
+    vec![outlined_art(&[
+        "........", "........", "...44...", "..4..3..", "..3..2..", "...22...", "........", "........",
+    ])]
+}
+
 /// A round orb of fire with a hot white heart, flickering.
 pub fn fire_orb() -> Vec<Canvas> {
     vec![

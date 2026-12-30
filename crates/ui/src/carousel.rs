@@ -145,6 +145,7 @@ pub fn spawn(
         .spawn((
             marker,
             MenuItem { order, adjustable: true },
+            crate::menu::EnterGoesOn,
             FocusRing(spotlight),
             Node { width: percent(100), height: px(CARD_HEIGHT), flex_shrink: 0.0, ..default() },
         ))

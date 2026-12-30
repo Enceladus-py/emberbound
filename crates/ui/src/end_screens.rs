@@ -9,14 +9,13 @@ use emberbound_core::{
     RunGear, RunScrolls, RunSeed, RunStats, SpriteLibrary, Today, Tuning,
 };
 use emberbound_domain::economy::Payout;
-use emberbound_domain::forge::ForgeUpgrade;
 use emberbound_domain::gear::{Found, Rarity};
 use emberbound_domain::lexicon::{Key, Lang, text, upper};
 use emberbound_domain::objective::RunObjectives;
 use emberbound_domain::records::BestRun;
 
 use crate::boon_strip::{BoonStrip, ICON_SIZE};
-use crate::menu::{MenuPressed, button};
+use crate::menu::{MenuPressed, MenuRow, button};
 use crate::objectives::line;
 use crate::theme::{self, font};
 use crate::widgets::{
@@ -53,6 +52,9 @@ enum After {
 /// The row of the end screen's buttons.
 #[derive(Component)]
 struct EndButtons;
+
+/// Its [`MenuRow`]: left/right walks along them.
+const BUTTON_ROW: MenuRow = MenuRow(0);
 
 /// The words the share button sends.
 #[derive(Component)]
@@ -159,6 +161,7 @@ fn share_button(
         }
         commands.entity(row).with_child((
             After::Share,
+            BUTTON_ROW,
             ShareText(text.clone()),
             button(2, say(lang, Key::ShareButton), font::TITLE, 240.0),
         ));
@@ -176,6 +179,9 @@ fn missions_banner(
     let Some((done, scales)) = crate::missions::finished(today.run, language.0) else { return };
     commands.spawn((
         DespawnOnExit(*state.get()),
+        // The end screen is opaque, and with no layer of its own the banner
+        // was often drawn under it.
+        GlobalZIndex(theme::z::BANNER),
         Node {
             position_type: PositionType::Absolute,
             top: px(16),
@@ -302,7 +308,7 @@ fn end_screen(
                             },
                             children![
                                 summary(stats, hero, chain, paid, lang),
-                                objectives(&stats.objectives, lang)
+                                objectives(&stats.objectives, stats.objectives_past, lang)
                             ],
                         ),
                         (
@@ -326,8 +332,16 @@ fn end_screen(
                     EndButtons,
                     Node { column_gap: px(20), margin: UiRect::top(px(6)), ..default() },
                     children![
-                        (After::PlayAgain, button(0, say(lang, Key::PlayAgain), font::TITLE, 320.0)),
-                        (After::MainMenu, button(1, say(lang, Key::MainMenu), font::TITLE, 320.0)),
+                        (
+                            After::PlayAgain,
+                            BUTTON_ROW,
+                            button(0, say(lang, Key::PlayAgain), font::TITLE, 320.0)
+                        ),
+                        (
+                            After::MainMenu,
+                            BUTTON_ROW,
+                            button(1, say(lang, Key::MainMenu), font::TITLE, 320.0)
+                        ),
                     ],
                 ),
                 seed_line(seed, lang),
@@ -625,7 +639,8 @@ struct ObjectiveRow;
 /// under a total, "Objectives 2/3", all in small type so the screen still
 /// fits. A run with no objectives shows nothing. There is room under the
 /// rows for what the objectives earned.
-fn objectives(run: &RunObjectives, lang: Lang) -> impl Bundle {
+/// `past` are those done before they made way for the ones listed (#603).
+fn objectives(run: &RunObjectives, past: u32, lang: Lang) -> impl Bundle {
     let rows: Vec<_> = run
         .0
         .iter()
@@ -638,8 +653,8 @@ fn objectives(run: &RunObjectives, lang: Lang) -> impl Bundle {
             (upper(lang, &line(lang, state)), mark, color)
         })
         .collect();
-    let done = run.0.iter().filter(|state| state.is_done()).count();
-    let tally = say_with(lang, Key::ObjectivesTally, &[&done, &run.0.len()]);
+    let done = past + run.completed();
+    let tally = say_with(lang, Key::ObjectivesTally, &[&done, &(past + run.0.len() as u32)]);
     let shown = if rows.is_empty() { Display::None } else { Display::Flex };
     (
         ObjectivesBlock,
@@ -783,7 +798,7 @@ fn gold_parts(paid: Payout, lang: Lang) -> Vec<(String, u64)> {
         (say(lang, Key::PayDragons), paid.dragons),
         (say(lang, Key::PayObjectives), paid.objectives),
         (say(lang, Key::PayClear), paid.clear_bonus),
-        (say(lang, Key::ForgeUpgrade(ForgeUpgrade::Greed)), paid.greed),
+        (say(lang, Key::PayShare), paid.greed),
         (say(lang, Key::PayGrudge), paid.grudge),
     ]
     .into_iter()
@@ -1063,6 +1078,9 @@ mod tests {
             let mut app = app(Vec::new());
             app.world_mut().resource_mut::<Today>().run = Tally { done, scales: 6 };
             app.world_mut().run_system_once(missions_banner).unwrap();
+            let mut layers = app.world_mut().query::<&GlobalZIndex>();
+            let over = layers.iter(app.world()).any(|layer| layer.0 > 0);
+            assert_eq!(over, done > 0, "it lies over the opaque screen");
             let mut texts = app.world_mut().query::<&Text>();
             let texts: Vec<&str> = texts.iter(app.world()).map(|text| text.0.as_str()).collect();
             assert_eq!(texts.iter().find(|text| text.contains("MISSION")).copied(), words, "{texts:?}");

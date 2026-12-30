@@ -3,6 +3,7 @@
 //! boss's fog. Purely cosmetic; everything is run-scoped.
 
 mod aim;
+mod chain;
 mod clash;
 mod damage_numbers;
 mod dodge;
@@ -20,6 +21,7 @@ use bevy::prelude::*;
 pub(crate) fn plugin(app: &mut App) {
     app.add_plugins((
         aim::plugin,
+        chain::plugin,
         clash::plugin,
         damage_numbers::plugin,
         dodge::plugin,

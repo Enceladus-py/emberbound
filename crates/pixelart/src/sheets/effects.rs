@@ -377,6 +377,16 @@ pub fn bulwark_ward() -> Vec<Canvas> {
 /// Where a meteor will land (16x16): a dashed red ring on the ground that
 /// pulses between two sizes.
 pub fn meteor_mark() -> Vec<Canvas> {
+    strike_mark([RED, ORANGE], ORANGE)
+}
+
+/// Where the hero's own meteor or star lands: the same ring in cold light.
+pub fn own_mark() -> Vec<Canvas> {
+    strike_mark([SKY, ICE], FROST)
+}
+
+/// A dashed ring in two pulses, `rings`, round a dot of `heart`.
+fn strike_mark(rings: [crate::Rgba; 2], heart: crate::Rgba) -> Vec<Canvas> {
     let mark = |radius: f32, color: crate::Rgba| {
         let mut frame = Canvas::new(16, 16);
         for y in 0..16 {
@@ -388,11 +398,11 @@ pub fn meteor_mark() -> Vec<Canvas> {
                 }
             }
         }
-        frame.set(7, 7, [ORANGE[0], ORANGE[1], ORANGE[2], 255]);
-        frame.set(8, 8, [ORANGE[0], ORANGE[1], ORANGE[2], 255]);
+        frame.set(7, 7, [heart[0], heart[1], heart[2], 255]);
+        frame.set(8, 8, [heart[0], heart[1], heart[2], 255]);
         frame
     };
-    vec![mark(7.0, RED), mark(5.5, ORANGE)]
+    vec![mark(7.0, rings[0]), mark(5.5, rings[1])]
 }
 
 /// Where a brute boss is about to charge (32x8, pointing right from the

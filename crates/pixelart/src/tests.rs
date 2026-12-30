@@ -72,8 +72,8 @@ fn documented_size(id: SpriteId) -> (u32, u32) {
         Tree | SnowPine | Cactus | DrownedTree | CharredTree => (16, 32),
         Ruin | SnowRuin | BleachedBones | SunkenRuin | AshenRuin => (16, 24),
         Firebolt | VenomSpit | FrostShard | MireDrop | AshFlame | SlingStone | Arrow | Bolt | Glaive
-        | FireOrb | Knife | FlailBall | IceShard | Lightning | Spore | CurseBolt | EmberOrb | Heart
-        | Spark | WhistleNote => (8, 8),
+        | FireOrb | Knife | FlailBall | ChainLink | IceShard | Lightning | Spore | CurseBolt | EmberOrb
+        | Heart | Spark | WhistleNote => (8, 8),
         Shadow => (12, 4),
         Glow => (16, 16),
         Relic | BossChest | LoreScroll | MerchantWares | SealedHoard | Badge | BeaconCold | BeaconLit => {
@@ -195,6 +195,7 @@ fn documented_size(id: SpriteId) -> (u32, u32) {
         | HeroTumbleRangerCrossbow
         | HeroTumbleRangerGlaive
         | MeteorMark
+        | OwnMark
         | Slime
         | Bat
         | Goblin

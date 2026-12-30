@@ -121,11 +121,11 @@ fn next_trial(now: u32, open: u32) -> u32 {
     if now >= open { 0 } else { now + 1 }
 }
 
-/// What a card was last drawn from (picked, standing, boss chain,
-/// language); it is
+/// What a card was last drawn from (picked, standing, boss chain
+/// and whether it is shuffled, language); it is
 /// drawn again only when this changes.
 #[derive(Component, Debug, Clone, PartialEq, Default)]
-struct Drawn(Option<(bool, Standing, Vec<Vec<BossKind>>, Lang)>);
+struct Drawn(Option<(bool, Standing, Vec<Vec<BossKind>>, bool, Lang)>);
 
 /// The lines of a card naming the bosses that rule its realm.
 #[derive(Component)]
@@ -191,12 +191,23 @@ fn boss_chain(realm: RealmId, realms: &Realms) -> Vec<Vec<BossKind>> {
         .unwrap_or_default()
 }
 
-/// The chain as one line, `A > B + C > D`.
-fn chain_line(lang: Lang, chain: &[Vec<BossKind>]) -> String {
+/// The chain as one line, `A > B + C > D`. In a realm cleared before
+/// (`shuffled`) the bosses that lead a step alone, but for the last, come in
+/// any order (#605): `A, B > C`.
+fn chain_line(lang: Lang, chain: &[Vec<BossKind>], shuffled: bool) -> String {
     let step = |bosses: &Vec<BossKind>| {
         bosses.iter().map(|&boss| say(lang, Key::DragonName(boss))).collect::<Vec<_>>().join(" + ")
     };
-    chain.iter().map(step).collect::<Vec<_>>().join(" > ")
+    let mut line = String::new();
+    for (index, bosses) in chain.iter().enumerate() {
+        if index > 0 {
+            let any_order =
+                shuffled && index + 1 < chain.len() && bosses.len() == 1 && chain[index - 1].len() == 1;
+            line += if any_order { ", " } else { " > " };
+        }
+        line += &step(bosses);
+    }
+    line
 }
 
 /// `realm`'s card in the carousel.
@@ -398,7 +409,7 @@ fn card(
     map: Handle<Image>,
     selected: bool,
     standing: Standing,
-    chain: &[Vec<BossKind>],
+    (chain, shuffled): (&[Vec<BossKind>], bool),
     lang: Lang,
 ) -> impl Bundle {
     let (status, status_size, status_color) = match standing {
@@ -419,7 +430,7 @@ fn card(
     let (ruler, chain) = match chain.last().and_then(|step| step.first()) {
         Some(&last) => (
             say(lang, Key::DragonName(last)),
-            if chain.len() > 1 { chain_line(lang, chain) } else { String::new() },
+            if chain.len() > 1 { chain_line(lang, chain, shuffled) } else { String::new() },
         ),
         None => (say(lang, Key::RealmElder(realm)), String::new()),
     };
@@ -635,14 +646,15 @@ fn refresh(
         let realm = RealmId::ALL[index];
         let shown = standing(realm, &profile, &tuning.realms, TESTING_UNLOCK_ALL);
         let chain = boss_chain(realm, &tuning.realms);
-        let key = Drawn(Some((picked == realm, shown, chain.clone(), lang)));
+        let shuffled = profile.realm(realm).best_time.is_some();
+        let key = Drawn(Some((picked == realm, shown, chain.clone(), shuffled, lang)));
         if *drawn == key {
             continue;
         }
         *drawn = key;
         let mut body = commands.entity(body);
         body.despawn_related::<Children>();
-        body.with_child(card(realm, maps.0[index].clone(), picked == realm, shown, &chain, lang));
+        body.with_child(card(realm, maps.0[index].clone(), picked == realm, shown, (&chain, shuffled), lang));
     }
 }
 
@@ -838,11 +850,12 @@ mod tests {
         let lines: Vec<String> = lines.iter(app.world()).map(|text| text.0.clone()).collect();
         let named = say(lang, Key::DragonName(BossKind::AshenTyrant));
         assert!(lines.contains(&named), "the last boss is named: {lines:?}");
-        assert!(lines.contains(&chain_line(lang, &chain)), "and the chain to it: {lines:?}");
-        assert_eq!(chain_line(Lang::En, &chain), "YOSGAR > BUZHAN > KULHAN");
+        assert!(lines.contains(&chain_line(lang, &chain, false)), "and the chain to it: {lines:?}");
+        assert_eq!(chain_line(Lang::En, &chain, false), "YOSGAR > BUZHAN > KULHAN");
+        assert_eq!(chain_line(Lang::En, &chain, true), "YOSGAR, BUZHAN > KULHAN", "any order once cleared");
         let kulzar = boss_chain(RealmId::Caldera, &app.world().resource::<Tuning>().realms);
         assert_eq!(
-            chain_line(Lang::En, &kulzar),
+            chain_line(Lang::En, &kulzar, false),
             "KORDAG > CINKAGAN > YELTUN > YOSGAR + BUZHAN + SAHRAK > KULHAN",
             "the elders come together"
         );

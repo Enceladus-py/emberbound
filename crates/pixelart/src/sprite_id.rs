@@ -127,6 +127,9 @@ pub enum SpriteId {
     HalberdSpin,
     /// Where a meteor is about to land: a pulsing ring on the ground (16x16).
     MeteorMark,
+    /// Where the hero's own meteor or star lands: the same ring in the pale
+    /// blue of what strikes for them, so it never says "step off" (16x16).
+    OwnMark,
     /// The line a brute boss is about to charge along, pointing RIGHT from
     /// its left edge: chevrons marching between two dashed edges (32x8,
     /// two frames), stretched to the charge's length.
@@ -311,6 +314,8 @@ pub enum SpriteId {
     Knife,
     /// The Chain Flail's spiked iron ball, circling the Wyrmcaller.
     FlailBall,
+    /// A link of the chain between her and the ball.
+    ChainLink,
     /// Rime's breath: a comet of ice (the frost drake's own shard is
     /// [`SpriteId::FrostShard`]).
     IceShard,
@@ -648,7 +653,7 @@ pub enum SpriteId {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 335] = [
+    pub const ALL: [SpriteId; 337] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -734,6 +739,7 @@ impl SpriteId {
         SpriteId::HammerQuake,
         SpriteId::HalberdSpin,
         SpriteId::MeteorMark,
+        SpriteId::OwnMark,
         SpriteId::ChargeLane,
         SpriteId::IcePillar,
         SpriteId::CompanionHatchling,
@@ -854,6 +860,7 @@ impl SpriteId {
         SpriteId::FireOrb,
         SpriteId::Knife,
         SpriteId::FlailBall,
+        SpriteId::ChainLink,
         SpriteId::IceShard,
         SpriteId::Lightning,
         SpriteId::Spore,

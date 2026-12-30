@@ -66,6 +66,12 @@ pub struct MenuRow(pub u32);
 #[derive(Component, Debug, Clone, Copy)]
 pub struct RowEntry;
 
+/// An adjustable item whose choice is made by showing it (a carousel): Enter
+/// keeps it and goes on to the screen's [`RowEntry`], or the next item
+/// without one, rather than step past it.
+#[derive(Component, Debug, Clone, Copy)]
+pub struct EnterGoesOn;
+
 /// An item whose focus shows on another entity's border (a frame drawn over
 /// it) instead of its own border and fill, which are left alone.
 #[derive(Component, Debug, Clone, Copy)]
@@ -99,6 +105,7 @@ fn keep_focus(items: Query<(Entity, &MenuItem)>, mut focus: ResMut<MenuFocus>) {
 fn navigate(
     intent: Res<MenuInput>,
     items: Query<(Entity, &MenuItem, Option<&MenuRow>, Has<RowEntry>)>,
+    goes_on: Query<(), With<EnterGoesOn>>,
     mut focus: ResMut<MenuFocus>,
     mut pressed: MessageWriter<MenuPressed>,
 ) {
@@ -134,6 +141,10 @@ fn navigate(
         let here = mates.iter().position(|entity| *entity == current).unwrap_or(0) as i32;
         let next = (here + intent.navigate.x.signum()).clamp(0, mates.len() as i32 - 1);
         focus.0 = Some(mates[next as usize]);
+    } else if intent.confirm && goes_on.contains(current) {
+        pressed.write(MenuPressed { item: current, step: 0 });
+        let entry = order.iter().find(|(entity, ..)| items.get(*entity).is_ok_and(|(.., entry)| entry));
+        focus.0 = Some(entry.unwrap_or(&order[((at + 1) % len) as usize]).0);
     } else if intent.confirm {
         pressed.write(MenuPressed { item: current, step: 1 });
     }
@@ -527,6 +538,20 @@ mod tests {
         );
         assert_eq!(go(&mut app, |intent| intent.navigate.y = 1), Some(other), "entered at its first");
         assert_eq!(go(&mut app, |intent| intent.navigate.y = 1), Some(begin), "up enters at the entry too");
+    }
+
+    /// Enter on a hero's card picks that hero; it used to step to the next.
+    #[test]
+    fn enter_on_a_carousel_keeps_the_card_and_goes_on() {
+        let (mut app, [a, b, _]) = app();
+        app.world_mut().entity_mut(a).insert(EnterGoesOn);
+        app.world_mut().resource_mut::<MenuFocus>().0 = Some(a);
+        assert_eq!(press(&mut app, |intent| intent.confirm = true), vec![MenuPressed { item: a, step: 0 }]);
+        assert_eq!(focused(&app), Some(b), "on to the next item");
+        app.world_mut().entity_mut(b).insert(RowEntry);
+        app.world_mut().resource_mut::<MenuFocus>().0 = Some(a);
+        press(&mut app, |intent| intent.confirm = true);
+        assert_eq!(focused(&app), Some(b), "or to the button the screen leads to");
     }
 
     #[test]

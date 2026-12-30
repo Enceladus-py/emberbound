@@ -31,8 +31,9 @@ pub fn say_with(lang: Lang, key: Key, args: &[&dyn std::fmt::Display]) -> String
 /// The highest a word on the field stands over the hero, in units up the
 /// screen: under the boss bar and the clock (#632).
 const HIGHEST: f32 = 58.0;
-/// The farthest its middle stands to their side: clear of the screen's edges.
-const ASIDE: f32 = 54.0;
+/// The farthest its middle stands to their side: clear of the screen's edges
+/// and the objectives.
+const ASIDE: f32 = 42.0;
 
 /// Where words about `at` hang, `above` it up the screen, as seen by a hero at
 /// `hero`: at `at`, or as near to it as keeps them in sight.
@@ -242,7 +243,8 @@ pub fn panel(node: Node) -> impl Bundle {
 pub fn scrim(node: Node) -> impl Bundle {
     (
         Node { border_radius: BorderRadius::all(px(10)), ..node },
-        BackgroundColor(theme::NIGHT.with_alpha(0.55)),
+        // Dark enough to read on over lava and snow.
+        BackgroundColor(theme::NIGHT.with_alpha(0.75)),
     )
 }
 
