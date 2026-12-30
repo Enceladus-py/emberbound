@@ -121,11 +121,13 @@ impl PauseCard {
 /// and never resume the run. Back on the card once the pause ends.
 #[derive(Resource, Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum PauseScreen {
-    /// The pause card: Resume, Settings, Leave run.
+    /// The pause card: Resume, Swap an objective, Settings, Leave run.
     #[default]
     Card,
     /// The settings, opened from the card.
     Settings,
+    /// Which objective to trade for another (#708), opened from the card.
+    Swap,
     /// The large map, opened from the fight ([`OpenMap`]).
     Map,
 }

@@ -24,9 +24,9 @@
     // times. A level in between stops nothing and gives `boost` at once:
     // attack damage times `damage`, and `max_health` more.
     kut_picks: (
-        every_until: 4,
-        then_every: 4,
-        doses: 3,
+        every_until: 5,
+        then_every: 3,
+        doses: 2,
         boost: (damage: 1.06, max_health: 5.0),
     ),
     // With the Last Stand boon, below `below` of max health the sword hits

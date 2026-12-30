@@ -71,6 +71,12 @@ pub enum Command {
     },
     Pause,
     Resume,
+    /// On the pause screen: trade the run's open objective at `index` (0-based)
+    /// for another in the next gameplay step, if a boss's fall has left a swap
+    /// (`ObjectiveRules::swaps`).
+    SwapObjective {
+        index: usize,
+    },
     /// Pick the hero, weapon, dragon and realm for the next run. Without a
     /// weapon (or with one from another hero's armory) the hero takes their
     /// starting weapon.
@@ -266,6 +272,7 @@ mod tests {
             Command::BanishBoon { index: 1 },
             Command::Pause,
             Command::Resume,
+            Command::SwapObjective { index: 1 },
             Command::SetLoadout {
                 hero: HeroId::Ranger,
                 weapon: Some(WeaponId::Glaive),

@@ -376,6 +376,11 @@ impl ObjectiveState {
         self.failed
     }
 
+    /// Neither done nor missed.
+    pub fn is_open(&self) -> bool {
+        !self.is_done() && !self.failed
+    }
+
     /// What it has lying in the world while it is open (a shrine's ring,
     /// every beacon, lit or not, the ember or, once it is carried, its home,
     /// a Cull's ring, a Sprint's stone); nothing once it is done or missed.

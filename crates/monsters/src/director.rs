@@ -6,7 +6,7 @@ use emberbound_core::{
     ActorDied, ActorKind, Announce, GameRng, GameSet, GameState, Health, HeroState, Monster, Owner, Player,
     RunSeed, RunSetup, RunStats, ScreenShake, Tuning, TuningReloaded,
 };
-use emberbound_domain::encounter::{BOSS_ORDER_SALT, Director, SpawnOrder};
+use emberbound_domain::encounter::{BOSS_ORDER_SALT, Director, LURE_SALT, SpawnOrder};
 use emberbound_domain::lexicon::{Key, fill, text};
 use emberbound_domain::strength;
 
@@ -31,6 +31,8 @@ fn reset_director(
         RunDirector(Director::new(tuning.director.clone(), tuning.realms.spec(hero.realm), &tuning.bestiary));
     // An Ember Trial: a harder horde (and tougher bosses, see `spawn_dragon`).
     director.set_trial(hero.trial);
+    // No two runs keep the same clock (#708).
+    director.vary_lures(&mut GameRng::new(seed.current ^ LURE_SALT));
     // A realm cleared before: its bosses in another order (#605), from dice
     // of their own.
     if hero.returning {

@@ -1,5 +1,8 @@
 //! Pause overlay: shown while [`RunPhase::Paused`]. A small card with the
-//! word "Paused", a Resume button, a Settings button (the settings open over
+//! word "Paused", a Resume button, a button to trade an open objective for
+//! another where a boss's fall has left a swap ([`PauseScreen::Swap`] asks
+//! which; the pick sends [`Command::SwapObjective`] and resumes, #708), a
+//! Settings button (the settings open over
 //! the frozen run, [`PauseScreen::Settings`], and lead back here) and a
 //! Leave run button. Esc resumes, and
 //! a tap off the card too, which is the app's job; Enter and a tap on the
@@ -12,9 +15,12 @@
 use bevy::ecs::schedule::SystemCondition;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
-use emberbound_core::{CommandQueue, GameState, Language, PauseCard, PauseScreen, RunPhase, SpriteLibrary};
+use emberbound_core::{
+    CommandQueue, GameState, Language, MenuInput, PauseCard, PauseScreen, RunPhase, RunStats, SpriteLibrary,
+};
 use emberbound_domain::command::Command;
 use emberbound_domain::lexicon::Key;
+use emberbound_domain::objective::{self, ObjectiveState};
 use emberbound_pixelart::UiIcon;
 
 use crate::menu::{BUTTON_RADIUS, MenuItem, MenuPressed};
@@ -24,6 +30,9 @@ use crate::widgets::{DeviceText, label, say, set_text, text_shadow, ui_icon};
 
 /// How long Leave run waits for its second press, in seconds.
 const CONFIRM_SECONDS: f32 = 3.0;
+/// How wide the cards' buttons are, and one with an objective on it.
+const BUTTON_WIDTH: f32 = 340.0;
+const SWAP_WIDTH: f32 = 560.0;
 
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(OnExit(RunPhase::Paused), |mut card: ResMut<PauseCard>| card.0 = None)
@@ -34,12 +43,15 @@ pub(crate) fn plugin(app: &mut App) {
         .add_systems(
             Update,
             (
-                (despawn_card, spawn_overlay).chain().run_if(
+                (despawn_card, spawn_overlay, spawn_swaps).chain().run_if(
                     resource_exists_and_changed::<PauseScreen>
                         .or_eager(resource_exists_and_changed::<Language>),
                 ),
                 resume,
                 open_settings,
+                open_swaps,
+                pick_swap,
+                close_swaps,
                 leave,
                 disarm,
                 place_card,
@@ -61,6 +73,18 @@ struct Overlay;
 /// The button to the settings.
 #[derive(Component)]
 struct SettingsButton;
+
+/// The button to the objectives that can be traded.
+#[derive(Component)]
+struct SwapButton;
+
+/// One of them: its place in the run's list.
+#[derive(Component)]
+struct SwapPick(usize);
+
+/// The button from them back to the card.
+#[derive(Component)]
+struct SwapBack;
 
 /// The button back into the fight.
 #[derive(Component)]
@@ -89,32 +113,14 @@ fn despawn_card(mut commands: Commands, overlays: Query<Entity, With<Overlay>>) 
     }
 }
 
-fn spawn_overlay(
-    mut commands: Commands,
-    language: Res<Language>,
-    library: Res<SpriteLibrary>,
-    intro: Query<(), With<IntroCard>>,
-    screen: Res<PauseScreen>,
-) {
-    if *screen != PauseScreen::Card {
-        return;
-    }
-    // The tutorial's opening card freezes the fight and speaks for itself.
-    if !intro.is_empty() {
-        return;
-    }
-    let lang = language.0;
-    let button = || Node {
-        width: px(340),
-        padding: UiRect::axes(px(20), px(12)),
-        border: px(3).all(),
-        border_radius: BorderRadius::all(px(BUTTON_RADIUS)),
-        justify_content: JustifyContent::Center,
-        align_items: AlignItems::Center,
-        column_gap: px(12),
-        ..default()
-    };
-    commands.spawn((
+/// Whether some objective may be traded for another now.
+fn can_swap(stats: &RunStats) -> bool {
+    stats.objective_swaps > 0 && stats.objectives.0.iter().any(ObjectiveState::is_open)
+}
+
+/// The veil the pause's cards lie on.
+fn veil() -> impl Bundle {
+    (
         Overlay,
         // The phase exit removes it; the run-scoped tag is a safety net.
         DespawnOnExit(RunPhase::Paused),
@@ -129,61 +135,124 @@ fn spawn_overlay(
             ..default()
         },
         BackgroundColor(theme::NIGHT.with_alpha(0.72)),
-        children![(
-            Card,
-            Node {
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                row_gap: px(16),
-                padding: UiRect::axes(px(40), px(28)),
-                border: px(2).all(),
-                border_radius: BorderRadius::all(px(12)),
-                ..default()
-            },
-            BackgroundColor(theme::PANEL.with_alpha(0.94)),
-            BorderColor::all(theme::PANEL_BORDER),
-            children![
-                (
-                    label(say(lang, Key::Paused), font::HEADLINE, theme::EMBER),
-                    TextShadow { color: theme::FLAME.with_alpha(0.7), ..text_shadow(font::HEADLINE) }
-                ),
-                (
-                    ResumeButton,
-                    MenuItem { order: 0, adjustable: false },
-                    button(),
-                    BackgroundColor(theme::PANEL),
-                    BorderColor::all(theme::PANEL_BORDER),
-                    children![
-                        ui_icon(&library, UiIcon::Play, 2.0, theme::EMBER),
-                        label(say(lang, Key::Resume), font::TITLE, theme::EMBER),
-                    ],
-                ),
-                (
-                    SettingsButton,
-                    MenuItem { order: 1, adjustable: false },
-                    button(),
-                    BackgroundColor(theme::PANEL),
-                    BorderColor::all(theme::PANEL_BORDER),
-                    children![
-                        ui_icon(&library, UiIcon::Settings, 2.0, theme::PARCHMENT),
-                        label(say(lang, Key::SettingsTitle), font::BODY, theme::PARCHMENT),
-                    ],
-                ),
-                (
-                    LeaveButton::default(),
-                    MenuItem { order: 2, adjustable: false },
-                    button(),
-                    BackgroundColor(theme::PANEL),
-                    BorderColor::all(theme::PANEL_BORDER),
-                    children![
-                        ui_icon(&library, UiIcon::Back, 2.0, theme::MUTED),
-                        (LeaveCaption, label(say(lang, Key::LeaveRun), font::BODY, theme::PARCHMENT)),
-                    ],
-                ),
-                (label("", font::SMALL, theme::MUTED), DeviceText { keyboard: Key::ResumeKeys, touch: None }),
-            ],
-        )],
-    ));
+    )
+}
+
+/// A card on the veil, a column of what it holds.
+fn card() -> impl Bundle {
+    (
+        Card,
+        Node {
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            row_gap: px(16),
+            padding: UiRect::axes(px(40), px(28)),
+            border: px(2).all(),
+            border_radius: BorderRadius::all(px(12)),
+            ..default()
+        },
+        BackgroundColor(theme::PANEL.with_alpha(0.94)),
+        BorderColor::all(theme::PANEL_BORDER),
+    )
+}
+
+/// A button of the cards, `width` wide.
+fn button(order: u32, width: f32) -> impl Bundle {
+    (
+        MenuItem { order, adjustable: false },
+        Node {
+            width: px(width),
+            padding: UiRect::axes(px(20), px(12)),
+            border: px(3).all(),
+            border_radius: BorderRadius::all(px(BUTTON_RADIUS)),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            column_gap: px(12),
+            ..default()
+        },
+        BackgroundColor(theme::PANEL),
+        BorderColor::all(theme::PANEL_BORDER),
+    )
+}
+
+/// The open objectives, to pick the one that goes.
+fn spawn_swaps(
+    mut commands: Commands,
+    language: Res<Language>,
+    library: Res<SpriteLibrary>,
+    screen: Res<PauseScreen>,
+    stats: Res<RunStats>,
+) {
+    if *screen != PauseScreen::Swap {
+        return;
+    }
+    let lang = language.0;
+    commands.spawn(veil()).with_children(|veil| {
+        veil.spawn(card()).with_children(|card| {
+            card.spawn(label(say(lang, Key::SwapPick), font::TITLE, theme::EMBER));
+            for (index, state) in stats.objectives.0.iter().enumerate().filter(|(_, state)| state.is_open()) {
+                card.spawn((SwapPick(index), button(index as u32, SWAP_WIDTH))).with_child(label(
+                    objective::line(lang, state),
+                    font::BODY,
+                    theme::PARCHMENT,
+                ));
+            }
+            card.spawn((SwapBack, button(stats.objectives.0.len() as u32, BUTTON_WIDTH))).with_children(
+                |button| {
+                    button.spawn(ui_icon(&library, UiIcon::Back, 2.0, theme::MUTED));
+                    button.spawn(label(say(lang, Key::Back), font::BODY, theme::PARCHMENT));
+                },
+            );
+        });
+    });
+}
+
+fn spawn_overlay(
+    mut commands: Commands,
+    language: Res<Language>,
+    library: Res<SpriteLibrary>,
+    intro: Query<(), With<IntroCard>>,
+    screen: Res<PauseScreen>,
+    stats: Res<RunStats>,
+) {
+    if *screen != PauseScreen::Card {
+        return;
+    }
+    // The tutorial's opening card freezes the fight and speaks for itself.
+    if !intro.is_empty() {
+        return;
+    }
+    let lang = language.0;
+    commands.spawn(veil()).with_children(|veil| {
+        veil.spawn(card()).with_children(|card| {
+            card.spawn((
+                label(say(lang, Key::Paused), font::HEADLINE, theme::EMBER),
+                TextShadow { color: theme::FLAME.with_alpha(0.7), ..text_shadow(font::HEADLINE) },
+            ));
+            card.spawn((ResumeButton, button(0, BUTTON_WIDTH))).with_children(|button| {
+                button.spawn(ui_icon(&library, UiIcon::Play, 2.0, theme::EMBER));
+                button.spawn(label(say(lang, Key::Resume), font::TITLE, theme::EMBER));
+            });
+            if can_swap(&stats) {
+                card.spawn((SwapButton, button(1, BUTTON_WIDTH))).with_children(|button| {
+                    button.spawn(ui_icon(&library, UiIcon::Reroll, 2.0, theme::PARCHMENT));
+                    button.spawn(label(say(lang, Key::SwapObjective), font::BODY, theme::PARCHMENT));
+                });
+            }
+            card.spawn((SettingsButton, button(2, BUTTON_WIDTH))).with_children(|button| {
+                button.spawn(ui_icon(&library, UiIcon::Settings, 2.0, theme::PARCHMENT));
+                button.spawn(label(say(lang, Key::SettingsTitle), font::BODY, theme::PARCHMENT));
+            });
+            card.spawn((LeaveButton::default(), button(3, BUTTON_WIDTH))).with_children(|button| {
+                button.spawn(ui_icon(&library, UiIcon::Back, 2.0, theme::MUTED));
+                button.spawn((LeaveCaption, label(say(lang, Key::LeaveRun), font::BODY, theme::PARCHMENT)));
+            });
+            card.spawn((
+                label("", font::SMALL, theme::MUTED),
+                DeviceText { keyboard: Key::ResumeKeys, touch: None },
+            ));
+        });
+    });
 }
 
 /// A press of Resume resumes, unless a resume already waits.
@@ -205,6 +274,43 @@ fn open_settings(
 ) {
     if pressed.read().any(|press| buttons.contains(press.item)) {
         *screen = PauseScreen::Settings;
+    }
+}
+
+/// A press of Swap an objective asks which.
+fn open_swaps(
+    mut pressed: MessageReader<MenuPressed>,
+    buttons: Query<(), With<SwapButton>>,
+    mut screen: ResMut<PauseScreen>,
+) {
+    if pressed.read().any(|press| buttons.contains(press.item)) {
+        *screen = PauseScreen::Swap;
+    }
+}
+
+/// The one picked goes, and the fight goes on.
+fn pick_swap(
+    mut pressed: MessageReader<MenuPressed>,
+    picks: Query<&SwapPick>,
+    mut queue: ResMut<CommandQueue>,
+) {
+    let Some(&SwapPick(index)) = pressed.read().find_map(|press| picks.get(press.item).ok()) else { return };
+    if !queue.has_waiting(&Command::Resume) {
+        queue.push_back(Command::SwapObjective { index });
+        queue.push_back(Command::Resume);
+    }
+}
+
+/// Back, by its button or a key, leads to the card again.
+fn close_swaps(
+    mut pressed: MessageReader<MenuPressed>,
+    input: Res<MenuInput>,
+    buttons: Query<(), With<SwapBack>>,
+    mut screen: ResMut<PauseScreen>,
+) {
+    let asked = pressed.read().any(|press| buttons.contains(press.item)) || input.back || input.pause;
+    if *screen == PauseScreen::Swap && asked {
+        *screen = PauseScreen::Card;
     }
 }
 
@@ -321,6 +427,39 @@ mod tests {
         assert_eq!(count::<Overlay>(&mut app), 1, "one card again");
         assert!(app.world().get_entity(witness).is_ok(), "the run never ended");
         assert_eq!(*app.world().resource::<State<RunPhase>>().get(), RunPhase::Paused);
+    }
+
+    fn press<C: Component>(app: &mut App) {
+        let mut buttons = app.world_mut().query_filtered::<Entity, With<C>>();
+        let item = buttons.iter(app.world()).next().expect("the button is there");
+        app.world_mut().write_message(MenuPressed { item, step: 1 });
+        app.update();
+        app.update();
+    }
+
+    #[test]
+    fn an_open_objective_can_be_traded_once_a_boss_left_a_swap() {
+        use emberbound_domain::objective::{Objective, RunObjectives};
+        let mut app = app();
+        assert_eq!(count::<SwapButton>(&mut app), 0, "nothing to trade");
+        let open = ObjectiveState::new(Objective::Keen { count: 5 });
+        let mut stats = app.world_mut().resource_mut::<RunStats>();
+        (stats.objectives, stats.objective_swaps) = (RunObjectives(vec![open, open]), 1);
+        app.world_mut().resource_mut::<PauseScreen>().set_changed();
+        app.update();
+
+        press::<SwapButton>(&mut app);
+        assert_eq!(*app.world().resource::<PauseScreen>(), PauseScreen::Swap);
+        assert_eq!((count::<Overlay>(&mut app), count::<SwapPick>(&mut app)), (1, 2));
+        press::<SwapBack>(&mut app);
+        assert_eq!((count::<SwapButton>(&mut app), count::<SwapPick>(&mut app)), (1, 0));
+
+        press::<SwapButton>(&mut app);
+        press::<SwapPick>(&mut app);
+        let queue = app.world().resource::<CommandQueue>();
+        assert!(
+            queue.has_waiting(&Command::SwapObjective { index: 0 }) && queue.has_waiting(&Command::Resume)
+        );
     }
 
     #[test]
