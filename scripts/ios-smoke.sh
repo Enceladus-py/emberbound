@@ -22,14 +22,45 @@ device="$(echo "$listed" | grep -oE '[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}')
 xcrun simctl bootstatus "$device" -b
 xcrun simctl install "$device" "$app"
 
+# Pictures of the start, one after the other: the loading screen, and the game under it. Named by the
+# seconds since the start at which each was asked for and there, as a busy Mac takes long over one.
+watch_start() {
+    local from=$SECONDS asked picture="$out/start.png"
+    while [ $((SECONDS - from)) -lt 30 ]; do
+        asked=$((SECONDS - from))
+        if xcrun simctl io "$device" screenshot "$picture" > /dev/null 2>&1; then
+            sips -r 270 "$picture" > /dev/null
+            mv "$picture" "$out/$1-$(printf '%02d-%02d' "$asked" $((SECONDS - from)))s.png"
+        fi
+        sleep 1
+    done
+}
+
 # Starts the game; what it prints, a panic's message too, goes to files of that name.
 launch() {
     local launched
+    watch_start "$1" &
     launched="$(SIMCTL_CHILD_RUST_BACKTRACE=1 xcrun simctl launch \
         --stdout="$out/$1-stdout.txt" --stderr="$out/$1-stderr.txt" "$device" "$id")"
     echo "$launched"
     pid="${launched##*: }"
 }
+
+# The middle of the screen, which is the same spot however the device is held, and a little to either
+# side of it: one of those is below the middle as the game is played, on the tutorial's first button.
+xcrun simctl io "$device" screenshot "$out/size.png" 2> /dev/null
+size="$(sips -g pixelWidth -g pixelHeight "$out/size.png")"
+rm "$out/size.png"
+scale=3
+[ "$kind" = iPad ] && scale=2
+x=$(($(echo "$size" | awk '/pixelWidth/ {print $2}') / scale / 2))
+y=$(($(echo "$size" | awk '/pixelHeight/ {print $2}') / scale / 2))
+aside=$((x * 12 / 100))
+# AXe counts an iPhone's points as it is held for the game, on its side, but an iPad's upright.
+if [ "$kind" = iPhone ]; then
+    middle=$x x=$y y=$middle
+fi
+
 launch first-start
 
 shots=0
@@ -58,19 +89,6 @@ finish() {
 # However this ends: a simulator left running slows the next one.
 trap finish EXIT
 
-# The middle of the screen, which is the same spot however the device is held, and a little to either
-# side of it: one of those is below the middle as the game is played, on the tutorial's first button.
-size="$(sips -g pixelWidth -g pixelHeight "$(xcrun simctl io "$device" screenshot "$out/size.png" > /dev/null 2>&1; echo "$out/size.png")")"
-rm "$out/size.png"
-scale=3
-[ "$kind" = iPad ] && scale=2
-x=$(($(echo "$size" | awk '/pixelWidth/ {print $2}') / scale / 2))
-y=$(($(echo "$size" | awk '/pixelHeight/ {print $2}') / scale / 2))
-aside=$((x * 12 / 100))
-# AXe counts an iPhone's points as it is held for the game, on its side, but an iPad's upright.
-if [ "$kind" = iPhone ]; then
-    middle=$x x=$y y=$middle
-fi
 # On a busy Mac AXe may lose the simulator. That says nothing of the game, which after a few plays on untouched.
 taps=3
 tap() { # how far aside of the middle
@@ -83,9 +101,8 @@ tap() { # how far aside of the middle
     fi
 }
 
-# The first web page a new simulator shows takes long to come.
-step loading 14
-step opening 12
+wait # for the pictures of the start
+step opening 1
 # A new player starts in a run. Tapping the middle picks a boon when one is offered.
 for part in 1 2 3 4 5 6 7 8 9 10 11 12; do
     case $((part % 3)) in
@@ -98,5 +115,6 @@ done
 # Again from the start.
 xcrun simctl terminate "$device" "$id"
 launch second-start
-step reopened 20
+wait
+step reopened 1
 echo "The game ran through on the $kind."
