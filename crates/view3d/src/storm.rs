@@ -187,7 +187,7 @@ mod tests {
             .add_systems(PostUpdate, blow);
         let (rules, mut rng) = (WeatherRules::shipped(), GameRng::new(3));
         let mut stats = app.world_mut().resource_mut::<RunStats>();
-        for dt in [rules.after, rules.lasts / 2.0] {
+        for dt in [rules.after.1, rules.lasts / 2.0] {
             stats.weather.step(dt, &rules, RealmId::Sunscar, None, false, &mut rng);
         }
         assert!(stats.weather.now.is_some());

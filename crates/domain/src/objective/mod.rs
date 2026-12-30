@@ -655,6 +655,14 @@ impl Place {
 pub struct RunObjectives(pub Vec<ObjectiveState>);
 
 impl RunObjectives {
+    /// The elite still to be slain, if there is one.
+    pub fn elite_wanted(&self) -> Option<(MonsterKind, EliteTrait)> {
+        self.0.iter().find_map(|state| match state.objective {
+            Objective::Elite { kind, quirk } if !state.is_done() => Some((kind, quirk)),
+            _ => None,
+        })
+    }
+
     /// Moves every objective on by `event`; returns the indices of those it
     /// completed.
     pub fn record(&mut self, event: ObjectiveEvent) -> Vec<usize> {

@@ -172,7 +172,7 @@ mod tests {
             let mut stats = app.world_mut().resource_mut::<RunStats>();
             stats.weather.step(dt, &rules, RealmId::Sunscar, None, false, &mut rng);
         };
-        step(&mut app, rules.after);
+        step(&mut app, rules.after.1);
         step(&mut app, rules.lasts / 2.0);
         assert_eq!(hazes(&mut app), [tint(WeatherKind::Sandstorm).alpha()]);
         step(&mut app, rules.lasts);

@@ -36,7 +36,7 @@
     ],
     expect: [
         At(tick: 60, dragons: 1, weather: "", weather_risen_at_least: 0),
-        // On its own none rises before 115 s.
+        // On its own none rises before 85 s.
         At(tick: 61, until: 1900, dragons: 1, weather: "Blizzard"),
         At(tick: 1990, weather_risen_at_least: 1),
     ],

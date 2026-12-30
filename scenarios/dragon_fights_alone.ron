@@ -2,8 +2,8 @@
 // it fight. Bosses used to fall in two or three seconds to it, so a lucky
 // first run played itself. Foes keep up with so strong a hero (`rivals` in
 // director.ron) and a boss shrugs off half of a breath that fights alone
-// (`alone` in dragons.ron): the Moss Wyrm comes at some 9020 and still stands five
-// seconds later, yet falls in the end. Checked to hold for seeds 1-10.
+// (`alone` in dragons.ron): the Moss Wyrm comes at some 8410 (when he comes varies
+// by seed, #708) and still stands five seconds later, yet falls in the end.
 (
     seed: 1,
     ticks: 12600,
@@ -90,7 +90,7 @@
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
     ],
     expect: [
-        At(tick: 9320, dragons: 1),
+        At(tick: 8710, dragons: 1),
         At(tick: 0, until: 12600, dragons_slain_at_least: 1),
     ],
 )

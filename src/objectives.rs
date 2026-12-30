@@ -615,6 +615,24 @@ mod tests {
             .collect()
     }
 
+    /// An elite whose objective was traded away does not hold back the next
+    /// one (#708).
+    #[test]
+    fn an_elite_traded_away_holds_no_other_back() {
+        let mut app = hunting_an_elite(4, MonsterKind::Goblin, EliteTrait::Shielded);
+        app.world_mut().resource_mut::<Tuning>().0.objectives.elite.arrives_after = 0.0;
+        app.update();
+        app.update();
+        assert_eq!(elites(&mut app).len(), 1);
+        set(&mut app, vec![Objective::Elite { kind: MonsterKind::Slime, quirk: EliteTrait::Swift }]);
+        for _ in 0..4 {
+            app.update();
+        }
+        let kinds: Vec<MonsterKind> = elites(&mut app).iter().map(|elite| elite.1).collect();
+        assert_eq!(kinds.len(), 2, "each comes once: {kinds:?}");
+        assert!(kinds.contains(&MonsterKind::Slime), "{kinds:?}");
+    }
+
     fn slay(app: &mut App, target: Entity) {
         app.world_mut().write_message(DamageRequest {
             target,
