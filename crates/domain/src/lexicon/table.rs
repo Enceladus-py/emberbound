@@ -499,7 +499,24 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         PlaceName(place) => place_name(place),
         NpcGreeting(npc, line) => npc_greeting(npc, line),
         HubTalk => ["Talk", "Konuş"],
-        ValeName => ["Ember vale", "Köz vadisi"],
+        AreaName(dragon) => match dragon {
+            DragonId::Cinder => ["Ember vale", "Köz vadisi"],
+            DragonId::Rime => ["Frozen lake", "Donmuş göl"],
+            DragonId::Volta => ["Storm steppe", "Fırtına bozkırı"],
+            DragonId::Mossback => ["Moss glade", "Yosunlu açıklık"],
+            DragonId::Umbra => ["Shadow marsh", "Gölge sazlığı"],
+            DragonId::Aurelion => ["Sun and moon dunes", "Güneş ve ay kumulları"],
+        },
+        AreaTwist(dragon) => match dragon {
+            DragonId::Cinder => ["The bright ember goes round and round", "Parlak köz döner durur"],
+            DragonId::Rime => ["You glide far over the ice", "Buzun üstünde uzun uzun süzülürsün"],
+            DragonId::Volta => ["Gusts carry you along", "Rüzgar seni sürükler"],
+            DragonId::Mossback => {
+                ["Embers hang in rings, like petals", "Közler taç yaprağı gibi halka halka dizilir"]
+            }
+            DragonId::Umbra => ["The bright ember wanders wide", "Parlak köz uzaklarda gezinir"],
+            DragonId::Aurelion => ["The moon's trail answers the sun's", "Ayın izi güneşin izini yanıtlar"],
+        },
         FlightScore => ["Embers {0} - {1} s", "Köz {0} - {1} sn"],
         FlightChain => ["{0} in a row", "Üst üste {0}"],
         FlightNext => ["{0} embers win a heart", "{0} köz bir kalp kazandırır"],

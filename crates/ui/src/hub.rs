@@ -1309,7 +1309,7 @@ pub(super) mod tests {
     fn the_bowl_rests_after_a_flight() {
         let mut app = app();
         let now = 1_800_000_000;
-        let rules = app.world().resource::<Tuning>().bond.flight;
+        let rules = app.world().resource::<Tuning>().bond.flight.clone();
         app.world_mut().resource_mut::<PlayerProfile>().flights.land(now, &rules);
         app.world_mut().resource_mut::<Today>().now = now + 60;
         stand_by(&mut app, NpcId::SparkBowl);

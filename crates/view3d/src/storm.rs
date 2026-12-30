@@ -5,8 +5,9 @@
 
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::prelude::*;
-use emberbound_core::{GameState, PlayerProfile, RunStats};
-use emberbound_domain::weather::{Now, WeatherKind};
+use emberbound_core::{GameState, HeroState, PlayerProfile, RunStats, Tuning, ViewAngle};
+use emberbound_domain::flight::Area;
+use emberbound_domain::weather::WeatherKind;
 
 use crate::ambience::{Mote, roll, soft_disc};
 use crate::ground_direction;
@@ -41,6 +42,25 @@ fn look(kind: WeatherKind) -> Look {
     Look { count, size, color, blown, falls, top }
 }
 
+/// What comes down, how hard (0 to 1), and the way across the ground it is
+/// blown.
+struct Falls {
+    kind: WeatherKind,
+    heading: Vec2,
+    strength: f32,
+}
+
+/// The rain over a dragon's area in the ember vale, if it rains there.
+fn rain(area: &Area) -> Option<Falls> {
+    let blows = area.wind.map_or(Vec2::ZERO, |wind| wind.blows.into());
+    let heading = ViewAngle::get().to_ground(blows).normalize_or_zero();
+    (area.sky.rain > 0.0).then_some(Falls {
+        kind: WeatherKind::Thunderstorm,
+        heading,
+        strength: area.sky.rain,
+    })
+}
+
 /// One speck of the weather.
 #[derive(Component, Debug)]
 pub(crate) struct Speck;
@@ -50,7 +70,7 @@ pub(crate) struct Speck;
 /// none of it comes down into the undercity. Each screen has specks of its
 /// own, spread over its own view.
 pub(crate) fn blow(
-    stats: Res<RunStats>,
+    (stats, hero, tuning): (Res<RunStats>, Res<HeroState>, Res<Tuning>),
     screen: Res<State<GameState>>,
     profile: Res<PlayerProfile>,
     specks: Query<(Entity, &MeshMaterial3d<StandardMaterial>), With<Speck>>,
@@ -59,24 +79,32 @@ pub(crate) fn blow(
     mut images: ResMut<Assets<Image>>,
     mut commands: Commands,
 ) {
-    let Some(now) =
-        stats.weather.now.filter(|_| !matches!(screen.get(), GameState::Undercity | GameState::EmberVale))
-    else {
+    let now = match screen.get() {
+        GameState::Undercity => None,
+        // A dragon's area has its own, always the same.
+        GameState::EmberVale => rain(tuning.bond.flight.area(hero.dragon)),
+        _ => stats.weather.now.map(|now| Falls {
+            kind: now.spec.kind,
+            heading: now.heading.into(),
+            strength: now.strength(),
+        }),
+    };
+    let Some(now) = now else {
         for (speck, _) in &specks {
             commands.entity(speck).despawn();
         }
         return;
     };
-    let look = look(now.spec.kind);
+    let look = look(now.kind);
     let [red, green, blue, alpha] = look.color;
-    let color = Color::srgba(red, green, blue, alpha * now.strength());
+    let color = Color::srgba(red, green, blue, alpha * now.strength);
     if let Some((_, material)) = specks.iter().next() {
         if let Some(mut material) = materials.get_mut(&material.0) {
             material.base_color = color;
         }
         return;
     }
-    let mist = now.spec.kind == WeatherKind::Mist;
+    let mist = now.kind == WeatherKind::Mist;
     let mesh = meshes.add(if mist {
         Plane3d::default().mesh().size(BANK * 2.0, BANK * 2.0).build()
     } else {
@@ -111,9 +139,9 @@ pub(crate) fn blow(
 }
 
 /// Speck number `i`: how it moves, and how it is turned.
-fn speck(i: u32, now: &Now, look: &Look, mist: bool) -> (Mote, Transform) {
+fn speck(i: u32, now: &Falls, look: &Look, mist: bool) -> (Mote, Transform) {
     let seed = i * 7 + 1_001;
-    let wind = Vec2::from(now.heading);
+    let wind = now.heading;
     let quick = 0.75 + roll(seed) * 0.5;
     let mote = Mote::new(
         seed,
@@ -123,7 +151,7 @@ fn speck(i: u32, now: &Now, look: &Look, mist: bool) -> (Mote, Transform) {
         look.falls * quick,
         if mist { BANK * 2.0 } else { 10.0 },
     );
-    let turn = if now.spec.kind == WeatherKind::Sandstorm {
+    let turn = if now.kind == WeatherKind::Sandstorm {
         Quat::from_rotation_arc(Vec3::X, ground_direction(wind).normalize())
     } else {
         Quat::IDENTITY
@@ -137,7 +165,7 @@ fn speck(i: u32, now: &Now, look: &Look, mist: bool) -> (Mote, Transform) {
 mod tests {
     use bevy::state::app::StatesPlugin;
     use emberbound_core::GameRng;
-    use emberbound_domain::profile::RealmId;
+    use emberbound_domain::profile::{DragonId, RealmId};
     use emberbound_domain::weather::WeatherRules;
 
     use super::*;
@@ -151,6 +179,8 @@ mod tests {
             .init_state::<GameState>()
             .init_resource::<RunStats>()
             .init_resource::<PlayerProfile>()
+            .init_resource::<HeroState>()
+            .init_resource::<Tuning>()
             .init_resource::<Assets<Mesh>>()
             .init_resource::<Assets<StandardMaterial>>()
             .init_resource::<Assets<Image>>()
@@ -174,6 +204,19 @@ mod tests {
         assert!(camp.iter().all(|speck| !run.contains(speck)), "the run's specks stayed behind");
         assert!(specks(GameState::Undercity).is_empty(), "it rains under the ground");
         assert_eq!(specks(GameState::Hearth).len(), camp.len(), "back up the stairs it still falls");
+    }
+
+    /// Over the ember vale it rains where a dragon's area says so, and nowhere else.
+    #[test]
+    fn the_vale_has_the_rain_of_its_own_area() {
+        let rules = Tuning::default().bond.flight.clone();
+        for &dragon in DragonId::ALL {
+            let area = rules.area(dragon);
+            let falls = rain(area);
+            assert_eq!(falls.is_some(), area.sky.rain > 0.0, "{dragon:?}");
+            assert!(falls.is_none_or(|falls| falls.strength <= 1.0 && falls.heading.is_finite()));
+        }
+        assert!(rain(rules.area(DragonId::Volta)).is_some(), "no storm over the storm steppe");
     }
 
     #[test]

@@ -77,8 +77,8 @@ use bevy::render::view::{DebandDither, Msaa, Tonemapping};
 use bevy::transform::TransformSystems;
 use emberbound_core::ground::FALLBACK_HALF_VIEW;
 use emberbound_core::{
-    GameState, HeroState, MainCamera, PlayerProfile, RunSetup, View3d, ViewAngle, WORLD_SCREENS, layer,
-    world_shown,
+    GameState, HeroState, MainCamera, PlayerProfile, RunSetup, Tuning, View3d, ViewAngle, WORLD_SCREENS,
+    layer, world_shown,
 };
 
 /// Texels of the 3D image to a world unit (one art pixel), each way.
@@ -288,6 +288,7 @@ fn set_up(
     mut commands: Commands,
     hero: Res<HeroState>,
     screen: Res<State<GameState>>,
+    tuning: Res<Tuning>,
     mut images: ResMut<Assets<Image>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut finishes: ResMut<Assets<finish::Finish>>,
@@ -297,7 +298,7 @@ fn set_up(
     let (size, detail) = (UVec2::splat(2), Detail::default());
     let target = images.add(stage_image(size, detail));
     commands.insert_resource(Stage { target: target.clone(), size, detail });
-    let mood = light::Mood::on(*screen.get(), hero.realm);
+    let mood = light::Mood::on(*screen.get(), &hero, &tuning);
 
     commands.spawn((
         Camera3d::default(),

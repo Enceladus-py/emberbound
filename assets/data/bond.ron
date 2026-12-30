@@ -15,27 +15,29 @@
         // How far the vale reaches each way, the dragon's speed, and how
         // quickly it answers.
         half: (250.0, 115.0),
-        speed: 135.0,
+        speed: 120.0,
         answers: 5.0,
-        // How near an ember it must fly, steps up the screen counted double.
-        reach: 16.0,
-        // Trails at once, seconds between two (the next comes at once when none is left), the embers of each, how far
-        // apart they hang and how long they burn.
+        // How high the dragon flies and the embers hang, how large an ember is
+        // drawn from its middle to its edge (plain, golden), how far past its
+        // own drawn edge the dragon still catches one, and from how far past
+        // it embers drift to the dragon, and how fast.
+        height: 24.0,
+        ember: (5.6, 8.0),
+        reach: 4.0,
+        pull: (10.0, 45.0),
+        // Trails at once, seconds between two (the next comes at once when
+        // none is left), the embers of each and how long they burn.
         trails: 3,
         every: 3.2,
         trail: 5,
-        apart: 26.0,
         burns: 5.0,
-        // Every third trail ends in a golden ember: it circles, and is worth
-        // three.
-        golden_every: 3,
+        // Every fourth trail ends in a golden ember, worth three.
+        golden_every: 4,
         golden_worth: 3,
-        golden_circle: 16.0,
-        golden_turn: 2.4,
-        // The longest pause between two embers in a row; every tenth in a row
+        // The longest pause between two embers in a row; every fifteenth in a row
         // is worth as much as a golden one.
         chain_seconds: 1.5,
-        chain_every: 10,
+        chain_every: 15,
         // Hours until the embers gather again, and until a streak of flights
         // is over: long enough for one flight a day.
         rest_hours: 4,
@@ -45,5 +47,211 @@
         gold_most: 60,
         streak_percent: 10,
         streak_most: 5,
+        // Where each dragon flies: whose realm's tiles its `ground` is made
+        // of (`strewn` and `edge` in tiles of a hundred, `patches` as ovals, a
+        // later one over an earlier), its `sky` (the hour: 0 by day, 1 at
+        // sunset, 2 at night; the colour of the sun and of the shade; rain, 0
+        // to 1), and what stands there. And what makes the flying its own: how
+        // its trails run and how far `apart` their embers hang, how wide and
+        // how fast (radians a second) a golden ember circles, how quickly the
+        // dragon answers (a share of the above) and a wind. Trees, rocks and
+        // ruins only on the edge: nothing may hide an ember.
+        areas: {
+            // Kivo's ember vale: black rock and pools of fire, as in the land
+            // he hatched in. Arcs, and a golden ember going round.
+            Cinder: (
+                realm: Caldera,
+                ground: (
+                    base: Grass,
+                    strewn: [(Flowers, 30), (TallGrass, 22), (Dirt, 5)],
+                    edge: [(Tree, 34), (Rock, 24), (Ruin, 2)],
+                    patches: [
+                        (tile: Dirt, at: (0.0, 0.0), half: (46.0, 20.0)),
+                        (tile: Dirt, at: (76.0, 88.0), half: (84.0, 24.0)),
+                        (tile: Dirt, at: (-78.0, -84.0), half: (80.0, 22.0)),
+                        (tile: Dirt, at: (-176.0, 56.0), half: (90.0, 40.0)),
+                        (tile: Water, at: (-226.0, 74.0), half: (48.0, 18.0)),
+                        (tile: Dirt, at: (180.0, -60.0), half: (92.0, 40.0)),
+                        (tile: Water, at: (222.0, -78.0), half: (52.0, 18.0)),
+                        (tile: Water, at: (60.0, 126.0), half: (60.0, 13.0)),
+                        (tile: Water, at: (-70.0, -122.0), half: (54.0, 12.0)),
+                    ],
+                ),
+                sky: (hour: 1.0, sun: (1.0, 0.72, 0.5), shade: (0.72, 0.58, 0.74)),
+                stands: [
+                    (prop: Bowl, at: (0.0, 0.0)),
+                    (prop: Balbal, at: (-160.0, 106.0)),
+                    (prop: Balbal, at: (214.0, 82.0)),
+                    (prop: Balbal, at: (-222.0, -76.0)),
+                    (prop: Balbal, at: (150.0, -110.0)),
+                    (prop: Torch, at: (-272.0, 4.0)),
+                    (prop: Torch, at: (272.0, 4.0)),
+                    (prop: Torch, at: (-10.0, 126.0)),
+                    (prop: Torch, at: (10.0, -126.0)),
+                ],
+                trails: Arcs(0.32),
+                apart: 64.0,
+                golden: (circle: 16.0, turn: 2.4),
+            ),
+            // Ayazel's frozen lake: she glides over the ice, along trails as
+            // long and smooth as a skate's.
+            Rime: (
+                realm: Frostfang,
+                ground: (
+                    base: Grass,
+                    strewn: [(TallGrass, 8), (Flowers, 12)],
+                    edge: [(Tree, 58), (Rock, 9), (Ruin, 1)],
+                    patches: [
+                        (tile: Sand, at: (0.0, 0.0), half: (196.0, 86.0)),
+                        (tile: Water, at: (-104.0, 30.0), half: (54.0, 17.0)),
+                        (tile: Water, at: (96.0, 36.0), half: (40.0, 14.0)),
+                        (tile: Water, at: (76.0, -40.0), half: (62.0, 18.0)),
+                        (tile: Water, at: (-84.0, -46.0), half: (36.0, 12.0)),
+                        (tile: Grass, at: (0.0, 2.0), half: (30.0, 13.0)),
+                    ],
+                ),
+                sky: (hour: 0.0, sun: (1.0, 0.9, 0.86), shade: (0.68, 0.78, 1.0)),
+                stands: [
+                    (prop: Bowl, at: (0.0, 0.0)),
+                    (prop: IcePillar, at: (-226.0, 60.0)),
+                    (prop: IcePillar, at: (-238.0, 48.0)),
+                    (prop: IcePillar, at: (222.0, 64.0)),
+                    (prop: IcePillar, at: (236.0, -40.0)),
+                    (prop: IcePillar, at: (-222.0, -66.0)),
+                    (prop: IcePillar, at: (90.0, 116.0)),
+                    (prop: IcePillar, at: (-82.0, 118.0)),
+                    (prop: Banner, at: (-272.0, 4.0)),
+                    (prop: Banner, at: (272.0, 4.0)),
+                ],
+                trails: Arcs(0.12),
+                apart: 60.0,
+                golden: (circle: 16.0, turn: 2.0),
+                answers: 0.7,
+            ),
+            // Simrek's storm steppe: tall grass, worn earth and pools in the
+            // rain. Trails run like
+            // lightning, and gusts carry the dragon along.
+            Volta: (
+                realm: Emberwood,
+                ground: (
+                    base: Grass,
+                    strewn: [(TallGrass, 48)],
+                    edge: [(Rock, 40), (Ruin, 3), (Tree, 5)],
+                    patches: [
+                        (tile: Dirt, at: (0.0, 0.0), half: (78.0, 32.0)),
+                        (tile: Dirt, at: (-124.0, -44.0), half: (92.0, 34.0)),
+                        (tile: Dirt, at: (130.0, 48.0), half: (96.0, 36.0)),
+                        (tile: Water, at: (146.0, 54.0), half: (48.0, 15.0)),
+                        (tile: Water, at: (-140.0, -48.0), half: (44.0, 14.0)),
+                        (tile: Water, at: (92.0, -76.0), half: (36.0, 11.0)),
+                    ],
+                ),
+                sky: (hour: 1.6, sun: (0.88, 0.86, 0.96), shade: (0.62, 0.6, 0.84), rain: 0.6),
+                stands: [
+                    (prop: Bowl, at: (0.0, 0.0)),
+                    (prop: Tamga, at: (-206.0, 86.0)),
+                    (prop: Tamga, at: (212.0, 84.0)),
+                    (prop: Tamga, at: (-214.0, -80.0)),
+                    (prop: Tamga, at: (208.0, -92.0)),
+                    (prop: Banner, at: (-272.0, 4.0)),
+                    (prop: Banner, at: (272.0, 4.0)),
+                    (prop: Banner, at: (-10.0, 126.0)),
+                    (prop: Banner, at: (10.0, -126.0)),
+                ],
+                trails: Zigzags(1.5),
+                apart: 63.0,
+                golden: (circle: 14.0, turn: 3.2),
+                wind: Some((blows: (34.0, -10.0), every: 6.0)),
+            ),
+            // Ormak's moss glade: a meadow in bloom round a pond, in the
+            // middle of the day. Trails are rings, like petals.
+            Mossback: (
+                realm: Emberwood,
+                ground: (
+                    base: Grass,
+                    strewn: [(Flowers, 34), (TallGrass, 24)],
+                    edge: [(Tree, 66), (Rock, 5), (Ruin, 2)],
+                    patches: [
+                        (tile: Flowers, at: (-120.0, -40.0), half: (64.0, 28.0)),
+                        (tile: Sand, at: (112.0, 34.0), half: (72.0, 32.0)),
+                        (tile: Water, at: (112.0, 34.0), half: (60.0, 25.0)),
+                    ],
+                ),
+                sky: (hour: 0.0, sun: (1.0, 0.9, 0.68), shade: (0.6, 0.8, 0.9)),
+                stands: [
+                    (prop: Bowl, at: (0.0, 0.0)),
+                    (prop: Birch, at: (-206.0, 90.0)),
+                    (prop: Birch, at: (226.0, 78.0)),
+                    (prop: Birch, at: (-272.0, 4.0)),
+                    (prop: Birch, at: (272.0, -10.0)),
+                    (prop: Balbal, at: (-216.0, -78.0)),
+                    (prop: Balbal, at: (206.0, -92.0)),
+                ],
+                trails: Rings,
+                apart: 78.0,
+                golden: (circle: 18.0, turn: 2.0),
+            ),
+            // Karanu's shadow marsh: black water by moonlight. Trails wind
+            // like snakes, and the golden ember strays wide, as a marsh light.
+            Umbra: (
+                realm: Marsh,
+                ground: (
+                    base: Grass,
+                    strewn: [(TallGrass, 22), (Flowers, 26), (Dirt, 6)],
+                    edge: [(Tree, 40), (Rock, 9), (Water, 18), (Ruin, 2)],
+                    patches: [
+                        (tile: Sand, at: (-110.0, 40.0), half: (92.0, 34.0)),
+                        (tile: Water, at: (-112.0, 42.0), half: (80.0, 26.0)),
+                        (tile: Sand, at: (118.0, -44.0), half: (96.0, 36.0)),
+                        (tile: Water, at: (118.0, -46.0), half: (84.0, 28.0)),
+                        (tile: Water, at: (150.0, 70.0), half: (44.0, 16.0)),
+                        (tile: Water, at: (-150.0, -62.0), half: (48.0, 16.0)),
+                    ],
+                ),
+                sky: (hour: 1.7, sun: (0.74, 0.74, 1.0), shade: (0.6, 0.54, 0.94)),
+                stands: [
+                    (prop: Bowl, at: (0.0, 0.0)),
+                    (prop: MarshLight, at: (-204.0, 84.0)),
+                    (prop: MarshLight, at: (212.0, 86.0)),
+                    (prop: MarshLight, at: (-222.0, -78.0)),
+                    (prop: MarshLight, at: (206.0, -92.0)),
+                    (prop: MarshLight, at: (-10.0, 126.0)),
+                    (prop: Balbal, at: (-272.0, 4.0)),
+                    (prop: Balbal, at: (272.0, 4.0)),
+                ],
+                trails: Snakes(0.7),
+                apart: 60.0,
+                golden: (circle: 30.0, turn: 1.3),
+            ),
+            // Kunay's dunes of sun and moon, a gate for each. Trails are
+            // crescents, and the moon's follows across from the sun's.
+            Aurelion: (
+                realm: Sunscar,
+                ground: (
+                    base: Grass,
+                    strewn: [(TallGrass, 9), (Flowers, 8)],
+                    edge: [(Tree, 12), (Rock, 20), (Ruin, 3)],
+                    patches: [
+                        (tile: Dirt, at: (-196.0, 6.0), half: (52.0, 40.0)),
+                        (tile: Dirt, at: (196.0, 6.0), half: (52.0, 40.0)),
+                        (tile: Sand, at: (0.0, -4.0), half: (66.0, 30.0)),
+                        (tile: Water, at: (0.0, -10.0), half: (40.0, 14.0)),
+                    ],
+                ),
+                sky: (hour: 0.5, sun: (1.0, 0.86, 0.62), shade: (0.74, 0.68, 0.98)),
+                stands: [
+                    (prop: Bowl, at: (0.0, 8.0)),
+                    (prop: SunGate, at: (-84.0, 114.0)),
+                    (prop: MoonGate, at: (84.0, 114.0)),
+                    (prop: Torch, at: (-122.0, 108.0)),
+                    (prop: Torch, at: (122.0, 108.0)),
+                    (prop: Balbal, at: (-222.0, -76.0)),
+                    (prop: Balbal, at: (206.0, -92.0)),
+                ],
+                trails: Crescents(0.6),
+                apart: 54.0,
+                golden: (circle: 20.0, turn: 2.4),
+            ),
+        },
     ),
 )

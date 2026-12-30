@@ -12,7 +12,8 @@
 use bevy::light::{CascadeShadowConfigBuilder, DirectionalLightShadowMap};
 use bevy::prelude::*;
 use emberbound_core::ground::GroundLook;
-use emberbound_core::{GameState, HeroState, PlayerProfile, RunStats};
+use emberbound_core::{GameState, HeroState, PlayerProfile, RunStats, Tuning};
+use emberbound_domain::flight::Sky;
 use emberbound_domain::profile::RealmId;
 
 use crate::finish::Finish;
@@ -317,16 +318,28 @@ impl Mood {
         }
     }
 
-    /// The light on `screen`: the camp's, the undercity's or the ember vale's own, or in a run its
-    /// `realm`'s.
-    pub(crate) fn on(screen: GameState, realm: RealmId) -> Self {
+    /// The light on `screen`: the camp's, the undercity's, that of the area the
+    /// dragon flies over in the ember vale, or in a run its realm's.
+    pub(crate) fn on(screen: GameState, hero: &HeroState, tuning: &Tuning) -> Self {
         match screen {
             GameState::Hearth => Self::CAMP,
             GameState::Undercity => Self::HALLS,
-            // The sun is always going down over the ember vale.
-            GameState::EmberVale => Self::WOODS.at(SUNSET),
-            _ => Self::of(realm),
+            GameState::EmberVale => {
+                let area = tuning.bond.flight.area(hero.dragon);
+                Self::of(area.realm).over(&area.sky)
+            }
+            _ => Self::of(hero.realm),
         }
+    }
+
+    /// This realm's light under the `sky` of a dragon's area. No lamps there:
+    /// their posts would stand before the embers.
+    fn over(self, sky: &Sky) -> Self {
+        let color = |(red, green, blue): (f32, f32, f32)| Color::srgb(red, green, blue);
+        let mood = self.at(sky.hour);
+        // A dragon stands out over ground of its own colours.
+        let body = mood.body.max(FLYER_BODY);
+        Self { sun_color: color(sky.sun), sky_color: color(sky.shade), lamps: 0.0, body, ..mood }
     }
 
     /// The light of `realm`.
@@ -341,6 +354,8 @@ impl Mood {
     }
 }
 
+/// How much more light than the ground the dragon takes over its area, at least.
+const FLYER_BODY: f32 = 1.5;
 /// How much of the day's change a realm dark of itself sees.
 const DARK_REALM: f32 = 0.3;
 /// The hours of a run's day: the sun going down, and the night.
@@ -433,8 +448,9 @@ pub(crate) fn set_up(
     hero: Res<HeroState>,
     screen: Res<State<GameState>>,
     profile: Res<PlayerProfile>,
+    tuning: Res<Tuning>,
 ) {
-    let mood = Mood::on(*screen.get(), hero.realm);
+    let mood = Mood::on(*screen.get(), &hero, &tuning);
     commands.spawn((
         DirectionalLight {
             illuminance: mood.sun,
@@ -477,6 +493,7 @@ pub(crate) fn follow_quality(profile: Res<PlayerProfile>, map: Option<ResMut<Dir
 #[cfg(test)]
 mod tests {
     use super::*;
+    use emberbound_domain::profile::DragonId;
 
     /// The sun lights the ground and the faces turned to the camera, and
     /// is warm against a cooler sky, which is what makes the shade read.
@@ -516,6 +533,22 @@ mod tests {
             assert!(night.lantern > 0.0 && lantern_shows(&night) == Visibility::Inherited);
         }
         assert_eq!(lantern_shows(&Mood::WOODS), Visibility::Hidden);
+    }
+
+    /// Each dragon's area in the ember vale has a light of its own, as good to
+    /// see by as a run's night.
+    #[test]
+    fn every_area_of_the_vale_is_lit_to_see_by() {
+        let tuning = Tuning::default();
+        let mut seen: Vec<Mood> = Vec::new();
+        for &dragon in DragonId::ALL {
+            let area = tuning.bond.flight.area(dragon);
+            let mood = Mood::of(area.realm).over(&area.sky);
+            assert!(mood.sun >= Mood::CAMP.sun && mood.sun > mood.sky, "{dragon:?}");
+            assert!(mood.sky >= 1_200.0 && mood.lamps == 0.0, "{dragon:?}");
+            assert!(seen.iter().all(|other| other.sun_color != mood.sun_color), "{dragon:?}");
+            seen.push(mood);
+        }
     }
 
     /// Kulzar (#195) has a light of its own: only its ground glows, and

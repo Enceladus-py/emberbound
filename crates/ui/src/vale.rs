@@ -5,6 +5,11 @@
 //! in a row, and counts for that dragon's hearts. Then the bowl rests for some
 //! hours.
 //!
+//! Each dragon flies over a place of its own (`emberbound_domain::flight::Area`):
+//! its ground, what stands there and its light (`view3d`) come from the data.
+//! The dragon and the embers are drawn at one height, their shadows on the
+//! ground under them, so the picture shows what the rules measure.
+//!
 //! The rules are `emberbound_domain::flight`. Menus only: nothing here runs in
 //! a run. The vale is drawn as the camp is (`crate::hub::stage`), from ordinary
 //! world sprites the 3D view gives their twins.
@@ -13,11 +18,11 @@ use bevy::prelude::*;
 use bevy::sprite::Anchor;
 use emberbound_core::{
     ChangeScreen, FxRng, GameCue, GameState, Heading, HeroState, Language, MainCamera, MenuInput, Player,
-    PlayerProfile, RunSetup, SpriteAnim, SpriteId, SpriteLibrary, Terrain, Today, Tuning, ViewAngle, YSort,
-    animate_sprites, layer,
+    PlayerProfile, RunSetup, SpriteAnim, SpriteId, SpriteLibrary, Terrain, Today, TorchLight, TorchTint,
+    Tuning, ViewAngle, YSort, animate_sprites, layer,
 };
 use emberbound_domain::bond::BondRules;
-use emberbound_domain::flight::{Flight, FlightRules, Landing, middle};
+use emberbound_domain::flight::{Ember, Flight, Landing, ValeProp, middle};
 use emberbound_domain::lexicon::{Key, Lang};
 use emberbound_domain::ports::RandomSource;
 use emberbound_domain::profile::DragonId;
@@ -45,16 +50,12 @@ pub(crate) fn plugin(app: &mut App) {
         .add_systems(OnExit(GameState::EmberVale), leave);
 }
 
-/// How high over the ground the dragon flies and the embers hang.
-const HEIGHT: f32 = 24.0;
 /// How far the dragon and the embers bob, and how quickly.
 const DRAGON_BOB: f32 = 1.5;
 const BOB: f32 = 1.6;
 const BOB_RATE: f32 = 5.0;
-/// How much larger than its art an ember is, plain and golden, and the share
-/// of its burning it dwindles over, at the end.
-const PLAIN: f32 = 1.4;
-const GOLDEN: f32 = 2.0;
+/// The colour of a golden ember, and the share of its burning an ember dwindles
+/// over, at the end.
 const GOLDEN_TINT: Color = Color::srgb(1.0, 0.92, 0.35);
 const DWINDLE: f32 = 0.25;
 /// How much of the dragon's way from the vale's middle the camera follows, how
@@ -62,26 +63,32 @@ const DWINDLE: f32 = 0.25;
 const LEASH: f32 = 0.9;
 const LOOK_UP: f32 = 14.0;
 const FOLLOW_RATE: f32 = 5.0;
-/// The longest step in one frame, so a slow one skips no ember.
+/// The longest step in one frame, so a hitch does not throw the dragon across the vale.
 const STEP: f32 = 0.05;
 /// From how many embers in a row on the chain is told.
 const CHAIN_SHOWN: u32 = 3;
 const BOARD_TOP: f32 = 14.0;
 const BOARD_WIDTH: f32 = 460.0;
 const LANDING_WIDTH: f32 = 600.0;
-/// What stands in the vale: the bowl's twin in the middle, stones and torches
-/// at its edge, by their feet.
-const STANDS: [(SpriteId, f32, (f32, f32)); 9] = [
-    (SpriteId::Hearth, 4.0, (0.0, 0.0)),
-    (SpriteId::Balbal, 0.0, (-205.0, 88.0)),
-    (SpriteId::Balbal, 0.0, (214.0, 82.0)),
-    (SpriteId::Balbal, 0.0, (-222.0, -76.0)),
-    (SpriteId::Balbal, 0.0, (206.0, -92.0)),
-    (SpriteId::CampTorchLit, TORCH_FPS, (-272.0, 4.0)),
-    (SpriteId::CampTorchLit, TORCH_FPS, (272.0, 4.0)),
-    (SpriteId::CampTorchLit, TORCH_FPS, (-10.0, 126.0)),
-    (SpriteId::CampTorchLit, TORCH_FPS, (10.0, -126.0)),
-];
+/// The colour a marsh light casts.
+const MARSH_GLOW: Color = Color::srgb(0.55, 0.85, 0.8);
+
+/// How a prop is drawn: its sheet, and its frames a second or the frame it
+/// keeps.
+fn prop_sprite(prop: ValeProp) -> (SpriteId, f32, usize) {
+    match prop {
+        ValeProp::Bowl => (SpriteId::Hearth, 4.0, 0),
+        ValeProp::Balbal => (SpriteId::Balbal, 0.0, 0),
+        ValeProp::Torch => (SpriteId::CampTorchLit, TORCH_FPS, 0),
+        ValeProp::IcePillar => (SpriteId::IcePillar, 1.5, 0),
+        ValeProp::Tamga => (SpriteId::TamgaStone, 3.0, 0),
+        ValeProp::Banner => (SpriteId::WarBanner, 5.0, 0),
+        ValeProp::Birch => (SpriteId::WishingTree, 3.0, 0),
+        ValeProp::MarshLight => (SpriteId::MarshLight, 5.0, 0),
+        ValeProp::SunGate => (SpriteId::CampGate, 0.0, 0),
+        ValeProp::MoonGate => (SpriteId::CampGate, 0.0, 1),
+    }
+}
 
 /// The flight under way, and what the last one came to.
 #[derive(Resource, Debug, Default)]
@@ -96,9 +103,9 @@ pub struct Flyer {
 
 impl Flyer {
     /// The way to the nearest ember, for one that flies by itself.
-    fn to_nearest(&self, rules: &FlightRules) -> Vec2 {
+    fn to_nearest(&self) -> Vec2 {
         let Some(flight) = &self.flight else { return Vec2::ZERO };
-        let ways = flight.embers.iter().map(|ember| Vec2::from(ember.at(rules)) - Vec2::from(flight.at));
+        let ways = flight.embers.iter().map(|ember| Vec2::from(ember.at) - Vec2::from(flight.at));
         let nearest = ways.min_by(|a, b| a.length().total_cmp(&b.length()));
         nearest.map_or(Vec2::X, |way| way.normalize_or(Vec2::X))
     }
@@ -136,9 +143,18 @@ fn to_world(at: Vec2) -> Vec2 {
     Vec2::from(middle()) + ViewAngle::get().to_ground(at)
 }
 
+/// Where what flies `height` over the vale's point `at` stands in the world, and
+/// the anchor that lifts its picture, `tall` as it is drawn, up there: the 3D
+/// view has it hover over that point and its shadow fall there.
+fn aloft(at: Vec2, height: f32, tall: f32) -> (Vec2, Anchor) {
+    let lift = (height - HERO_MIDDLE) / tall.max(1.0);
+    (to_world(at + Vec2::Y * HERO_MIDDLE), Anchor(Vec2::new(0.0, -lift)))
+}
+
 /// Lays the vale and gets the dragon ready, as the camp's setup does.
 fn lay_ground(
     tuning: Res<Tuning>,
+    library: Res<SpriteLibrary>,
     profile: Res<PlayerProfile>,
     mut terrain: ResMut<Terrain>,
     mut hero: ResMut<HeroState>,
@@ -146,9 +162,13 @@ fn lay_ground(
 ) {
     let angle = ViewAngle::get();
     let rules = &tuning.bond.flight;
-    *terrain = Terrain::Valley(rules.ground(|step| angle.to_screen(step.into()).into()));
     *hero = camp_hero(&profile, &tuning);
-    flyer.flight = Some(Flight::new(rules));
+    let area = rules.area(hero.dragon);
+    *terrain = Terrain::Valley(area.map(rules, |step| angle.to_screen(step.into()).into()));
+    // The ground, and what is in the air over it, are drawn in that realm's look.
+    hero.realm = area.realm;
+    let body = library.size(dragon_of(&hero, &tuning)) * 0.5;
+    flyer.flight = Some(Flight::new(rules, hero.dragon, body.into()));
     flyer.landing = None;
     flyer.waits = false;
 }
@@ -160,30 +180,39 @@ fn raise(
     hero: Res<HeroState>,
     mut camera: Query<&mut Transform, With<MainCamera>>,
 ) {
-    for (id, fps, at) in STANDS {
+    let rules = &tuning.bond.flight;
+    for stand in &rules.area(hero.dragon).stands {
+        let (id, fps, frame) = prop_sprite(stand.prop);
+        let mut sprite = library.sprite(id);
+        if let Some(atlas) = &mut sprite.texture_atlas {
+            atlas.index = frame;
+        }
         let mut thing = commands.spawn((
-            library.sprite(id),
+            sprite,
             Anchor::BOTTOM_CENTER,
-            Transform::from_translation(to_world(at.into()).extend(layer::ACTORS)),
+            Transform::from_translation(to_world(stand.at.into()).extend(layer::ACTORS)),
             YSort,
             DespawnOnExit(GameState::EmberVale),
         ));
         if fps > 0.0 {
             thing.insert(SpriteAnim::looping(library.frames(id), fps));
         }
-        if id == SpriteId::CampTorchLit {
-            thing.insert(emberbound_core::TorchLight(1.0));
+        match stand.prop {
+            ValeProp::Torch => _ = thing.insert(TorchLight(1.0)),
+            ValeProp::MarshLight => _ = thing.insert((TorchLight(1.0), TorchTint(MARSH_GLOW))),
+            _ => {}
         }
     }
     let shown = dragon_of(&hero, &tuning);
+    let (at, anchor) = aloft(Vec2::ZERO, rules.height, library.size(shown).y);
     commands.spawn((
-        // The view's ring and lantern go with whoever the player is.
+        // The view's lantern goes with whoever the player is.
         Player,
         Flown,
         library.animated(shown, DRAGON_FPS),
         Heading::default(),
-        Anchor(Vec2::ZERO),
-        Transform::from_translation(to_world(Vec2::Y * HERO_MIDDLE).extend(layer::ACTORS)),
+        anchor,
+        Transform::from_translation(at.extend(layer::ACTORS)),
         YSort,
         DespawnOnExit(GameState::EmberVale),
     ));
@@ -311,7 +340,7 @@ fn fly(
     mut cues: MessageWriter<GameCue>,
 ) {
     let rules = &tuning.bond.flight;
-    let push = if flyer.by_itself { flyer.to_nearest(rules) } else { pushed(&queue) };
+    let push = if flyer.by_itself { flyer.to_nearest() } else { pushed(&queue) };
     flyer.waits = input.unwatched || (flyer.waits && push == Vec2::ZERO);
     if flyer.waits {
         return;
@@ -368,12 +397,13 @@ fn move_dragon(
     let (mut transform, mut anchor, mut sprite, mut anim, mut heading) = dragon.into_inner();
     let shown = dragon_of(&hero, &tuning);
     // Drawn above where it is over the ground, so its shadow falls there.
-    let bob = (time.elapsed_secs() * BOB_RATE).sin() * DRAGON_BOB;
-    anchor.0.y = -(HEIGHT - HERO_MIDDLE + bob) / library.size(shown).y.max(1.0);
+    let height = tuning.bond.flight.height + (time.elapsed_secs() * BOB_RATE).sin() * DRAGON_BOB;
+    let at = flyer.flight.as_ref().map_or(Vec2::ZERO, |flight| flight.at.into());
+    let (to, lifted) = aloft(at, height, library.size(shown).y);
+    *anchor = lifted;
     // Landed, it hovers where it is.
     let mut look = Vec2::ZERO;
     if let Some(flight) = &flyer.flight {
-        let to = to_world(Vec2::from(flight.at) + Vec2::Y * HERO_MIDDLE);
         transform.translation = to.extend(transform.translation.z);
         look = flight.velocity.into();
     }
@@ -389,30 +419,32 @@ fn show_embers(
     tuning: Res<Tuning>,
     library: Res<SpriteLibrary>,
     flyer: Res<Flyer>,
-    mut lit: Query<(Entity, &Lit, &mut Transform)>,
+    mut lit: Query<(Entity, &Lit, &mut Transform, &mut Anchor)>,
     mut commands: Commands,
 ) {
     let rules = &tuning.bond.flight;
     let embers = flyer.flight.as_ref().map_or(&[][..], |flight| &flight.embers);
-    let stand = |ember: &emberbound_domain::flight::Ember| {
+    let art = library.size(SpriteId::EmberOrb).y;
+    let stand = |ember: &Ember| {
         let bob = (time.elapsed_secs() * BOB_RATE + ember.id as f32).sin() * BOB;
-        let at = Vec2::from(ember.at(rules)) + Vec2::Y * (HEIGHT + bob);
-        let full = if ember.golden { GOLDEN } else { PLAIN };
-        let size = full * (ember.left(rules) / DWINDLE).clamp(0.1, 1.0);
-        Transform::from_translation(to_world(at).extend(layer::ACTORS)).with_scale(Vec3::splat(size))
+        let size = ember.size(rules) * 2.0 * (ember.left(rules) / DWINDLE).clamp(0.1, 1.0);
+        let (at, anchor) = aloft(ember.at.into(), rules.height + bob, size);
+        let scale = Vec3::splat(size / art);
+        (Transform::from_translation(at.extend(layer::ACTORS)).with_scale(scale), anchor)
     };
-    for (entity, &Lit(id), mut transform) in &mut lit {
+    for (entity, &Lit(id), mut transform, mut anchor) in &mut lit {
         match embers.iter().find(|ember| ember.id == id) {
             // The y-sort owns its depth.
             Some(ember) => {
-                let to = stand(ember);
+                let (to, lifted) = stand(ember);
                 transform.translation = to.translation.truncate().extend(transform.translation.z);
                 transform.scale = to.scale;
+                *anchor = lifted;
             }
             None => commands.entity(entity).despawn(),
         }
     }
-    for ember in embers.iter().filter(|ember| !lit.iter().any(|(_, lit, _)| lit.0 == ember.id)) {
+    for ember in embers.iter().filter(|ember| !lit.iter().any(|(_, lit, ..)| lit.0 == ember.id)) {
         let mut sprite = library.sprite(SpriteId::EmberOrb);
         if ember.golden {
             sprite.color = GOLDEN_TINT;
@@ -441,7 +473,7 @@ fn next_heart(rules: &BondRules, points: u32, lang: Lang) -> String {
     }
 }
 
-/// Keeps the board on the flight, and takes it and the hint away in their time.
+/// Names the area until the first push, keeps the board on the flight after it, and takes it and the hint away in their time.
 fn show_board(
     tuning: Res<Tuning>,
     language: Res<Language>,
@@ -461,6 +493,9 @@ fn show_board(
     let Some(flight) = flight else { return };
     for (&Line(index), mut text) in &mut texts {
         let line = match index {
+            // First where it is, and what is its own there.
+            0 if !flight.begun() => say(lang, Key::AreaName(flight.dragon)),
+            _ if !flight.begun() => say(lang, Key::AreaTwist(flight.dragon)),
             0 => say_with(lang, Key::FlightScore, &[&flight.points, &(flight.left.ceil() as u32)]),
             _ if flight.chain >= CHAIN_SHOWN => say_with(lang, Key::FlightChain, &[&flight.chain]),
             _ => next_heart(&tuning.bond, flight.points, lang),
@@ -540,7 +575,7 @@ fn show_landing(
             }))
             .with_children(|page| {
                 page.spawn((
-                    label(say(lang, Key::ValeName), font::TITLE, theme::EMBER),
+                    label(say(lang, Key::AreaName(dragon)), font::TITLE, theme::EMBER),
                     text_shadow(font::TITLE),
                 ));
                 for (index, line) in lines.into_iter().enumerate() {
@@ -663,6 +698,63 @@ mod tests {
         go(&mut app, GameState::Hearth);
         assert_eq!(profile(&app).gold, landing.gold, "leaving pays nothing twice");
         assert_eq!(count::<Lit>(&mut app) + count::<LandingPanel>(&mut app), 0);
+    }
+
+    /// Every picture of every dragon friend fits in the box the rules catch
+    /// with, and where a picture shows is where the rules have it.
+    #[test]
+    fn what_is_drawn_is_what_catches() {
+        let mut app = app();
+        app.world_mut().resource_mut::<Flyer>().by_itself = true;
+        (0..60).for_each(|_| app.update());
+        let world = app.world_mut();
+        let mut shown = world.query::<(&Transform, &Anchor, &Sprite, Option<&Lit>, Has<Flown>)>();
+        let library = world.resource::<SpriteLibrary>();
+        let flight = world.resource::<Flyer>().flight.clone().unwrap();
+        let rules = world.resource::<Tuning>().bond.flight.clone();
+        let middle_of = |transform: &Transform, anchor: &Anchor, size: Vec2| {
+            let at = ViewAngle::get().to_screen(transform.translation.truncate() - Vec2::from(middle()));
+            at - anchor.0 * size * transform.scale.truncate()
+        };
+        let mut seen = 0;
+        for (transform, anchor, _, lit, flown) in shown.iter(world) {
+            let (id, at) = match lit {
+                Some(lit) => {
+                    let ember = flight.embers.iter().find(|ember| ember.id == lit.0).unwrap();
+                    (SpriteId::EmberOrb, ember.at)
+                }
+                None if flown => (SpriteId::CompanionHatchling, flight.at),
+                None => continue,
+            };
+            let off = middle_of(transform, anchor, library.size(id)) - Vec2::from(rules.shown(at));
+            assert!(off.x.abs() < 0.01 && off.y.abs() <= BOB + 0.01, "{id:?} is {off} off");
+            seen += 1;
+        }
+        assert!(!flight.embers.is_empty());
+        assert_eq!(seen, flight.embers.len() + 1, "every ember and the dragon are drawn");
+        assert!(DRAGON_BOB + BOB <= rules.reach, "bobbing apart, they still touch");
+        assert_eq!(Vec2::from(flight.body) * 2.0, library.size(SpriteId::CompanionHatchling));
+    }
+
+    /// Whoever is picked flies over their own area, and it is named.
+    #[test]
+    fn the_area_follows_the_dragon() {
+        let mut app = app();
+        go(&mut app, GameState::Hearth);
+        for &dragon in DragonId::ALL {
+            app.world_mut().resource_mut::<PlayerProfile>().unlocked_dragons.insert(dragon);
+            app.world_mut().resource_mut::<PlayerProfile>().selected.dragon = dragon;
+            go(&mut app, GameState::EmberVale);
+            app.update();
+            let world = app.world_mut();
+            let mut lines = world.query::<(&Line, &Text)>();
+            let named = lines.iter(world).find(|(line, _)| line.0 == 0).unwrap().1.0.clone();
+            assert_eq!(named, say(Lang::En, Key::AreaName(dragon)));
+            let area = world.resource::<Tuning>().bond.flight.area(dragon).clone();
+            assert_eq!(world.resource::<HeroState>().realm, area.realm);
+            assert_eq!(world.resource::<Flyer>().flight.as_ref().unwrap().dragon, dragon);
+            go(&mut app, GameState::Hearth);
+        }
     }
 
     #[test]

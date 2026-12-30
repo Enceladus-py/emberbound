@@ -2,7 +2,7 @@
 //! menu screen and of a fight in each realm, then quits.
 //!
 //! ```bash
-//! cargo run --release --bin shots -- [OUT_DIR] [WIDTHxHEIGHT] [camp|forge|resize|pause|map|goals|hunt|foes|weather|turkish|tutorial|store|store-tr]
+//! cargo run --release --bin shots -- [OUT_DIR] [WIDTHxHEIGHT] [camp|vale|forge|resize|pause|map|goals|hunt|foes|weather|turkish|tutorial|store|store-tr]
 //! ```
 //!
 //! For looking at the game where nobody can play it, such as on CI (the
@@ -17,7 +17,7 @@
 //! objectives to find on the ground, near enough to see; with `hunt`, the lairs'
 //! challenges, a morsel and the dragon fed; with `feast`, a lair of every other realm
 //! and the dragon eating and growing, step by step; with `clash`, foes thrown
-//! into each other and dragon duets; with `deeds`, every hero hurt, on their
+//! into each other and dragon duets; with `vale`, every dragon's own area to fly over; with `deeds`, every hero hurt, on their
 //! signature move, in a crowd and falling; with `ride`, the hero carried by three
 //! dragons; with `weather`, each realm's; with `foes`, a horde of every realm and the undercity's halls; with `turkish`, the
 //! menus, a level-up and the ends of a run in Turkish; with `tutorial`, a new
@@ -296,9 +296,8 @@ fn camp() -> Vec<Step> {
     for npc in [Alchemist, Tailor, Chronicler, Undercity] {
         steps.extend([Step::Visit(npc), Step::Arrive, Step::Wait(SETTLE), shot(npc.slug())]);
     }
-    // The bowl's own place, the player a dragon there.
-    steps.extend([Step::Go(GameState::EmberVale), Step::FlyItself(true), Step::Wait(120), shot("vale")]);
-    steps.push(Step::FlyItself(false));
+    // The bowl's own places, the player a dragon there.
+    steps.extend(areas());
     // Down there, where most of the first hall was beaten by now.
     steps.extend([Step::Go(GameState::Undercity), Step::Wait(SETTLE), shot("undercity-hall")]);
     // Past a lesser foe, through the gates, to the last hall's tyrant.
@@ -314,6 +313,33 @@ fn camp() -> Vec<Step> {
     steps.extend(cliff());
     // The last shot is saved a frame or two after it is taken.
     steps.push(Step::Wait(10));
+    steps
+}
+
+/// Every dragon's own area of the ember vale: as it opens, and in flight.
+fn areas() -> Vec<Step> {
+    let mut steps = Vec::new();
+    for &dragon in DragonId::ALL {
+        let shot = |name: &str| Step::Shot(format!("vale-{}{name}", dragon.slug()));
+        steps.extend([
+            Step::Go(GameState::MainMenu),
+            Step::Wait(10),
+            Step::Send(vec![Command::SetLoadout {
+                hero: HeroId::Emberseer,
+                weapon: None,
+                dragon,
+                realm: RealmId::Caldera,
+            }]),
+            Step::Wait(10),
+            Step::Go(GameState::EmberVale),
+            Step::Wait(SETTLE),
+            shot("-opens"),
+            Step::FlyItself(true),
+            Step::Wait(150),
+            shot(""),
+            Step::FlyItself(false),
+        ]);
+    }
     steps
 }
 
@@ -1763,6 +1789,12 @@ fn main() {
         Some("weather") => weather(),
         Some("wishes") => wishes(),
         Some("meadow") => meadow(),
+        Some("vale") => {
+            let mut steps = vec![Step::Wait(60), Step::Played, Step::Wait(20)];
+            steps.extend(areas());
+            steps.push(Step::Wait(10));
+            steps
+        }
         Some("day") => day(),
         Some("foes") => foes(),
         Some("tutorial") => tutorial(),

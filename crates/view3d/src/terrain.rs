@@ -363,7 +363,7 @@ pub(crate) fn stream(
     let place = if in_camp { Some(0) } else { halls.as_ref().map(|halls| halls.0.halls.len()) };
     let tiles = terrain.tiles();
     let look = GroundLook::on(*screen.get(), hero.realm);
-    let lava = Mood::on(*screen.get(), hero.realm).lava;
+    let lava = Mood::on(*screen.get(), &hero, &tuning).lava;
     let low = profile.settings.graphics.is_low();
     let view = view_area(camera.single().ok(), Vec2::from(tiles.spawn_point()));
     let (keep_min, keep_max) = chunks_over(view, KEEP_MARGIN);
@@ -778,7 +778,7 @@ pub(crate) fn set_up_water(
 ) {
     // The camp has no water, and past its cliff the sky shows from below, as the
     // dark does round the undercity.
-    if *screen.get() != GameState::InRun {
+    if !matches!(screen.get(), GameState::InRun | GameState::EmberVale) {
         commands.remove_resource::<Water>();
         return;
     }
