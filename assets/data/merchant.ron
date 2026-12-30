@@ -8,7 +8,8 @@
 //   visits: at most two a run, in order: each comes with `chance`, `from` to
 //     `to` seconds into the run (later if a boss is about or the one before is
 //     still there).
-//   wares: what they may carry, one a visit, drawn by `weight`, and its price
+//   wares: what they may carry, one a visit (never the last one's
+//     again), drawn by `weight`, and its price
 //     in gold. Heal: back to full health. Reroll: one more reroll of a kut
 //     offer. Gear: an item, its rarity drawn as the field drops' is.
 //   speed: how fast they walk (units a second), and radius: their body's.

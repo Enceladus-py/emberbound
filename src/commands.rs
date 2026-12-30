@@ -270,6 +270,12 @@ pub(crate) fn apply_commands(
                 phase.set(RunPhase::Paused);
                 Turn::Freeze
             }
+            // A replay asks here, as it never pauses.
+            Command::SwapObjective { index } => {
+                recording.recorder.command(command);
+                sent.stats.objective_swap = Some(index);
+                Turn::Next
+            }
             Command::Resume
             | Command::ChooseBoon { .. }
             | Command::RerollBoons
@@ -482,7 +488,9 @@ fn grant(
 /// is frozen.
 fn acts_while_frozen(command: &Command, state: GameState, phase: Option<RunPhase>) -> bool {
     match command {
-        Command::Resume | Command::LeaveRun => phase == Some(RunPhase::Paused),
+        Command::Resume | Command::LeaveRun | Command::SwapObjective { .. } => {
+            phase == Some(RunPhase::Paused)
+        }
         Command::ChooseBoon { .. } | Command::RerollBoons | Command::BanishBoon { .. } => {
             phase == Some(RunPhase::ChoosingBoon)
         }
@@ -540,6 +548,11 @@ pub(crate) fn apply_frozen_commands(
     let command = queue.remove(at).expect("found above");
     match command {
         Command::Resume => next_phase.set(RunPhase::Fighting),
+        // The next step carries it out.
+        Command::SwapObjective { index } => {
+            death_screen.swap_objective(index);
+            recording.recorder.command(command);
+        }
         Command::ChooseBoon { index } => match offer.0.get(index) {
             Some(boon) => {
                 chosen.write(BoonChosen(*boon));

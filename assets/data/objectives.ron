@@ -92,6 +92,9 @@
         (kind: Wisp, weight: 5, realm: Some(Marsh)),
     ],
     per_run: 3,
+    // Each time a boss falls the player may trade this many open objectives
+    // for others, on the pause screen (#708; left out: 0).
+    swaps: 1,
     relic_distance: (45.0, 70.0),
     relic_tries: 32,
     apart: 24.0,

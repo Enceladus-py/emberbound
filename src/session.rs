@@ -115,6 +115,11 @@ pub(crate) struct DeathScreen<'w, 's> {
 }
 
 impl DeathScreen<'_, '_> {
+    /// Has the next step trade the objective at `index` for another (#708).
+    pub(crate) fn swap_objective(&mut self, index: usize) {
+        self.stats.objective_swap = Some(index);
+    }
+
     /// Pays the revive's price from `profile` and brings the hero back at
     /// half health, out of harm's way a moment. False, and nothing changed,
     /// if the wallet is short.
@@ -1060,7 +1065,7 @@ mod tests {
         assert_eq!(phase(&app), RunPhase::ChoosingBoon);
     }
 
-    /// Past the early levels only each fourth stops the run, for a kut that
+    /// Past the early levels only each third stops the run, for a kut that
     /// counts for several; the others make the hero a little stronger (#554).
     #[test]
     fn a_later_level_gives_a_boost_or_a_kut_that_counts_for_several() {

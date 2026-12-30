@@ -637,6 +637,14 @@ pub enum Key {
     ResumeTouch,
     /// The pause screen's button back into the fight.
     Resume,
+    /// The pause screen's button to trade one objective for another (#708),
+    /// also the banner once a boss's fall allows it, and that banner's line.
+    SwapObjective,
+    SwapObjectiveHint,
+    /// The heading over the objectives to choose from.
+    SwapPick,
+    /// The banner over the one that came instead.
+    ObjectiveSwapped,
     /// The pause screen's button out of the run, to its end screen.
     LeaveRun,
     /// The large map: its title, and how to close it.
@@ -1044,6 +1052,10 @@ impl Key {
             ResumeKeys,
             ResumeTouch,
             Key::Resume,
+            Key::SwapObjective,
+            Key::SwapObjectiveHint,
+            Key::SwapPick,
+            Key::ObjectiveSwapped,
             Key::LeaveRun,
             Key::MapTitle,
             Key::MapCloseKeys,

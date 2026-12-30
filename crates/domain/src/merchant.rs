@@ -20,7 +20,7 @@ pub const MERCHANT_SALT: u64 = 0x60B1_1433_0333_0558;
 pub const MOST_VISITS: usize = 2;
 
 /// How many greetings the merchant has (`Key::MerchantGreeting`).
-pub const GREETINGS: u8 = 3;
+pub const GREETINGS: u8 = 8;
 
 /// What the merchant may carry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -156,15 +156,19 @@ impl MerchantRules {
         Ok(())
     }
 
-    /// Draws a run's visits. Every visit draws as many dice whether it comes
+    /// Draws a run's visits, none with the ware or the greeting of the one
+    /// before (#708). Every visit draws as many dice whether it comes
     /// or not, so one's chance never changes the next.
     pub fn plan(&self, rng: &mut dyn RandomSource) -> Vec<Call> {
-        let mut calls = Vec::new();
+        let mut calls: Vec<Call> = Vec::new();
         for visit in &self.visits {
             let comes = rng.next_f32() < visit.chance;
             let at = visit.from + (visit.to - visit.from) * rng.next_f32();
-            let stock = self.draw(rng.next_f32());
-            let greeting = ((rng.next_f32() * f32::from(GREETINGS)) as u8).min(GREETINGS - 1);
+            let stock = self.draw(rng.next_f32(), calls.last().map(|call| call.ware));
+            let mut greeting = ((rng.next_f32() * f32::from(GREETINGS)) as u8).min(GREETINGS - 1);
+            if calls.last().is_some_and(|call| call.greeting == greeting) {
+                greeting = (greeting + 1) % GREETINGS;
+            }
             if comes {
                 calls.push(Call { at, ware: stock.ware, price: stock.price, greeting });
             }
@@ -172,9 +176,12 @@ impl MerchantRules {
         calls
     }
 
-    /// The ware at `roll` (`0..1`) of all the weights laid end to end.
-    fn draw(&self, roll: f32) -> Stock {
-        let carried = || self.wares.iter().filter(|stock| stock.weight > 0.0);
+    /// The ware at `roll` (`0..1`) of all the weights laid end to end, but for
+    /// `had`, unless it is the only one.
+    fn draw(&self, roll: f32, had: Option<Ware>) -> Stock {
+        let weighed = || self.wares.iter().filter(|stock| stock.weight > 0.0);
+        let had = had.filter(|&had| weighed().any(|stock| stock.ware != had));
+        let carried = || weighed().filter(|stock| Some(stock.ware) != had);
         let mut left = roll * carried().map(|stock| stock.weight).sum::<f32>();
         for stock in carried() {
             if left < stock.weight {
@@ -351,6 +358,9 @@ mod tests {
         for _ in 0..400 {
             let plan = rules.plan(&mut rng);
             counts[plan.len()] += 1;
+            if let [first, second] = plan[..] {
+                assert!(first.ware != second.ware && first.greeting != second.greeting, "{plan:?}");
+            }
             for call in &plan {
                 assert!(rules.visits.iter().any(|visit| (visit.from..=visit.to).contains(&call.at)));
                 assert!(rules.wares.iter().any(|s| s.ware == call.ware && s.price == call.price));
@@ -369,8 +379,8 @@ mod tests {
             let plan = rules.plan(&mut Fixed(roll));
             assert!(plan.len() <= MOST_VISITS);
         }
-        assert_eq!(rules.draw(0.0).ware, rules.wares[0].ware);
-        assert_eq!(rules.draw(1.0).ware, rules.wares.last().unwrap().ware);
+        assert_eq!(rules.draw(0.0, None).ware, rules.wares[0].ware);
+        assert_eq!(rules.draw(1.0, None).ware, rules.wares.last().unwrap().ware);
     }
 
     #[test]
