@@ -294,6 +294,7 @@ pub const BACK_CHIP_WIDTH: f32 = 150.0;
 pub fn back_button(order: u32, caption: String, library: &SpriteLibrary) -> impl Bundle + use<> {
     (
         MenuItem { order, adjustable: false },
+        crate::notch::Edge::Left(20.0),
         Node {
             position_type: PositionType::Absolute,
             top: px(12),

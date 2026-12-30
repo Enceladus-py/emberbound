@@ -212,4 +212,11 @@ which the switch silences. Still to be heard on a phone.
 functions it asks about. `scripts/ios-app.sh` fails if the game starts to use another. Keep it in step with
 [store/forms.md](store/forms.md).
 
-**Still missing** (#75): a loading screen, safe areas, and signing with an upload to TestFlight.
+**The loading screen** is the web page's: `src/loading.rs` hands `index.html` to a web view over the game, which iOS runs in a
+process of its own, so it moves while the game starts. A change to the scene there shows here by itself.
+
+**The notch.** iOS tells how far the camera cut-out and the round corners reach in; the HUD and what lies along the left and right
+edges of the menus move in by it (`crates/ui/src/notch.rs`). `?notch=62` (`EMBERBOUND_NOTCH=62`) shows it anywhere, as the
+Screenshots workflow does for its phone.
+
+**Still missing** (#75): signing with an upload to TestFlight.

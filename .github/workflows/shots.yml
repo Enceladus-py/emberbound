@@ -64,12 +64,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: landscape, size: 1280x720, view: '', graphics: '' }
+          - { name: landscape, size: 1280x720, view: '', graphics: '', notch: '' }
           # A phone held sideways (the game plays in landscape), on High graphics. The others go on in Low
           # once the game finds this machine slow, so both are seen.
-          - { name: phone, size: 844x390, view: '', graphics: high }
+          # Its camera cut-out and round corners reach as far in as an iPhone's (docs/mobile.md).
+          - { name: phone, size: 844x390, view: '', graphics: high, notch: "62" }
           # The same phone, straight from above (the view before #339), to compare.
-          - { name: phone-flat, size: 844x390, view: flat, graphics: '' }
+          - { name: phone-flat, size: 844x390, view: flat, graphics: '', notch: '' }
     steps:
       - name: Install system libraries and a software renderer
         run: |
@@ -86,6 +87,7 @@ jobs:
           WINIT_UNIX_BACKEND: x11
           EMBERBOUND_VIEW: ${{ matrix.view }}
           SHOTS_GRAPHICS: ${{ matrix.graphics }}
+          EMBERBOUND_NOTCH: ${{ matrix.notch }}
         run: |
           chmod +x tool/shots
           # Without a GPU, High graphics take the phone's over a quarter of an hour. Past the limit, it hangs.

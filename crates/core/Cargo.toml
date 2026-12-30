@@ -17,12 +17,13 @@ emberbound_pixelart.workspace = true
 jni = "0.21"
 
 [target.'cfg(target_os = "ios")'.dependencies]
-# Already in the tree through winit and Bevy; used to vibrate, share and open pages (src/ios.rs).
+# Already in the tree through winit and Bevy; used to vibrate, share, open pages and load (src/ios.rs).
+block2 = "0.5"
 dispatch2 = "0.3"
 objc2 = "0.5"
-objc2-foundation = { version = "0.2", features = ["NSArray", "NSDictionary", "NSGeometry", "NSString", "NSThread", "NSURL"] }
+objc2-foundation = { version = "0.2", features = ["NSArray", "NSDictionary", "NSError", "NSGeometry", "NSString", "NSThread", "NSURL"] }
 objc2-ui-kit = { version = "0.2", features = [
-    "UIActivity", "UIActivityViewController", "UIApplication", "UIFeedbackGenerator", "UIImpactFeedbackGenerator",
+    "UIActivity", "UIActivityViewController", "UIApplication", "UIColor", "UIFeedbackGenerator", "UIImpactFeedbackGenerator",
     "UIPopoverPresentationController", "UIPopoverSupport", "UIPresentationController", "UIResponder", "UIView",
     "UIViewController", "UIWindow", "block2",
 ] }

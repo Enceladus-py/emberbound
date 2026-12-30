@@ -43,6 +43,8 @@ pub mod journal;
 mod language;
 #[cfg(feature = "presentation")]
 mod loading;
+#[cfg(feature = "presentation")]
+mod notch;
 mod objectives;
 #[cfg(feature = "presentation")]
 mod profile;
@@ -126,6 +128,7 @@ impl PluginGroup for PresentationPlugins {
             .add(replays::ReplaysPlugin)
             .add(haptics::HapticsPlugin)
             .add(loading::LoadingPlugin)
+            .add(notch::NotchPlugin)
             .add(emberbound_world::WorldViewPlugin)
             .add(emberbound_view3d::View3dPlugin)
             .add(emberbound_combat::CombatViewPlugin)

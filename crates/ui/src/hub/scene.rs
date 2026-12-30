@@ -182,14 +182,17 @@ pub(super) fn story(root: &mut ChildSpawnerCommands, library: &SpriteLibrary, la
     speech(root, library, (talk, rest), say(lang, name), &say(lang, Key::StoryText(line)), {
         say(lang, if last { Key::GuideDone } else { Key::GuideNext })
     });
-    root.spawn(Node {
-        position_type: PositionType::Absolute,
-        top: px(16),
-        right: px(24),
-        align_items: AlignItems::Center,
-        column_gap: px(20),
-        ..default()
-    })
+    root.spawn((
+        crate::notch::Edge::Right(24.0),
+        Node {
+            position_type: PositionType::Absolute,
+            top: px(16),
+            right: px(24),
+            align_items: AlignItems::Center,
+            column_gap: px(20),
+            ..default()
+        },
+    ))
     .with_children(|corner| {
         let count = say_with(lang, Key::GuidePage, &[&(line + 1), &STORY_PAGES]);
         corner.spawn((label(count, font::BODY, theme::MUTED), text_shadow(font::BODY)));

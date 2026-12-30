@@ -70,7 +70,7 @@ pub(super) fn plugin(app: &mut App) {
 #[derive(Component)]
 struct LargeMap(Fit);
 
-/// A screen's width in design pixels, and how many screen pixels one covers.
+/// A screen's width in design pixels without its notch, and how many screen pixels one covers.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Fit {
     width: f32,
@@ -78,9 +78,9 @@ struct Fit {
 }
 
 impl Fit {
-    fn of(window: Option<&Window>, scale: &UiScale) -> Self {
+    fn of(window: Option<&Window>, scale: &UiScale, inwards: f32) -> Self {
         let (width, factor) = window.map_or((1280.0, 1.0), |window| (window.width(), window.scale_factor()));
-        Self { width: width / scale.0.max(0.01), density: scale.0 * factor }
+        Self { width: width / scale.0.max(0.01) - 2.0 * inwards, density: scale.0 * factor }
     }
 }
 
@@ -90,9 +90,10 @@ fn refit(
     mut commands: Commands,
     maps: Query<(Entity, &LargeMap)>,
     scale: Res<UiScale>,
+    inwards: crate::notch::Inwards,
     window: Option<Single<&Window, With<PrimaryWindow>>>,
 ) {
-    let fit = Fit::of(window.as_deref().copied(), &scale);
+    let fit = Fit::of(window.as_deref().copied(), &scale, inwards.get());
     for (map, _) in maps.iter().filter(|(_, map)| map.0 != fit) {
         commands.entity(map).despawn();
         commands.run_system_cached(spawn);
@@ -156,6 +157,7 @@ fn spawn(
     library: Res<SpriteLibrary>,
     run: Res<HeroState>,
     scale: Res<UiScale>,
+    inwards: crate::notch::Inwards,
     window: Option<Single<&Window, With<PrimaryWindow>>>,
     sights: Sights,
     mut images: ResMut<Assets<Image>>,
@@ -164,7 +166,7 @@ fn spawn(
         return;
     }
     let lang = language.0;
-    let fit = Fit::of(window.as_deref().copied(), &scale);
+    let fit = Fit::of(window.as_deref().copied(), &scale, inwards.get());
     let density = fit.density;
     let hero = sights.hero().unwrap_or_default();
     let view = View {
