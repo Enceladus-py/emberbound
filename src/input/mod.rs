@@ -9,7 +9,7 @@ mod mouse;
 mod touch;
 
 use bevy::prelude::*;
-use bevy::window::{WindowFocused, WindowOccluded};
+use bevy::window::{PrimaryWindow, WindowFocused, WindowOccluded};
 use emberbound_core::{
     CommandQueue, InputMode, MapButton, MenuInput, ObjectivesButton, PauseButton, RunPhase,
 };
@@ -110,13 +110,21 @@ fn combine(
     };
 }
 
-/// Notes when the window loses focus or is hidden, so a fight pauses.
+/// Notes when the window loses focus or is hidden, or the page's "turn your
+/// device" notice lies over it, so a fight pauses.
 fn watch_window(
     mut focus: MessageReader<WindowFocused>,
     mut occlusion: MessageReader<WindowOccluded>,
+    window: Query<&Window, With<PrimaryWindow>>,
     mut menu: ResMut<MenuInput>,
 ) {
     let lost_focus = focus.read().any(|event| !event.focused);
     let hidden = occlusion.read().any(|event| event.occluded);
-    menu.unwatched = lost_focus || hidden;
+    let upright = window.single().is_ok_and(|window| upright(window.width(), window.height()));
+    menu.unwatched = lost_focus || hidden || upright && device::rotate_notice_shows();
+}
+
+/// Whether a window of this size is what a page calls portrait.
+fn upright(width: f32, height: f32) -> bool {
+    height >= width
 }

@@ -70,6 +70,9 @@ const PRIVACY_LINKED: bool = crate::share::OPENS_PAGES && privacy::READY;
 
 /// Seconds Reset progress stays armed, waiting for a second press.
 const RESET_ARM_SECONDS: f32 = 4.0;
+/// Seconds after the first press before the second counts: a double click is
+/// one press, made before the warning could be read.
+const RESET_SETTLES: f32 = 0.4;
 /// Wide enough for the address to write to beside its row's name.
 const ROW_WIDTH: f32 = 680.0;
 /// Five of these, with their gaps, fit the narrowest layout.
@@ -544,12 +547,15 @@ fn adjust(
     mut notice: Query<&mut Text, With<Notice>>,
     language: Res<Language>,
 ) {
+    let mut is_armed = armed.is_some();
+    let settled = armed.is_some_and(|armed| armed.0.elapsed_secs() >= RESET_SETTLES);
     for press in pressed.read() {
         if let Ok(&TabButton(tab)) = tabs.get(press.item)
             && open.set_if_neq(tab)
         {
             // The warning goes with its tab, so the reset it is about does too.
             commands.remove_resource::<ResetArmed>();
+            is_armed = false;
         }
         let Ok(&row) = rows.get(press.item) else { continue };
         let say_notice = |notice: &mut Query<&mut Text, With<Notice>>, key: Key| {
@@ -557,9 +563,19 @@ fn adjust(
                 set_text(&mut text, say(language.0, key));
             }
         };
+        // Any other row calls the reset off, and its warning with it.
+        if is_armed && row != Row::Reset {
+            commands.remove_resource::<ResetArmed>();
+            is_armed = false;
+            if let Ok(mut text) = notice.single_mut() {
+                set_text(&mut text, String::new());
+            }
+        }
         match row {
             Row::Back => leaving.leave(),
-            Row::Reset if armed.is_some() => {
+            Row::Reset if is_armed && !settled => {}
+            Row::Reset if is_armed => {
+                is_armed = false;
                 profile.0 = erased(&profile);
                 commands.remove_resource::<ResetArmed>();
                 say_notice(&mut notice, Key::ProgressErased);
@@ -752,6 +768,39 @@ mod tests {
             Some(&TabButton(SettingsTab::Sound)),
             "the tab keeps the focus"
         );
+    }
+
+    #[test]
+    fn only_a_second_look_at_reset_erases() {
+        let mut app = settings_app();
+        app.insert_state(GameState::Settings);
+        let frame = std::time::Duration::from_millis(100);
+        app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(frame));
+        app.world_mut().resource_mut::<PlayerProfile>().gold = 70;
+        app.update();
+        app.update();
+        let gold = |app: &App| app.world().resource::<PlayerProfile>().gold;
+        let warning = |app: &mut App| {
+            app.world_mut().query_filtered::<&Text, With<Notice>>().single(app.world()).unwrap().0.clone()
+        };
+        for other in [Row::Language, Row::Tutorial] {
+            press(&mut app, Row::Reset);
+            assert!(app.world().contains_resource::<ResetArmed>());
+            assert!(!warning(&mut app).is_empty());
+            press(&mut app, other);
+            assert!(!app.world().contains_resource::<ResetArmed>(), "{other:?} calls it off");
+            assert!(warning(&mut app).is_empty());
+        }
+
+        press(&mut app, Row::Reset);
+        press(&mut app, Row::Reset);
+        assert_eq!(gold(&app), 70, "a double click is one press");
+        for _ in 0..5 {
+            app.update();
+        }
+        press(&mut app, Row::Reset);
+        assert_eq!(gold(&app), 0);
+        assert!(!app.world().contains_resource::<ResetArmed>());
     }
 
     #[test]

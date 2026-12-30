@@ -67,13 +67,18 @@ fn gear_is_sold_for_gold_but_never_the_last_worn_copy() {
         GearId::CopperRing,
         GearId::CopperRing,
         GearId::LeatherBoots,
+        GearId::LeatherBoots,
+        GearId::LeatherBoots,
+        GearId::ClayAmulet,
         GearId::EmberRing,
     ]);
     assert!(profile.equip(Slot::Ring, Some(GearId::CopperRing)));
     let gold = profile.sell_spare_commons(&table);
-    assert_eq!(gold, 2 * table.drops.sell_gold.common);
+    assert_eq!(gold, 3 * table.drops.sell_gold.common);
     assert_eq!(profile.owned_gear.count(GearId::CopperRing), 1, "the worn copy stays");
-    assert!(!profile.owns_gear(GearId::LeatherBoots));
+    assert_eq!(profile.owned_gear.count(GearId::LeatherBoots), 1, "one of each is no spare");
+    assert_eq!(profile.owned_gear.count(GearId::ClayAmulet), 1, "nor is the only one");
+    assert_eq!(profile.sell_spare_commons(&table), 0, "no spares are left");
     assert!(profile.owns_gear(GearId::EmberRing), "a Rare is kept");
     let back = Profile::from_text(&profile.to_text());
     assert_eq!(back.owned_gear, profile.owned_gear);

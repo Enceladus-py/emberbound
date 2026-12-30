@@ -97,7 +97,7 @@ enum Item {
     Equip,
     /// Sell a copy of the item on show (#422).
     Sell,
-    /// Sell every Common copy not worn.
+    /// Sell every Common copy but one of each item.
     SellCommons,
     Back,
 }

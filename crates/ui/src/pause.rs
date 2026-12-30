@@ -6,8 +6,8 @@
 //! card press its buttons, so the app is told where the card is
 //! ([`PauseCard`]). Resume sends [`Command::Resume`]. Leave run asks once
 //! more ("Press again to leave") and on a second press within a few
-//! seconds sends [`Command::LeaveRun`]: the run ends as a fall, on its end
-//! screen, so a stray tap never loses it.
+//! seconds sends [`Command::LeaveRun`]: the run ends as a fall (or a win, once
+//! the realm is cleared), on its end screen, so a stray tap never loses it.
 
 use bevy::ecs::schedule::SystemCondition;
 use bevy::prelude::*;
