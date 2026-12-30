@@ -18,6 +18,10 @@ pub struct ObjectiveRules {
     pub kinds: Vec<KindWeight>,
     /// How many a run draws, each of a different kind.
     pub per_run: u32,
+    /// How many open objectives the player may trade for others each time a
+    /// boss falls (#708; left out: none).
+    #[serde(default)]
+    pub swaps: u32,
     /// How far from the start a relic lies, in tiles: least and most.
     pub relic_distance: (f32, f32),
     /// Spots tried for anything placed on the ground (a relic, a shrine, a

@@ -306,6 +306,12 @@ pub struct RunStats {
     pub objectives: RunObjectives,
     /// Objectives done that made way for new ones when a boss fell (#603).
     pub objectives_past: u32,
+    /// How many open objectives the player may still trade for others, and the
+    /// one the next step is to trade ([`Command::SwapObjective`], #708).
+    ///
+    /// [`Command::SwapObjective`]: emberbound_domain::command::Command::SwapObjective
+    pub objective_swaps: u32,
+    pub objective_swap: Option<usize>,
     /// The run's lairs and what the dragon friend has eaten (#567). Laid out
     /// by the app when the run starts, moved on by `monsters`; `combat` and
     /// `ui` read what it holds. Here for the same reason as the objectives:

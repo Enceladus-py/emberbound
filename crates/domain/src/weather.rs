@@ -106,7 +106,7 @@ pub struct Fury {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WeatherRules {
-    pub after: f32,
+    pub after: (f32, f32),
     pub every: (f32, f32),
     pub lasts: f32,
     pub gathers: f32,
@@ -141,7 +141,8 @@ impl WeatherRules {
         check_numbers(
             "weather",
             &[
-                ("after", self.after, false),
+                ("after", self.after.0, false),
+                ("after", self.after.1, false),
                 ("every", self.every.0, true),
                 ("every", self.every.1, true),
                 ("lasts", self.lasts, true),
@@ -153,8 +154,8 @@ impl WeatherRules {
         if !(0.0..1.0).contains(&self.fury.below) {
             return fail(format!("weather: fury.below must be in 0.0..1.0, got {}", self.fury.below));
         }
-        if self.every.0 > self.every.1 {
-            return fail("weather: every must be (least, most)".into());
+        if self.after.0 > self.after.1 || self.every.0 > self.every.1 {
+            return fail("weather: after and every must be (least, most)".into());
         }
         if self.gathers * 2.0 > self.lasts.min(self.fury.lasts) {
             return fail("weather: gathers must be at most half of lasts".into());
@@ -271,7 +272,8 @@ impl Weather {
                 !self.called && share > 0.0 && share <= rules.fury.below
             } else {
                 self.calm += dt;
-                self.calm >= self.wait.unwrap_or(rules.after)
+                let wait = *self.wait.get_or_insert_with(|| rng.range(rules.after.0, rules.after.1));
+                self.calm >= wait
             };
             if held || !due {
                 return events;
@@ -344,6 +346,13 @@ mod tests {
     use crate::ports::testing::TestRng;
 
     const DT: f32 = 0.1;
+    /// Seconds before the first weather of [`fresh`].
+    const AFTER: f32 = 115.0;
+
+    /// A run's weather, its first due after [`AFTER`] seconds.
+    fn fresh() -> Weather {
+        Weather { wait: Some(AFTER), ..Weather::default() }
+    }
 
     fn dice() -> TestRng {
         TestRng(0x9E37_79B9_7F4A_7C15)
@@ -366,10 +375,27 @@ mod tests {
     }
 
     #[test]
+    fn the_first_comes_at_another_time_in_another_run() {
+        let (rules, mut rng) = (WeatherRules::shipped(), dice());
+        let mut firsts: Vec<u32> = (0..20)
+            .map(|_| {
+                let mut weather = Weather::default();
+                weather.step(DT, &rules, RealmId::Emberwood, None, false, &mut rng);
+                let first = weather.wait.expect("timed at the first step");
+                assert!((rules.after.0..=rules.after.1).contains(&first), "{first}");
+                first as u32
+            })
+            .collect();
+        firsts.sort_unstable();
+        firsts.dedup();
+        assert!(firsts.len() > 5, "{firsts:?}");
+    }
+
+    #[test]
     fn it_rolls_in_gathers_and_is_over() {
         let rules = WeatherRules::shipped();
-        let mut weather = Weather::default();
-        assert!(run(&mut weather, RealmId::Sunscar, rules.after - 1.0, false, false).is_empty());
+        let mut weather = fresh();
+        assert!(run(&mut weather, RealmId::Sunscar, AFTER - 1.0, false, false).is_empty());
         assert_eq!(weather.push(), (0.0, 0.0));
         let events = run(&mut weather, RealmId::Sunscar, 2.0, false, false);
         assert_eq!(events, [WeatherEvent::Rises(WeatherKind::Sandstorm)]);
@@ -388,7 +414,7 @@ mod tests {
     #[test]
     fn a_boss_ends_it_and_a_tide_or_a_hurt_hero_holds_it_back() {
         let rules = WeatherRules::shipped();
-        let mut weather = Weather::default();
+        let mut weather = fresh();
         assert!(run(&mut weather, RealmId::Caldera, 500.0, true, false).is_empty(), "a boss is out");
         assert!(run(&mut weather, RealmId::Caldera, 500.0, false, true).is_empty(), "held back");
         run(&mut weather, RealmId::Caldera, rules.gathers * 2.0, false, false);
@@ -423,8 +449,8 @@ mod tests {
     fn strikes_come_down_round_the_hero() {
         let rules = WeatherRules::shipped();
         let strikes = rules.realms[&RealmId::Emberwood].strikes.unwrap();
-        let mut weather = Weather::default();
-        let events = run(&mut weather, RealmId::Emberwood, rules.after + rules.lasts, false, false);
+        let mut weather = fresh();
+        let events = run(&mut weather, RealmId::Emberwood, AFTER + rules.lasts, false, false);
         let spots: Vec<_> = events
             .iter()
             .filter_map(|event| if let WeatherEvent::Strike(at) = event { Some(*at) } else { None })
@@ -437,8 +463,8 @@ mod tests {
     fn the_cold_slows_but_not_by_the_fire_and_the_mist_only_the_far() {
         let rules = WeatherRules::shipped();
         let hero = (0.0, 0.0);
-        let mut cold = Weather::default();
-        run(&mut cold, RealmId::Frostfang, rules.after + rules.lasts / 2.0, false, false);
+        let mut cold = fresh();
+        run(&mut cold, RealmId::Frostfang, AFTER + rules.lasts / 2.0, false, false);
         let slows = rules.realms[&RealmId::Frostfang].slows;
         assert_eq!(cold.pace(hero, hero, true), 1.0 - slows.hero);
         assert_eq!(cold.pace((10.0, 0.0), hero, false), 1.0 - slows.foes);
@@ -448,8 +474,8 @@ mod tests {
             (1.0, 1.0 - slows.foes)
         );
 
-        let mut mist = Weather::default();
-        run(&mut mist, RealmId::Marsh, rules.after + rules.lasts / 2.0, false, false);
+        let mut mist = fresh();
+        run(&mut mist, RealmId::Marsh, AFTER + rules.lasts / 2.0, false, false);
         assert_eq!(mist.pace((30.0, 0.0), hero, false), 1.0, "in sight");
         assert!(mist.pace((200.0, 0.0), hero, false) < 0.6, "lost in it");
         assert_eq!(mist.pace(hero, hero, true), 1.0);

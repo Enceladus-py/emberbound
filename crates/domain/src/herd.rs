@@ -108,7 +108,7 @@ impl RunHerd {
             }
             return false;
         }
-        let next = self.next.get_or_insert(rules.first);
+        let next = self.next.get_or_insert_with(|| rng.range(rules.first.0, rules.first.1));
         *next -= dt;
         if *next > 0.0 || held {
             return false;
@@ -150,8 +150,9 @@ fn track(
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct HerdRules {
-    /// Seconds into the run before the first, and between two (least, most).
-    pub first: f32,
+    /// Seconds into the run before the first, and between two (each least,
+    /// most).
+    pub first: (f32, f32),
     pub every: (f32, f32),
     /// Seconds the track shows before they come.
     pub warning: f32,
@@ -180,7 +181,7 @@ pub struct HerdRules {
 impl Default for HerdRules {
     fn default() -> Self {
         Self {
-            first: 75.0,
+            first: (50.0, 100.0),
             every: (80.0, 130.0),
             warning: 2.2,
             horses: 15,
@@ -201,13 +202,14 @@ impl Default for HerdRules {
 
 impl HerdRules {
     pub(crate) fn validate(&self) -> Result<(), TuningError> {
-        if self.every.0 > self.every.1 {
-            return Err(TuningError("herd: every must be (least, most)".into()));
+        if self.first.0 > self.first.1 || self.every.0 > self.every.1 {
+            return Err(TuningError("herd: first and every must be (least, most)".into()));
         }
         check_numbers(
             "herd",
             &[
-                ("first", self.first, false),
+                ("first", self.first.0, false),
+                ("first", self.first.1, false),
                 ("every", self.every.0, true),
                 ("warning", self.warning, true),
                 ("speed", self.speed, true),
@@ -267,10 +269,26 @@ mod tests {
         );
         let mut run = RunHerd::default();
         let first = next_herd(&mut run, false, Tile::Grass, &rules).expect("the first");
-        assert!((first - rules.first).abs() < 0.2, "{first}");
+        assert!((rules.first.0 - 0.2..=rules.first.1 + 0.2).contains(&first), "{first}");
         let second = next_herd(&mut run, false, Tile::Grass, &rules).expect("the next");
         assert!(second > rules.every.0, "{second}");
         assert_eq!(run.came, 2);
+    }
+
+    #[test]
+    fn the_first_comes_at_another_time_in_another_run() {
+        let rules = HerdRules::default();
+        let mut rng = TestRng(708);
+        let mut firsts: Vec<u32> = (0..20)
+            .map(|_| {
+                let mut run = RunHerd::default();
+                run.step(DT, (0.0, 0.0), false, &Ground(Tile::Grass), &rules, &mut rng);
+                run.next.expect("timed at the first step") as u32
+            })
+            .collect();
+        firsts.sort_unstable();
+        firsts.dedup();
+        assert!(firsts.len() > 5, "{firsts:?}");
     }
 
     #[test]

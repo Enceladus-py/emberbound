@@ -81,26 +81,71 @@ impl ObjectivePlanner {
         rng: &mut dyn RandomSource,
     ) -> Option<u32> {
         let ground = From { ground, start: hero };
-        let mut pool = rules.pool();
-        pool.retain(|(kind, _)| {
-            !kind.can_fail() && objectives.0.iter().all(|state| state.objective.kind() != *kind)
-        });
+        let mut pool = Self::fresh_pool(objectives, rules);
         let mut done = None;
         for index in 0..objectives.0.len() {
             let old = objectives.0[index];
             if !old.is_done() && !old.is_failed() {
                 continue;
             }
-            while !pool.is_empty() {
-                let kind = Self::pick_kind(&mut pool, rng);
-                if let Some(new) = Self::apart(kind, rules, monsters, &ground, rng, &objectives.0) {
-                    objectives.0[index] = new;
-                    done = Some(done.unwrap_or(0) + u32::from(old.is_done()));
-                    break;
-                }
+            if let Some(new) = Self::draw_other(&mut pool, objectives, rules, monsters, &ground, rng) {
+                objectives.0[index] = new;
+                done = Some(done.unwrap_or(0) + u32::from(old.is_done()));
             }
         }
         done
+    }
+
+    /// Trades the open objective at `index` for one of a kind not on the list
+    /// (#708), placed and drawn as [`Self::renew`] does. `false`, and nothing
+    /// changed, if there is no such open one or nothing to put in its place.
+    pub fn swap(
+        objectives: &mut RunObjectives,
+        index: usize,
+        rules: &ObjectiveRules,
+        monsters: &[MonsterKind],
+        ground: &dyn TileSource,
+        hero: (i32, i32),
+        rng: &mut dyn RandomSource,
+    ) -> bool {
+        if !objectives.0.get(index).is_some_and(ObjectiveState::is_open) {
+            return false;
+        }
+        let ground = From { ground, start: hero };
+        let mut pool = Self::fresh_pool(objectives, rules);
+        let new = Self::draw_other(&mut pool, objectives, rules, monsters, &ground, rng);
+        if let Some(new) = new {
+            objectives.0[index] = new;
+        }
+        new.is_some()
+    }
+
+    /// The kinds that may join the list in the middle of a run: none on it,
+    /// and none that runs against the run's clock.
+    fn fresh_pool(objectives: &RunObjectives, rules: &ObjectiveRules) -> Vec<(ObjectiveKind, u32)> {
+        let mut pool = rules.pool();
+        pool.retain(|(kind, _)| {
+            !kind.can_fail() && objectives.0.iter().all(|state| state.objective.kind() != *kind)
+        });
+        pool
+    }
+
+    /// The first objective that can be had of the kinds drawn from `pool`.
+    fn draw_other(
+        pool: &mut Vec<(ObjectiveKind, u32)>,
+        objectives: &RunObjectives,
+        rules: &ObjectiveRules,
+        monsters: &[MonsterKind],
+        ground: &dyn TileSource,
+        rng: &mut dyn RandomSource,
+    ) -> Option<ObjectiveState> {
+        while !pool.is_empty() {
+            let kind = Self::pick_kind(pool, rng);
+            if let Some(new) = Self::apart(kind, rules, monsters, ground, rng, &objectives.0) {
+                return Some(new);
+            }
+        }
+        None
     }
 
     /// Takes one kind out of `pool` (never empty), as likely as its weight.
@@ -396,6 +441,27 @@ mod tests {
             let kept = list.clone();
             let again = ObjectivePlanner::renew(&mut list, &rules, &MONSTERS, &map, hero, &mut rng(seed));
             assert_eq!((again, list), (None, kept));
+        }
+    }
+
+    #[test]
+    fn an_open_objective_is_traded_for_one_of_another_kind() {
+        let (map, rules, hero) = (meadow(400), ObjectiveRules::shipped(), (120, 260));
+        for seed in 1..60 {
+            let mut done = ObjectiveState::new(Objective::Hunter { kind: MonsterKind::Bat, count: 1 });
+            done.record(ObjectiveEvent::Slain { kind: MonsterKind::Bat, elite: false });
+            let open = ObjectiveState::new(Objective::Keen { count: 5 });
+            let mut list = RunObjectives(vec![done, open]);
+            let swap = |list: &mut RunObjectives, index| {
+                ObjectivePlanner::swap(list, index, &rules, &MONSTERS, &map, hero, &mut rng(seed))
+            };
+            assert!(!swap(&mut list, 0) && !swap(&mut list, 2), "neither a done one nor one not there");
+            assert_eq!(list.0, [done, open]);
+            assert!(swap(&mut list, 1));
+            assert_eq!(list.0[0], done);
+            let kind = list.0[1].objective.kind();
+            assert!(!kind.can_fail(), "{kind:?} runs against the clock");
+            assert!(![ObjectiveKind::Keen, ObjectiveKind::Hunter].contains(&kind), "{kind:?}");
         }
     }
 
