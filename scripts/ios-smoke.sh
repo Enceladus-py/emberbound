@@ -77,6 +77,7 @@ tap() { # how far aside of the middle
     fi
 }
 
+step loading 3
 step opening 20
 # A new player starts in a run. Tapping the middle picks a boon when one is offered.
 for part in 1 2 3 4 5 6 7 8 9 10 11 12; do
