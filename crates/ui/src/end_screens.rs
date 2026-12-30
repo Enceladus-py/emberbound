@@ -1,6 +1,8 @@
 //! Game-over and victory screens with the summary of the finished run.
 //! The world is already despawned, so both are opaque.
 
+use std::time::Duration;
+
 use bevy::prelude::*;
 use emberbound_core::{
     ChangeScreen, GameState, HeroState, Language, MenuInput, NewBest, PlayerProfile, RunAchievements,
@@ -24,8 +26,9 @@ use crate::widgets::{
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<RunGear>()
         .init_resource::<ShowSeed>()
-        .add_systems(OnEnter(GameState::GameOver), spawn_game_over)
-        .add_systems(OnEnter(GameState::Victory), spawn_victory)
+        .init_resource::<Arming>()
+        .add_systems(OnEnter(GameState::GameOver), (arm, spawn_game_over))
+        .add_systems(OnEnter(GameState::Victory), (arm, spawn_victory))
         .add_systems(OnEnter(GameState::GameOver), (share_button, missions_banner).after(spawn_game_over))
         .add_systems(OnEnter(GameState::Victory), (share_button, missions_banner).after(spawn_victory))
         .add_systems(
@@ -55,6 +58,31 @@ struct EndButtons;
 #[derive(Component)]
 struct ShareText(String);
 
+/// Seconds the end screen ignores presses after it opens: Space attacks as
+/// well as confirms, so a blow meant for the fight must not start the next run.
+const ARM_SECONDS: f32 = 0.6;
+/// A press while it waits says the player is still fighting: it waits this
+/// much longer...
+const CALM_SECONDS: f32 = 0.4;
+/// ...but never longer than this since it opened.
+const MOST_ARM_SECONDS: f32 = 2.5;
+
+/// The real times from which the end screen takes presses, and by which it
+/// does whatever is pressed.
+#[derive(Resource, Debug, Default, Clone, Copy)]
+struct Arming {
+    at: Duration,
+    latest: Duration,
+}
+
+fn arm(time: Res<Time<Real>>, mut arming: ResMut<Arming>) {
+    let now = time.elapsed();
+    *arming = Arming {
+        at: now + Duration::from_secs_f32(ARM_SECONDS),
+        latest: now + Duration::from_secs_f32(MOST_ARM_SECONDS),
+    };
+}
+
 fn choose(
     intent: Res<MenuInput>,
     mut pressed: MessageReader<MenuPressed>,
@@ -63,8 +91,15 @@ fn choose(
     mut texts: Query<&mut Text>,
     language: Res<Language>,
     mut screens: MessageWriter<ChangeScreen>,
+    time: Res<Time<Real>>,
+    mut arming: ResMut<Arming>,
 ) {
     let mut next = intent.back.then_some(GameState::MainMenu);
+    let now = time.elapsed();
+    if now < arming.at && !pressed.is_empty() {
+        pressed.clear();
+        arming.at = (now + Duration::from_secs_f32(CALM_SECONDS)).min(arming.latest).max(arming.at);
+    }
     for press in pressed.read() {
         next = match choices.get(press.item) {
             Ok(After::Share) => {
@@ -974,6 +1009,36 @@ mod tests {
             assert_eq!(text.0.starts_with("SEED"), asked, "{}", text.0);
             assert_eq!(node.display == Display::None, !asked);
         }
+    }
+
+    /// Space strikes as well as confirms: whoever still mashes it as they
+    /// fall sees what the run gave them first.
+    #[test]
+    fn blows_meant_for_the_fight_do_not_start_the_next_run() {
+        let mut app = app(Vec::new());
+        let frame = Duration::from_millis(100);
+        app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(frame))
+            .add_message::<MenuPressed>()
+            .init_resource::<Arming>()
+            .add_systems(Update, choose);
+        app.update();
+        app.world_mut().run_system_once(arm).unwrap();
+        let mut buttons = app.world_mut().query::<(Entity, &After)>();
+        let again = buttons.iter(app.world()).find(|(_, after)| **after == After::PlayAgain).unwrap().0;
+        let press = |app: &mut App| {
+            app.world_mut().write_message(MenuPressed { item: again, step: 1 });
+            app.update();
+            app.world_mut().resource_mut::<Messages<ChangeScreen>>().drain().count()
+        };
+        // Five blows a second, for longer than the first wait.
+        for _ in 0..8 {
+            assert_eq!(press(&mut app), 0);
+            app.update();
+        }
+        for _ in 0..5 {
+            app.update();
+        }
+        assert_eq!(press(&mut app), 1, "a press after a moment's calm counts");
     }
 
     /// A Share button that can only fail is worse than none: on a computer the

@@ -122,7 +122,7 @@ pub enum Command {
     SellGear {
         item: GearId,
     },
-    /// Sell every Common copy not worn, between runs.
+    /// Sell every Common copy but one of each item, between runs.
     SellCommons,
     /// Start a run; `None` seeds it from the clock.
     StartRun {
@@ -132,8 +132,9 @@ pub enum Command {
     Revive,
     /// On the death screen: take the fall, and the run ends.
     GiveUp,
-    /// On the pause screen: leave the run. It ends as a fall would, with
-    /// its gold paid and no revive offered, on the end screen.
+    /// On the pause screen: leave the run. It ends as a fall would (a win,
+    /// once the realm is cleared), with its gold paid and no revive offered,
+    /// on the end screen.
     LeaveRun,
 
     // Debug commands: play-testing shortcuts, scenarios and tests.

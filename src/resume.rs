@@ -3,10 +3,10 @@
 //!
 //! A run is its seed, what it was set up with and every step's input
 //! ([`RunRecording`]), so that is what is kept: whenever the fight stops
-//! (a pause, a kut to pick, a fall's offer) and when the game may be about to
-//! go. The next start plays it all over, as fast as the device can, behind a
-//! cover ([`CatchingUp`]), and leaves the player on the pause screen, or on
-//! the choice they were at.
+//! (a pause, a kut to pick, a fall's offer), every few seconds of it, and when
+//! the game may be about to go. The next start plays it all over, as fast as
+//! the device can, behind a cover ([`CatchingUp`]), and leaves the player on
+//! the pause screen, or on the choice they were at.
 //!
 //! What the run gave the profile on the way (a scroll, an achievement, a
 //! revive paid) was saved as it happened. So the run plays over on a stand-in
@@ -56,6 +56,12 @@ const STALLED: u32 = 240;
 /// Frames the cover stays once the run is there, for what the last steps
 /// asked for to pass unheard and the view to settle.
 const SETTLE: u32 = 12;
+/// Steps of fighting after which the run is kept again (15 seconds of them): a
+/// page loaded anew, a crash or a dead battery gives no warning.
+const KEEP_EVERY: u64 = 15 * 60;
+/// A longer run is a longer text to write, so it is kept again only once this
+/// share of it is new (from four minutes on that is the longer wait).
+const KEEP_SHARE: u64 = 16;
 
 pub struct ResumePlugin;
 
@@ -77,6 +83,7 @@ impl Plugin for ResumePlugin {
             .add_systems(OnEnter(RunPhase::Fallen), keep_run)
             .add_systems(OnExit(RunPhase::Fallen), keep_run)
             .add_systems(Last, keep_run.after(ExitSystems).run_if(may_be_going))
+            .add_systems(Last, keep_run.after(ExitSystems).run_if(kept_long_ago))
             .add_systems(OnExit(GameState::InRun), forget_run);
         take_up(app.world_mut());
     }
@@ -267,6 +274,8 @@ fn let_go(world: &mut World) {
     world.resource_mut::<PlayerProfile>().0 = profile;
     world.remove_resource::<CatchingUp>();
     forget_run(world);
+    // Entered while the run was still on its way, the menus opened nothing.
+    world.resource_mut::<NextState<GameState>>().set(GameState::MainMenu);
 }
 
 /// Whether the game may not get another frame.
@@ -282,6 +291,20 @@ fn may_be_going(
     let hidden = occlusion.read().filter(|event| event.occluded).count() > 0;
     let suspending = lifecycle.read().filter(|event| matches!(event, AppLifecycle::WillSuspend)).count() > 0;
     exiting || lost_focus || hidden || suspending
+}
+
+/// Whether the fight has gone on for a while since this last said so.
+fn kept_long_ago(recording: Res<RunRecording>, mut kept: Local<u64>) -> bool {
+    let steps = recording.steps();
+    if steps < *kept {
+        // Another run.
+        *kept = 0;
+    }
+    let due = steps >= *kept + KEEP_EVERY.max(steps / KEEP_SHARE);
+    if due {
+        *kept = steps;
+    }
+    due
 }
 
 /// Keeps the run under way as it is now.
@@ -510,6 +533,25 @@ mod tests {
         assert_eq!(state_hash(again.world_mut()), state_hash(whole.world_mut()));
     }
 
+    /// A page loaded anew says nothing first: the run is kept as it goes.
+    #[test]
+    fn a_run_closed_without_a_word_loses_only_its_last_moments() {
+        let device = Device::default();
+        let mut app = open(&device);
+        start(&mut app, 5);
+        for frame in 0..2500 {
+            play(&mut app, frame..frame + 1);
+            if frame % 30 == 0 && at(&app).1 == Some(RunPhase::Fighting) {
+                app.world_mut().resource_mut::<CommandQueue>().push_back(Command::Heal);
+            }
+            let steps = app.world().resource::<RunRecording>().steps();
+            let kept = device.run().map_or(0, |run| run.replay.steps);
+            assert!(steps - kept <= KEEP_EVERY, "at {steps} steps only {kept} are kept");
+        }
+        drop(app);
+        assert!(wait(&mut open(&device)), "it goes on from there");
+    }
+
     #[test]
     fn a_kut_to_pick_is_still_to_pick() {
         let device = Device::default();
@@ -606,12 +648,20 @@ mod tests {
             lost.replay.commands = commands;
             lost_on.write(RUN_KEY, &lost.to_text());
             let mut app = open(&lost_on);
+            // The menus open only once no run is on its way.
+            #[derive(Resource, Default)]
+            struct Opened(u32);
+            app.init_resource::<Opened>().add_systems(
+                OnEnter(GameState::MainMenu),
+                (|mut opened: ResMut<Opened>| opened.0 += 1).run_if(not(resource_exists::<CatchingUp>)),
+            );
             wait(&mut app);
             for _ in 0..3 {
                 app.update();
             }
             assert_eq!(at(&app).0, GameState::MainMenu);
             assert_eq!(app.world().resource::<PlayerProfile>().gold, gold + kept.payout + 60);
+            assert_eq!(app.world().resource::<Opened>().0, 1, "the player is not left in the dark");
             assert_eq!(lost_on.run(), None);
             assert_eq!(lost_on.profile().gold, gold + kept.payout + 60, "saved before it is forgotten");
         }

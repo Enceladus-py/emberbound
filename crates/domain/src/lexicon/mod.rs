@@ -336,7 +336,7 @@ pub enum Key {
     GearSell,
     /// The Sell button after one press on an Epic or Legendary item.
     GearSellConfirm,
-    /// Sells every Common copy not worn.
+    /// Sells every Common copy but one of each item.
     GearSellCommons,
 
     // Records.

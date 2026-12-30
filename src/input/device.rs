@@ -37,6 +37,21 @@ fn primary_pointer_is_coarse() -> bool {
         .is_some_and(|query| query.matches())
 }
 
+/// Whether the page's "turn your device" notice covers the game: the same
+/// question `index.html` asks for its `#rotate`.
+#[cfg(target_arch = "wasm32")]
+pub(super) fn rotate_notice_shows() -> bool {
+    web_sys::window()
+        .and_then(|window| window.match_media("(orientation: portrait) and (pointer: coarse)").ok().flatten())
+        .is_some_and(|query| query.matches())
+}
+
+/// The apps are held in landscape and have no such notice.
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) fn rotate_notice_shows() -> bool {
+    false
+}
+
 /// Natively, only the phone builds are held in the hands.
 #[cfg(not(target_arch = "wasm32"))]
 fn primary_pointer_is_coarse() -> bool {

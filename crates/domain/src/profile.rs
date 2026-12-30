@@ -541,7 +541,8 @@ impl Profile {
         Some(gold)
     }
 
-    /// Sells every Common copy not worn, and gives the gold.
+    /// Sells every Common copy but one of each item, so none found is lost,
+    /// and gives the gold.
     pub fn sell_spare_commons(&mut self, table: &GearTable) -> u64 {
         let commons: Vec<GearId> = self
             .owned_gear
@@ -551,7 +552,9 @@ impl Profile {
             .collect();
         let mut gold = 0u64;
         for item in commons {
-            while let Some(paid) = self.sell_gear(item, table) {
+            while self.owned_gear.count(item) > 1
+                && let Some(paid) = self.sell_gear(item, table)
+            {
                 gold = gold.saturating_add(paid);
             }
         }
