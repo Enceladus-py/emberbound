@@ -1508,7 +1508,7 @@ pub(super) mod tests {
         // Past midnight, the new day's are up.
         post(&mut app, 6, Deed::Slay);
         assert_eq!(card(&mut app), Visibility::Inherited);
-        assert!(says(&mut app, "Slay 40 monsters") && !says(&mut app, "perfect dodges"));
+        assert!(says(&mut app, "SLAY 40 MONSTERS") && !says(&mut app, "PERFECT DODGES"));
         press(&mut app, Item::Talk);
         app.update();
         assert_eq!(card(&mut app), Visibility::Hidden, "the second press puts it away, and starts nothing");
