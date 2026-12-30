@@ -793,6 +793,12 @@ fn voice(npc: NpcId) -> GameCue {
     }
 }
 
+/// R, but not with Control or Command: in a browser that asks for a reload.
+fn sets_out_by(keys: &ButtonInput<KeyCode>) -> bool {
+    use KeyCode::{ControlLeft, ControlRight, KeyR, SuperLeft, SuperRight};
+    keys.just_pressed(KeyR) && !keys.any_pressed([ControlLeft, ControlRight, SuperLeft, SuperRight])
+}
+
 #[allow(clippy::too_many_arguments)]
 fn choose(
     mut pressed: MessageReader<MenuPressed>,
@@ -817,7 +823,7 @@ fn choose(
     let hub = &tuning.hub;
     let near = hero.near(hub, profile.camp_runs());
     let mut wants_talk = keys.as_ref().is_some_and(|keys| keys.just_pressed(KeyCode::KeyE));
-    let mut sets_out = profile.stats.runs > 0 && keys.is_some_and(|keys| keys.just_pressed(KeyCode::KeyR));
+    let mut sets_out = profile.stats.runs > 0 && keys.is_some_and(|keys| sets_out_by(&keys));
     for press in pressed.read() {
         match items.get(press.item) {
             Ok(Item::Talk) => wants_talk = true,
@@ -1426,6 +1432,14 @@ pub(super) mod tests {
         screens(&mut app);
         press(&mut app, Item::Again);
         assert_eq!(screens(&mut app), [ChangeScreen(GameState::InRun)]);
+        // The key too, unless it asks the browser for a reload.
+        for (held, wanted) in [(None, 1), (Some(KeyCode::ControlLeft), 0)] {
+            let mut keys = ButtonInput::<KeyCode>::default();
+            held.into_iter().chain([KeyCode::KeyR]).for_each(|key| keys.press(key));
+            app.insert_resource(keys);
+            app.update();
+            assert_eq!(screens(&mut app).len(), wanted, "{held:?}");
+        }
     }
 
     /// The camp shows through everyone's and every sign's tap area.

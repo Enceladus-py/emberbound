@@ -18,6 +18,7 @@ pub(crate) fn plugin(app: &mut App) {
             PostUpdate,
             (paint_coins, colour_coins, size_small_text).chain().before(UiSystems::Prepare),
         )
+        .add_systems(PostUpdate, crate::carousel::tighten_cards.before(UiSystems::Prepare))
         // Once the frame's layout is known: the shrink shows from the next.
         .add_systems(PostUpdate, fit_to_screen.after(UiSystems::Layout));
 }
@@ -345,12 +346,17 @@ struct CoinRun {
     coin: bool,
 }
 
+/// Small text that keeps its size whatever the settings say: a page laid out
+/// for it to the letter.
+#[derive(Component, Debug, Clone, Copy)]
+pub(crate) struct FixedSize;
+
 /// Draws the smallest text of the screens at the size picked in the settings
-/// (#713), a line's coins included. Whoever writes a label goes on asking for
+/// (#713), a line's spans (its coins among them) included. Whoever writes a label goes on asking for
 /// [`font::SMALL`](theme::font::SMALL).
 fn size_small_text(
     profile: Option<Res<PlayerProfile>>,
-    mut texts: Query<&mut TextFont, Or<(With<Text>, With<CoinRun>)>>,
+    mut texts: Query<&mut TextFont, (Or<(With<Text>, With<TextSpan>)>, Without<FixedSize>)>,
 ) {
     let size = profile.map_or(TextSize::Normal, |profile| profile.settings.text_size);
     let (from, to) = match size {

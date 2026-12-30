@@ -542,7 +542,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         HubHintTouch => ["Tap someone to walk over and talk", "Konuşmak için birine dokun"],
         SetOutAgain => ["Set out again", "Yine yola çık"],
         SetOutAgainKey => ["R: set out again", "R: yine yola çık"],
-        ToCamp => ["To the camp", "Kampa dön"],
+        ToCamp => ["To camp", "Kampa dön"],
         CreditsAuthor => ["Developed by Berat Dalsuna", "Geliştiren: Berat Dalsuna"],
         CreditsThanks => ["Special thanks", "Özel teşekkür"],
         SettingSimpleMenu => ["Simple menu", "Sade menü"],

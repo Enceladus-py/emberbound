@@ -362,7 +362,7 @@ fn update_run_facts(
     set_text(&mut dragons, line);
 }
 
-/// Shown only in a run played at one; a resumed run learns its own late.
+/// Names the Ember Trial under the clock, in a run played at one.
 fn name_trial(
     hero: Res<HeroState>,
     language: Res<Language>,

@@ -378,6 +378,7 @@ fn open(
         screen.spawn((
             TrialHint,
             label("", font::SMALL, theme::EMBER),
+            TextLayout::justify(Justify::Center),
             Node { display: Display::None, min_height: px(font::SMALL * LINE_HEIGHT), ..default() },
         ));
         screen.spawn((

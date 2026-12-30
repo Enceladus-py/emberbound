@@ -9,7 +9,7 @@ use emberbound_domain::lexicon::Key;
 
 use crate::menu::{MenuFocus, MenuItem, MenuPressed, back_button};
 use crate::theme::{self, font};
-use crate::widgets::{TITLE_ROOM, label, say, set_text, text_shadow, title_beside_back};
+use crate::widgets::{FixedSize, TITLE_ROOM, label, say, set_text, text_shadow, title_beside_back};
 
 const NOTICES: &str = include_str!("../../../docs/licences/third-party.txt");
 
@@ -121,6 +121,7 @@ fn spawn_screen(
             root.spawn((Button::Back, back_button(1000, say(lang, Key::Back), &library)));
             root.spawn((
                 PageText,
+                FixedSize,
                 label(pages.pages[0].clone(), font::SMALL, theme::PARCHMENT),
                 Node { width: px(PAGE_WIDTH), height: px(PAGE_HEIGHT), ..default() },
             ));

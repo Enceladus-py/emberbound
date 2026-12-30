@@ -11,6 +11,8 @@
 //! [`slide_cards`] to its own systems, after the ones that step it.
 
 use bevy::prelude::*;
+use emberbound_core::PlayerProfile;
+use emberbound_domain::profile::TextSize;
 
 use crate::menu::{FocusRing, MenuItem, StepBy};
 use crate::theme;
@@ -152,6 +154,28 @@ pub fn spawn(
         .add_children(&cards)
         .add_child(spotlight)
         .id()
+}
+
+/// Between a card's lines, in design pixels: closer with the larger small text
+/// (#713), so the taller lines still fit the card.
+const LINE_GAP: f32 = 6.0;
+const TIGHT_GAP: f32 = 2.0;
+
+/// Keeps the lines of every card [`LINE_GAP`] or [`TIGHT_GAP`] apart.
+pub(crate) fn tighten_cards(
+    profile: Option<Res<PlayerProfile>>,
+    bodies: Query<&Children, With<CardBody>>,
+    mut nodes: Query<&mut Node>,
+) {
+    let large = profile.is_some_and(|profile| profile.settings.text_size == TextSize::Large);
+    let gap = px(if large { TIGHT_GAP } else { LINE_GAP });
+    for &card in bodies.iter().flatten() {
+        if let Ok(mut node) = nodes.get_mut(card)
+            && node.row_gap != gap
+        {
+            node.row_gap = gap;
+        }
+    }
 }
 
 /// Turns the carousel towards the card on show and places every card by
