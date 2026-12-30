@@ -16,7 +16,7 @@ pub(crate) struct Sights<'w, 's> {
     pub stats: Res<'w, RunStats>,
     hero: Query<'w, 's, (&'static Transform, Option<&'static Facing>), With<Player>>,
     dragons: Query<'w, 's, (&'static Transform, &'static Dragon, &'static Health)>,
-    elites: Query<'w, 's, &'static Transform, (With<Elite>, With<Monster>, Without<GrudgeFoe>)>,
+    elites: Query<'w, 's, (&'static Transform, &'static Monster, &'static Elite), Without<GrudgeFoe>>,
     grudges: Query<'w, 's, &'static Transform, (With<GrudgeFoe>, With<Monster>)>,
     monsters: Query<'w, 's, &'static Transform, (With<Monster>, Without<Elite>)>,
 }
@@ -49,7 +49,9 @@ impl Sights<'_, '_> {
 
     /// The Elite objective's.
     pub fn elite(&self) -> Option<Vec2> {
-        self.elites.iter().next().map(ground)
+        let (kind, quirk) = self.stats.objectives.elite_wanted()?;
+        let wanted = |monster: &Monster, elite: &Elite| (monster.kind, elite.quirk) == (kind, Some(quirk));
+        self.elites.iter().find(|(_, monster, elite)| wanted(monster, elite)).map(|(at, ..)| ground(at))
     }
 
     /// The elite that remembers the hero (#559).
