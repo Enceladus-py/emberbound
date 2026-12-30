@@ -1,5 +1,8 @@
-//! The music: each screen and realm has its own track, rendered at
-//! start-up by `emberbound_sound`'s tracker, looping seamlessly.
+//! The music: each screen and realm has its own track, played live by
+//! `emberbound_sound`'s tracker ([`Performance`]) for as long as it is
+//! wanted, so a track may be long and nothing of it is kept in memory. Each
+//! time a track starts it goes on to the next of its forms: no two runs in
+//! a row open with the same stretch.
 //!
 //! What is wanted follows the screen, the run's realm and whether an elder
 //! dragon is in the fight ([`Mood`]); a change crossfades the old track out
@@ -9,11 +12,14 @@
 //! defeat play a stinger once. All of it is mixed on the Music bus.
 //!
 //! Presentation only: these systems run in `Update`, read gameplay state
-//! and never touch it, and draw no randomness.
+//! and never touch it, and draw no randomness but the sounds' own.
 
 use std::collections::HashMap;
+use std::num::NonZero;
+use std::sync::Arc;
+use std::time::Duration;
 
-use bevy::audio::{AudioSinkPlayback, Volume};
+use bevy::audio::{AddAudioSource, AudioSinkPlayback, ChannelCount, Decodable, SampleRate, Source, Volume};
 use bevy::platform::time::Instant;
 use bevy::prelude::*;
 use emberbound_core::{
@@ -21,9 +27,9 @@ use emberbound_core::{
 };
 use emberbound_domain::bestiary::DragonPhase;
 use emberbound_domain::profile::{Bus, RealmId};
-use emberbound_sound::{TrackId, song, wav};
+use emberbound_sound::{Part, Performance, Score, TrackId, song};
 
-use crate::{Hidden, SAMPLE_RATE, bus_gain};
+use crate::{Hidden, SAMPLE_RATE, SoundRng, bus_gain};
 
 /// How long one track takes to fade into the next.
 const CROSSFADE_SECONDS: f32 = 1.5;
@@ -40,61 +46,78 @@ const COMBAT_RISE_SECONDS: f32 = 1.0;
 const COMBAT_FALL_SECONDS: f32 = 3.0;
 
 pub(crate) fn register(app: &mut App) {
-    let bank = MusicBank::render(&mut app.world_mut().resource_mut::<Assets<AudioSource>>());
-    app.insert_resource(bank).init_resource::<Mood>().add_systems(Update, (listen, conduct).chain());
+    app.add_audio_source::<Playing>()
+        .insert_resource(MusicBank::parse())
+        .init_resource::<Mood>()
+        .add_systems(Update, (listen, conduct).chain());
 }
 
-/// Every track's layers, ready to play.
+/// One layer of a track, to be played from one of its forms on.
+#[derive(Asset, TypePath, Clone)]
+struct Playing {
+    score: Arc<Score>,
+    part: Part,
+    form: usize,
+}
+
+impl Decodable for Playing {
+    type Decoder = Live;
+
+    fn decoder(&self) -> Live {
+        Live(Performance::new(self.score.clone(), self.part, self.form))
+    }
+}
+
+/// A [`Performance`] as the audio output wants it.
+struct Live(Performance);
+
+impl Iterator for Live {
+    type Item = f32;
+
+    fn next(&mut self) -> Option<f32> {
+        self.0.next()
+    }
+}
+
+impl Source for Live {
+    fn current_span_len(&self) -> Option<usize> {
+        None
+    }
+
+    fn channels(&self) -> ChannelCount {
+        NonZero::<u16>::MIN
+    }
+
+    fn sample_rate(&self) -> SampleRate {
+        NonZero::new(self.0.sample_rate()).unwrap_or(NonZero::<u32>::MIN)
+    }
+
+    fn total_duration(&self) -> Option<Duration> {
+        None
+    }
+}
+
+/// Every track, parsed and ready to be played.
 #[derive(Resource)]
 pub(crate) struct MusicBank(HashMap<TrackId, Track>);
 
 pub(crate) struct Track {
-    calm: Handle<AudioSource>,
-    combat: Option<Handle<AudioSource>>,
-    looping: bool,
+    score: Arc<Score>,
+    /// The form it starts with next time; drawn the first time.
+    next: Option<usize>,
 }
 
 impl MusicBank {
-    fn render(sources: &mut Assets<AudioSource>) -> MusicBank {
+    fn parse() -> MusicBank {
         let start = Instant::now();
-        let mut bytes = 0;
-        let mut add = |samples: Vec<i16>, rate| {
-            let wav = wav(&samples, rate);
-            bytes += wav.len();
-            sources.add(AudioSource { bytes: wav.into() })
-        };
         let bank = TrackId::ALL
             .into_iter()
             .map(|id| {
-                let song = song(id);
-                let rate = id.sample_rate(SAMPLE_RATE);
-                let rendered = song.render(rate).unwrap_or_else(|error| panic!("{id:?}: {error}"));
-                let calm = add(rendered.calm, rate);
-                let combat = rendered.combat.map(|samples| add(samples, rate));
-                (id, Track { calm, combat, looping: song.looping })
+                let score = song(id).score(SAMPLE_RATE).unwrap_or_else(|error| panic!("{id:?}: {error}"));
+                (id, Track { score: Arc::new(score), next: None })
             })
             .collect();
-        info!(
-            "Rendered {} music tracks ({:.1} MB) in {:?}",
-            TrackId::ALL.len(),
-            bytes as f32 / 1_048_576.0,
-            start.elapsed()
-        );
-        MusicBank(bank)
-    }
-
-    /// A bank of empty handles, for tests: nothing plays without audio
-    /// output anyway.
-    #[cfg(test)]
-    pub(crate) fn silent() -> MusicBank {
-        let bank = TrackId::ALL
-            .into_iter()
-            .map(|id| {
-                let song = song(id);
-                let combat = song.combat.map(|_| Handle::default());
-                (id, Track { calm: Handle::default(), combat, looping: song.looping })
-            })
-            .collect();
+        info!("Read {} music tracks in {:?}", TrackId::ALL.len(), start.elapsed());
         MusicBank(bank)
     }
 }
@@ -223,7 +246,9 @@ fn listen(
 fn conduct(
     time: Res<Time>,
     mood: Res<Mood>,
-    bank: Res<MusicBank>,
+    mut bank: ResMut<MusicBank>,
+    mut sources: ResMut<Assets<Playing>>,
+    mut rng: ResMut<SoundRng>,
     profile: Res<PlayerProfile>,
     hidden: Res<Hidden>,
     mut playing: Local<Option<TrackId>>,
@@ -237,7 +262,7 @@ fn conduct(
         // A track still fading out comes back; any other starts afresh.
         let fading = mood.track.is_some_and(|track| layers.iter().any(|(_, music, _)| music.track == track));
         if let Some(track) = mood.track.filter(|_| !fading) {
-            start(&mut commands, &bank, track, mood.combat, gain);
+            start(&mut commands, &mut bank, &mut sources, &mut rng, (track, mood.combat, gain));
         }
     }
     for (entity, mut music, sink) in &mut layers {
@@ -260,20 +285,30 @@ fn conduct(
     }
 }
 
-/// Spawns `track`'s layers. A loop fades in; a stinger plays at once.
-fn start(commands: &mut Commands, bank: &MusicBank, track: TrackId, combat: f32, gain: f32) {
-    let Some(sources) = bank.0.get(&track) else { return };
-    let (fade, mode) = match sources.looping {
-        true => (0.0, PlaybackSettings::LOOP),
+/// Spawns `track`'s layers. A song fades in; a stinger plays at once.
+fn start(
+    commands: &mut Commands,
+    bank: &mut MusicBank,
+    sources: &mut Assets<Playing>,
+    rng: &mut SoundRng,
+    (track, combat, gain): (TrackId, f32, f32),
+) {
+    let Some(Track { score, next }) = bank.0.get_mut(&track) else { return };
+    let forms = score.song.forms.len();
+    let form = next.unwrap_or_else(|| (rng.share() * forms as f32) as usize) % forms;
+    *next = Some(form + 1);
+    // A song never ends by itself.
+    let (fade, mode) = match score.song.looping {
+        true => (0.0, PlaybackSettings::ONCE),
         false => (1.0, PlaybackSettings::DESPAWN),
     };
-    let layers = [(false, Some(&sources.calm), 1.0), (true, sources.combat.as_ref(), combat)];
-    // Both layers spawn together, so they start and loop in time.
-    for (is_combat, source, level) in layers {
-        let Some(source) = source else { continue };
-        let music = Music { track, combat: is_combat, fade, level };
+    let fight = score.song.fight.map(|_| (Part::Fight, combat));
+    // Both layers spawn together and with the same form, so they are in time.
+    for (part, level) in [Some((Part::Calm, 1.0)), fight].into_iter().flatten() {
+        let music = Music { track, combat: part == Part::Fight, fade, level };
         let settings = PlaybackSettings { volume: Volume::Linear(music.volume(gain)), ..mode };
-        commands.spawn((AudioPlayer(source.clone()), settings, music));
+        let source = sources.add(Playing { score: score.clone(), part, form });
+        commands.spawn((AudioPlayer(source), settings, music));
     }
 }
 
@@ -320,7 +355,7 @@ mod tests {
         let mut realm_tracks = Vec::new();
         for &realm in RealmId::ALL {
             let track = wanted(&GameState::InRun, realm, None);
-            assert!(song(track).combat.is_some(), "{realm:?}");
+            assert!(song(track).fight.is_some(), "{realm:?}");
             assert!(!realm_tracks.contains(&track), "{realm:?} shares {track:?}");
             realm_tracks.push(track);
             assert_eq!(wanted(&GameState::InRun, realm, Some(DragonPhase::Stalking)), TrackId::ElderDragon);
@@ -365,7 +400,9 @@ mod tests {
             .init_resource::<Tuning>()
             .init_resource::<PlayerProfile>()
             .init_resource::<Hidden>()
-            .insert_resource(MusicBank::silent())
+            .insert_resource(MusicBank::parse())
+            .insert_resource(SoundRng(1))
+            .init_resource::<Assets<Playing>>()
             .init_resource::<Mood>()
             .add_systems(Update, (listen, conduct).chain());
         app
@@ -416,6 +453,39 @@ mod tests {
         go(&mut app, GameState::MainMenu);
         seconds(&mut app, 0.5);
         assert_eq!(layers(&mut app).iter().filter(|music| music.track == TrackId::Hearth).count(), 1);
+    }
+
+    /// Two runs one after the other open differently, both layers of each
+    /// together.
+    #[test]
+    fn a_track_starts_with_another_form_each_time() {
+        let mut app = music_app();
+        let mut opened = Vec::new();
+        for _ in 0..4 {
+            go(&mut app, GameState::InRun);
+            seconds(&mut app, 2.0);
+            let world = app.world_mut();
+            let handles: Vec<_> =
+                world.query::<&AudioPlayer<Playing>>().iter(world).map(|player| player.0.clone()).collect();
+            let forms: Vec<usize> = handles
+                .iter()
+                .map(|handle| world.resource::<Assets<Playing>>().get(handle).unwrap().form)
+                .collect();
+            assert!(forms.len() == 2 && forms[0] == forms[1], "{forms:?}");
+            opened.push(forms[0]);
+            go(&mut app, GameState::MainMenu);
+            seconds(&mut app, 2.0);
+        }
+        assert!(opened.windows(2).all(|pair| pair[0] != pair[1]), "{opened:?}");
+    }
+
+    #[test]
+    fn a_performance_plays_on_past_its_song() {
+        let bank = MusicBank::parse();
+        let score = bank.0[&TrackId::Emberwood].score.clone();
+        let live = Playing { score, part: Part::Calm, form: 0 }.decoder();
+        assert_eq!((live.channels().get(), live.sample_rate().get()), (1, SAMPLE_RATE));
+        assert_eq!(live.take(SAMPLE_RATE as usize * 3).count(), SAMPLE_RATE as usize * 3);
     }
 
     #[test]
