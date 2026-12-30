@@ -360,6 +360,7 @@ fn open(
     commands.entity(root).with_children(|screen| {
         screen.spawn(backdrop(&fire, MENU_DIM));
         screen.spawn((
+            crate::notch::Edge::Right(24.0),
             Node { position_type: PositionType::Absolute, top: px(20), right: px(24), ..default() },
             children![(Wallet, label("", font::TITLE, theme::XP), text_shadow(font::TITLE))],
         ));

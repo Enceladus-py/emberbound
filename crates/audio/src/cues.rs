@@ -19,11 +19,20 @@ use crate::{Ambience, Speaker, attacks, play_cues};
 const CRASH_PITCH: f32 = 0.7;
 /// How low the wings beat that lift the hero.
 const WINGS_PITCH: f32 = 0.6;
-/// Embers picked up within this many seconds of each other count as a run,
-/// and each one in a run chimes a little higher, up to the cap.
+/// How high a perfect dodge rings.
+const DODGE_PITCH: f32 = 2.25;
+/// Embers picked up within this many seconds of each other are a run, and
+/// chime no closer together than the gap.
 const EMBER_RUN_SECONDS: f32 = 0.7;
-const EMBER_PITCH_STEP: f32 = 0.06;
-const EMBER_PITCH_CAP: f32 = 1.6;
+const EMBER_GAP_SECONDS: f32 = 0.055;
+/// The steps a run of embers climbs by: a scale with no wrong notes in it.
+const EMBER_SCALE: [f32; 6] = [1.0, 9.0 / 8.0, 5.0 / 4.0, 3.0 / 2.0, 5.0 / 3.0, 2.0];
+/// Once at the top, the run wanders about the scale, never far and never
+/// ringing the same note twice.
+const EMBER_WANDER: [usize; 12] = [3, 4, 2, 3, 1, 2, 4, 3, 5, 4, 2, 4];
+/// How much softer each ember of a run is, and the softest.
+const EMBER_SOFTER: f32 = 0.03;
+const EMBER_SOFTEST: f32 = 0.6;
 /// Below this share of health the heart pounds, once per period.
 const HEARTBEAT_BELOW: f32 = 0.25;
 const HEARTBEAT_SECONDS: f32 = 0.9;
@@ -41,7 +50,7 @@ fn hits(
     time: Res<Time>,
     hero: Option<Res<HeroState>>,
     mut hits: MessageReader<DamageApplied>,
-    mut last: Local<Option<f32>>,
+    mut heard: Local<attacks::Hits>,
     mut speaker: Speaker,
 ) {
     let (mut hurt, mut critical, mut hit) = (false, false, false);
@@ -59,13 +68,9 @@ fn hits(
     if !critical && !hit {
         return;
     }
-    let now = time.elapsed_secs();
-    let since = last.map_or(f32::MAX, |last| now - last);
-    let Some(loudness) = attacks::hit_loudness(since) else { return };
-    *last = Some(now);
-    let weapon = hero.map(|hero| hero.weapon).unwrap_or_default();
-    let id = if critical { SoundId::CriticalHit } else { attacks::hit(weapon) };
-    speaker.play_at(id, 1.0, loudness);
+    let Some((critical, loudness)) = heard.land(time.elapsed_secs(), critical) else { return };
+    let (hit, weight) = attacks::hit(hero.map(|hero| hero.weapon).unwrap_or_default());
+    speaker.play_at(if critical { SoundId::CriticalHit } else { hit }, weight, loudness);
 }
 
 /// The slain, each kind of sound once a frame at most, and like the hits
@@ -132,21 +137,36 @@ fn death_sound(kind: ActorKind) -> Option<SoundId> {
     })
 }
 
-/// A run of embers climbs in pitch.
+/// The pitch and loudness of ember number `count` of a run, from 0.
+pub(crate) fn ember_note(count: u32) -> (f32, f32) {
+    let count = count as usize;
+    let step = match count.checked_sub(EMBER_SCALE.len()) {
+        None => count,
+        Some(over) => EMBER_WANDER[over % EMBER_WANDER.len()],
+    };
+    (EMBER_SCALE[step], (1.0 - EMBER_SOFTER * count as f32).max(EMBER_SOFTEST))
+}
+
+/// A run of embers is a little tune, a note a frame at most: a heap of them
+/// gathered at once does not ring as one chord.
 fn embers(
     time: Res<Time>,
     mut collected: MessageReader<XpCollected>,
-    mut run: Local<(u32, f32)>,
+    mut run: Local<Option<(u32, f32)>>,
     mut speaker: Speaker,
 ) {
-    let now = time.elapsed_secs();
-    for _ in collected.read() {
-        let (count, last) = &mut *run;
-        *count = if now - *last <= EMBER_RUN_SECONDS { *count + 1 } else { 0 };
-        *last = now;
-        let pitch = (1.0 + EMBER_PITCH_STEP * *count as f32).min(EMBER_PITCH_CAP);
-        speaker.play(SoundId::EmberPickup, pitch);
+    if collected.read().count() == 0 {
+        return;
     }
+    let now = time.elapsed_secs();
+    let count = match *run {
+        Some((_, last)) if now - last < EMBER_GAP_SECONDS => return,
+        Some((count, last)) if now - last <= EMBER_RUN_SECONDS => count + 1,
+        _ => 0,
+    };
+    *run = Some((count, now));
+    let (pitch, loudness) = ember_note(count);
+    speaker.play_in_tune(SoundId::EmberPickup, pitch, loudness);
 }
 
 fn milestones(
@@ -165,7 +185,7 @@ fn milestones(
 /// A perfect dodge (#555) rings soft and high.
 fn dodges(mut dodged: MessageReader<PerfectDodged>, mut speaker: Speaker) {
     if dodged.read().count() > 0 {
-        speaker.play(SoundId::EmberPickup, EMBER_PITCH_CAP);
+        speaker.play(SoundId::EmberPickup, DODGE_PITCH);
     }
 }
 
@@ -342,7 +362,7 @@ mod tests {
     use emberbound_sound::night::NIGHT_SOUNDS;
 
     use super::*;
-    use crate::{Hidden, Queued, SoundBank, SoundRng, Voice};
+    use crate::{Hidden, LastTakes, Queued, SoundBank, SoundRng, Voice};
 
     /// The camp's sounds over states and a silent bank, a tenth of a second
     /// a frame.
@@ -354,6 +374,7 @@ mod tests {
             .init_resource::<PlayerProfile>()
             .init_resource::<Hidden>()
             .init_resource::<Queued>()
+            .init_resource::<LastTakes>()
             .insert_resource(SoundRng(1))
             .insert_resource(SoundBank(
                 SoundId::ALL.into_iter().map(|id| (id, vec![Handle::default(); id.takes()])).collect(),
@@ -404,6 +425,14 @@ mod tests {
         assert!(fades(&mut app, &NIGHT_SOUNDS).iter().all(|fade| *fade > 0.0 && *fade < 1.0));
         go(&mut app, GameState::Heroes, 1.5);
         assert!(fades(&mut app, &NIGHT_SOUNDS).is_empty());
+    }
+
+    #[test]
+    fn a_run_of_embers_climbs_and_then_wanders() {
+        let notes: Vec<(f32, f32)> = (0..60).map(ember_note).collect();
+        assert!(notes[..EMBER_SCALE.len()].windows(2).all(|pair| pair[1].0 > pair[0].0));
+        assert!(notes.windows(2).all(|pair| pair[1].0 != pair[0].0 && pair[1].1 <= pair[0].1));
+        assert!(notes.iter().all(|(pitch, loudness)| *pitch <= 2.0 && *loudness >= EMBER_SOFTEST));
     }
 
     /// A horde burnt in one step falls with one voice for each kind of

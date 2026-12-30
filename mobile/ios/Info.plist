@@ -44,6 +44,9 @@
             </array>
         </dict>
     </dict>
+    <!-- Only the system's own HTTPS, which Apple asks no papers for. -->
+    <key>ITSAppUsesNonExemptEncryption</key>
+    <false/>
     <key>LSRequiresIPhoneOS</key>
     <true/>
     <key>UIDeviceFamily</key>
@@ -59,6 +62,9 @@
     <!-- Without a launch screen, iOS runs the app letterboxed at an old phone's size. -->
     <key>UILaunchScreen</key>
     <dict/>
+    <!-- Else that screen is white on a phone in light mode, just before the night of the loading screen. -->
+    <key>UIUserInterfaceStyle</key>
+    <string>Dark</string>
     <key>UIRequiresFullScreen</key>
     <true/>
     <key>UIStatusBarHidden</key>

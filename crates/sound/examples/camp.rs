@@ -6,7 +6,7 @@
 //! ```
 
 use emberbound_sound::night::{FirePops, NightSounds, Play};
-use emberbound_sound::{SoundId, TrackId, song, wav};
+use emberbound_sound::{Part, Performance, SoundId, TrackId, song, wav};
 
 const RATE: u32 = 22_050;
 /// The fire's two beds, as `crates/audio` plays them.
@@ -39,12 +39,14 @@ fn main() {
         (state >> 40) as f32 / (1u64 << 24) as f32
     };
 
-    let music_rate = TrackId::Hearth.sample_rate(RATE);
-    let music = song(TrackId::Hearth).render(music_rate).expect("the song parses").calm;
+    let score = song(TrackId::Hearth).score(RATE).expect("the song parses");
+    let repeats = score.length() as u32 / RATE;
+    let music = Performance::new(score.into(), Part::Calm, 0);
     let bed = SoundId::FireBed.samples(RATE);
-    let mut out: Vec<f32> = (0..seconds * RATE as usize)
-        .map(|i| {
-            let song = looped(&music, i as f64 * f64::from(music_rate) / f64::from(RATE));
+    let mut out: Vec<f32> = music
+        .take(seconds * RATE as usize)
+        .enumerate()
+        .map(|(i, song)| {
             let fire = FIRE_BED_SPEEDS.map(|speed| looped(&bed, i as f64 * f64::from(speed)));
             song + fire[0] + fire[1]
         })
@@ -69,5 +71,5 @@ fn main() {
     }
     let pcm: Vec<i16> = out.iter().map(|s| (s * GAIN * 32_767.0).clamp(-32_767.0, 32_767.0) as i16).collect();
     std::fs::write(&path, wav(&pcm, RATE)).expect("the WAV file");
-    println!("{path}: {seconds} s; the song repeats after {} s", music.len() as u32 / music_rate);
+    println!("{path}: {seconds} s; the song repeats after {repeats} s");
 }

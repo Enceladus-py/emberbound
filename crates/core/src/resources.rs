@@ -133,6 +133,12 @@ impl CommandQueue {
     }
 }
 
+/// How far the phone's camera cut-out and round corners reach in from the
+/// left and right edges of the screen, in window pixels. Only the UI has it:
+/// the headless game goes without.
+#[derive(Resource, Debug, Clone, Copy, Default, PartialEq)]
+pub struct Notch(pub f32);
+
 /// There from the start where this build can send play stats somewhere (the
 /// web game with a stats receiver): only there is the player asked to share
 /// them.

@@ -167,20 +167,10 @@ pub fn render(sound: &Sound, sample_rate: u32) -> Vec<i16> {
     to_pcm(render_mix(sound, sample_rate as f32))
 }
 
-/// Take number `take` of `sound`: the same thing happening again, never quite
-/// the same way. Take 0 is [`render`]'s; the others lie a little higher or
-/// lower, and their noise is drawn afresh.
+/// [`render`] with the noise drawn afresh for each `take`; take 0 is
+/// [`render`]'s own.
 pub fn render_take(sound: &Sound, sample_rate: u32, take: u64) -> Vec<i16> {
-    // Evenly spread, up and down in turn: 1, 1.07, 0.93, 1.14, ...
-    let step = take.div_ceil(2) as f32 * 0.07;
-    let pitch = if take % 2 == 1 { 1.0 + step } else { 1.0 - step };
-    let mut sound = sound.clone();
-    for layer in &mut sound.layers {
-        layer.spec.start_hz *= pitch;
-        layer.spec.end_hz *= pitch;
-        layer.spec.band_hz = layer.spec.band_hz.map(|(from, to)| (from * pitch, to * pitch));
-    }
-    to_pcm(render_seeded(&sound, sample_rate as f32, take << 16))
+    to_pcm(render_seeded(sound, sample_rate as f32, take << 16))
 }
 
 /// Seconds of a loop's end laid over its start.

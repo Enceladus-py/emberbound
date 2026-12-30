@@ -55,7 +55,7 @@ enum Side {
 /// The room the side columns have, in design pixels.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Room {
-    /// The screen's width.
+    /// The screen's width, less what a notch takes of it on both sides.
     pub width: f32,
     /// How far down a column may reach: the screen's bottom edge less the
     /// padding, or the top of the touch controls.
@@ -114,6 +114,7 @@ fn fit_hud(
     profile: Res<PlayerProfile>,
     mode: Res<InputMode>,
     ui_scale: Option<Res<UiScale>>,
+    inwards: crate::notch::Inwards,
     window: Query<&Window, With<PrimaryWindow>>,
     root: Single<(&ComputedNode, &Children), With<HudRoot>>,
     children: Query<&Children, Without<HudRoot>>,
@@ -149,7 +150,7 @@ fn fit_hud(
         }
         _ => None,
     };
-    let room = Room { width: design.x, bottom: bottom(design.y, touch) };
+    let room = Room { width: design.x - 2.0 * inwards.get(), bottom: bottom(design.y, touch) };
     let [left_scale, right_scale] = fitted_scales(profile.settings.hud_size.scale(), left, right, room);
 
     for (column, side) in found {

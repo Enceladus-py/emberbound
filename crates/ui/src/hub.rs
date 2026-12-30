@@ -501,6 +501,7 @@ fn spawn_camp(
             // Settings, top left; the wallet top right.
             root.spawn((
                 credits::Chrome,
+                crate::notch::Edge::Left(20.0),
                 Node {
                     position_type: PositionType::Absolute,
                     left: px(20),
@@ -525,6 +526,7 @@ fn spawn_camp(
             });
             root.spawn((
                 credits::Chrome,
+                crate::notch::Edge::Right(24.0),
                 Node { position_type: PositionType::Absolute, top: px(20), right: px(24), ..default() },
                 children![(
                     label(say_with(lang, Key::GoldAmount, &[&profile.gold]), font::TITLE, theme::XP),
@@ -650,6 +652,7 @@ fn daily_card(
         DailyCard(profile.daily.missions.clone()),
         Visibility::Hidden,
         Pickable::IGNORE,
+        crate::notch::Edge::Left(24.0),
         crate::widgets::panel(Node {
             position_type: PositionType::Absolute,
             left: px(24),

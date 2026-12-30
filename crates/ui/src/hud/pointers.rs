@@ -228,6 +228,7 @@ fn point(
     language: Res<Language>,
     mode: Res<InputMode>,
     ui_scale: Res<UiScale>,
+    inwards: crate::notch::Inwards,
     window: Query<&Window, With<PrimaryWindow>>,
     camera: Query<(&Transform, &Projection), With<MainCamera>>,
     layer: Query<&ComputedNode, With<Layer>>,
@@ -262,9 +263,10 @@ fn point(
     // and squashed (an isometric view, #339).
     let into = eye.to_matrix().inverse();
     let hero = sights.hero().unwrap_or(eye.translation.truncate());
+    let inset = INSET + Vec2::X * inwards.get();
     let target = |icon: MapIcon, world: Vec2| {
         let seen = into.transform_point3(world.extend(0.0)).truncate();
-        let at = edge_point(lens.area, size, seen, INSET)?;
+        let at = edge_point(lens.area, size, seen, inset)?;
         Some(Target { icon, away: paces(hero, world), at: clear_of(&taken, at, size) })
     };
     let near = |world: Vec2| hero.distance(world) <= NEAR * TILE_SIZE;
