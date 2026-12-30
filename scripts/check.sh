@@ -25,7 +25,9 @@ for crate in "$@"; do
         sim)  pkg=emberbound; flags=(--no-default-features --features unlocked --lib) ;;
         game) pkg=emberbound; flags=(--all-features) ;;
         simharness) pkg=simharness; flags=() ;;
-        domain|pixelart|sound|stats|core|world|combat|monsters|ui|audio|view3d)
+        # Everything open, as CI's --all-features and the game's own builds have it.
+        ui)   pkg=emberbound_ui; flags=(--features emberbound_domain/unlocked) ;;
+        domain|pixelart|sound|stats|core|world|combat|monsters|audio|view3d)
               pkg="emberbound_$crate"; flags=() ;;
         *) echo "unknown crate: $crate"; status=2; continue ;;
     esac
