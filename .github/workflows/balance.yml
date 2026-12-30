@@ -9,58 +9,11 @@ permissions:
   contents: read
 
 jobs:
-  build:
-    name: Build the sim
+  daggers:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --release -p emberbound --no-default-features --features unlocked --bin sim
-      - uses: actions/upload-artifact@v4
-        with:
-          name: sim
-          path: target/release/sim
-  play:
-    name: ${{ matrix.set }} ${{ matrix.seeds }}
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 170
-    strategy:
-      fail-fast: false
-      matrix:
-        set: [w_shipped, w_mild, w_strong]
-        seeds: [7000, 7010, 7020]
-        include:
-          - {set: k_shipped, seeds: 7000}
-          - {set: k_imp_mild, seeds: 7000}
-          - {set: k_imp_soft, seeds: 7000}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v4
-        with:
-          name: sim
-          path: target/release
-      - run: bash scripts/balance/part.sh ${{ matrix.set }} ${{ matrix.seeds }}
-      - uses: actions/upload-artifact@v4
-        with:
-          name: part-${{ matrix.set }}-${{ matrix.seeds }}
-          path: out/
-  table:
-    name: Tables
-    needs: play
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: part-*
-          path: parts
-      - run: python3 scripts/balance/join.py parts all
-      - run: python3 scripts/balance/table.py all | tee tables.md
-      - uses: actions/upload-artifact@v4
-        with:
-          name: tables
-          path: |
-            tables.md
-            all/
+      - run: bash scripts/balance/part.sh

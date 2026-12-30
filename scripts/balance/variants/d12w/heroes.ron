@@ -1,0 +1,335 @@
+// The hero roster: each playable hero's body, signature cooldown and
+// signature numbers, how dashes and lunges carry the hero, how each kind of
+// weapon strikes, and each weapon's blow. Every build embeds this file;
+// `sim --data <dir>` reads `<dir>/heroes.ron` instead, so a value can be
+// tried without a rebuild.
+//
+// Which weapons belong to which hero (the armory), each hero's signature move
+// and each weapon's attack pattern (arc, thrust, projectile...) stay in code;
+// the patterns' numbers are in `patterns` below.
+// A hero is playable once it is listed here with its starting weapon; until
+// then a run with it plays the Warrior. Speeds and distances are in world units (per second), times in
+// seconds.
+(
+    heroes: {
+        // The Wyrmwarden: balanced sword knight whose signature is the dash.
+        Warrior: (
+            max_health: 100.0,
+            move_speed: 78.0,
+            armor: 0.0,
+            // Seconds between uses of the signature move.
+            signature_cooldown: 1.6,
+        ),
+        // The Ranger (Tozgun): a light archer who kites. Their signature,
+        // the Volley Roll, rolls away from the aim and looses a fan of arrows.
+        Ranger: (
+            max_health: 80.0,
+            move_speed: 82.0,
+            armor: 0.0,
+            signature_cooldown: 2.4,
+            // The fan: `arrows` shots of the bow, spread evenly up to
+            // `half_fan` degrees either side of the aim, each dealing
+            // `damage` times a shot's damage.
+            volley_roll: Some((arrows: 5, half_fan: 30.0, damage: 0.75)),
+        ),
+        // The Emberseer (Odhan): a fire mage, a glass cannon. Their
+        // signature, the Flame Nova, stays put and throws back everything
+        // close in a ring of fire.
+        Emberseer: (
+            max_health: 75.0,
+            move_speed: 76.0,
+            armor: 0.0,
+            signature_cooldown: 3.0,
+            // The ring reaches `radius` world units, deals `damage` times a
+            // blow of the weapon and throws back with `knockback`.
+            flame_nova: Some((radius: 40.0, damage: 0.6, knockback: 280.0)),
+        ),
+        // The Ashblade Duelist (Yildra): fast and fragile, lives on crits.
+        // Their signature, the Shadowstep, dashes through the horde and makes
+        // the next blow a critical hit.
+        Duelist: (
+            max_health: 75.0,
+            move_speed: 86.0,
+            armor: 0.0,
+            signature_cooldown: 1.4,
+        ),
+        // The Bastion (Taskurt): a slow, tough shield guard who shrugs off
+        // small blows. Their signature, the Bulwark, raises the shield for a
+        // moment: nothing hurts them, and missiles that reach them fly back.
+        Bastion: (
+            max_health: 140.0,
+            move_speed: 70.0,
+            armor: 2.0,
+            signature_cooldown: 5.0,
+            // The shield holds `seconds`; the cooldown starts once it lowers.
+            // A missile is turned back `ward_margin` beyond where it would
+            // strike them, so it never reaches them first.
+            bulwark: Some((seconds: 1.5, ward_margin: 6.0)),
+        ),
+        // The Wyrmcaller (Evrenya): a dragon priestess who fights through her
+        // dragon. Her own blows are weak, but her dragon starts a growth
+        // stage ahead, and her signature, the Rally, has it attack twice as
+        // fast for a while.
+        Wyrmcaller: (
+            max_health: 98.0,
+            move_speed: 78.0,
+            armor: 0.0,
+            // Counted from the Rally's end, so cooldown boons (Wingbeat)
+            // can never keep it up for good.
+            signature_cooldown: 8.0,
+            // For `seconds` her dragon attacks `haste` times as often.
+            rally: Some((seconds: 4.0, haste: 2.0)),
+        ),
+    },
+    // How a move that carries the hero goes, and the hero's body, shared by
+    // every hero (left out, these same numbers).
+    movement: (
+        // A dash's speed (a Shadowstep's, a Volley Roll's, a lunge's), as a
+        // multiple of the hero's move speed.
+        dash_speed_factor: 3.4,
+        // Seconds a dash lasts.
+        dash_seconds: 0.18,
+        // Seconds the hero cannot be hurt after starting a dash.
+        dash_mercy_seconds: 0.3,
+        // A lunge (the Katana's dash-cut) lasts as long as it takes to cover
+        // its distance at dash speed, at most this long...
+        lunge_max_seconds: 0.25,
+        // ...and the hero is unhurt for its motion, at most this long, so
+        // boons that lengthen or repeat the lunge cannot stretch the cover.
+        lunge_cover_seconds: 0.125,
+        // Seconds in which any knockback, the hero's or a monster's, loses
+        // half of its speed.
+        knockback_half_life: 0.08,
+        // The radius of the hero's body: what bumps into the ground and the
+        // horde, and what blows must reach to hurt them.
+        body_radius: 5.0,
+        // How far (world units) the hero is eased sideways towards an
+        // opening it pushes past, so a one-tile gap (a sand tile between
+        // water) can be entered without lining up to the pixel. Half a
+        // tile: past that, the hero stands closer to the wall than to the
+        // gap. 0 turns it off.
+        corner_assist: 8.0,
+    ),
+    // How each kind of weapon strikes, shared by every weapon of that kind
+    // (left out, these same numbers).
+    patterns: (
+        // An arc (the Longsword, the Greatsword, the Halberd) strikes
+        // anything within `point_blank` of the hero (plus its own radius)
+        // whatever the angle. Its slash is drawn `span` reaches wide and
+        // `offset` reaches out (looks only).
+        arc: (point_blank: 10.0, span: 1.6, offset: 0.6),
+        // The slam every few swings (a weapon's `slam_every`): its radius in
+        // reaches, and how many times the swing's damage and knockback it
+        // deals.
+        slam: (reach: 1.3, damage: 1.25, knockback: 1.5),
+        // A shot leaves the hero `offset` along its heading. A seeking orb
+        // (the Ember Staff) turns toward the nearest enemy within
+        // `homing_seek`, by at most `homing_turn` radians a second.
+        shot: (offset: 6.0, homing_seek: 80.0, homing_turn: 4.0),
+        // Seconds between a ground blow's call and its impact: the Meteor
+        // Rod's meteor falls, the Warhammer comes down.
+        ground: (meteor_seconds: 0.6, hammer_seconds: 0.3),
+        // A dash-cut (the Katana) lands this far clear of every body.
+        dash_cut: (landing_margin: 5.0),
+        // The Crescent Wave boon's crescent: its share of the blow's damage,
+        // its speed, radius and lifetime, and how many extra enemies it
+        // passes through. It leaves from halfway along a blade's reach, or
+        // a shot's `offset` from the hero.
+        crescent_wave: (damage: 0.7, speed: 175.0, radius: 7.0, lifetime: 0.75, pierce: 4),
+        // The combo: every `every`-th blow struck one after another (0:
+        // never) is a finisher, dealing `damage` times the blow's damage,
+        // throwing back `knockback` times as hard and reaching `reach` times
+        // as far (an arc, a thrust, a cone, a ground blow's impact). Once the
+        // weapon has stood ready `break_seconds` without a blow, the chain
+        // starts again.
+        combo: (every: 3, damage: 1.6, knockback: 1.5, reach: 1.2, break_seconds: 0.5),
+    ),
+    weapons: {
+        // Quick stabs with two daggers: a short, narrow thrust, often and
+        // with a keen eye for crits.
+        TwinDaggers: (
+            attack: (damage: 12.0, crit_chance: 0.15, crit_multiplier: 2.2, knockback: 50.0),
+            cooldown: 0.24,
+            reach: 30.0,
+            // For a thrust, half the line's width in world units.
+            spread: 11.0,
+        ),
+        // A dash-cut: the Duelist lunges along the aim as far as the reach,
+        // cutting everything on the way.
+        // Walking away from the aim, she cuts where she stands.
+        Katana: (
+            attack: (damage: 26.0, crit_chance: 0.12, crit_multiplier: 2.2, knockback: 140.0),
+            cooldown: 0.55,
+            reach: 36.0,
+            // Half the width of the cut's path, in world units.
+            spread: 10.0,
+        ),
+        // A short-range fan of three knives.
+        ThrowingKnives: (
+            attack: (damage: 6.0, crit_chance: 0.15, crit_multiplier: 2.2, knockback: 40.0),
+            cooldown: 0.42,
+            reach: 75.0,
+            spread: 3.0,
+            speed: 230.0,
+            // Knives per throw, and the degrees between neighbouring knives.
+            shots: 3,
+            fan: 14.0,
+        ),
+        // A wide sword arc.
+        Longsword: (
+            attack: (damage: 15.0, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 120.0),
+            // Seconds between blows, and how far a blow reaches.
+            cooldown: 0.42,
+            reach: 31.0,
+            // How wide a blow is: for an arc, half its sweep in degrees.
+            spread: 75.0,
+        ),
+        // A slow, huge arc with heavy knockback; every third swing also slams
+        // the ground all around the hero.
+        Greatsword: (
+            attack: (damage: 22.0, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 210.0),
+            cooldown: 0.75,
+            reach: 32.0,
+            spread: 100.0,
+            // Every n-th blow slams the ground (0: never).
+            slam_every: 3,
+        ),
+        // A long thrust in a line that pierces everything along it.
+        Spear: (
+            attack: (damage: 14.0, crit_chance: 0.08, crit_multiplier: 2.0, knockback: 90.0),
+            cooldown: 0.48,
+            reach: 46.0,
+            // For a thrust, half the line's width in world units.
+            spread: 6.0,
+        ),
+        // A weak poke with a bone staff: a short thrust in a line.
+        BoneStaff: (
+            attack: (damage: 13.0, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 140.0),
+            cooldown: 0.5,
+            reach: 44.0,
+            // For a thrust, half the line's width in world units.
+            spread: 8.0,
+        ),
+        // A dragon whistle: she strikes nothing herself, but her dragon
+        // attacks more often while she plays it. Its blow, cooldown and reach
+        // are unused, but must be listed.
+        DragonWhistle: (
+            attack: (damage: 1.0, crit_chance: 0.0, crit_multiplier: 1.0, knockback: 0.0),
+            cooldown: 1.0,
+            reach: 1.0,
+            spread: 1.0,
+            // How many times as often the dragon attacks. Alone, her dragon is
+            // weak before it grows, so it fights three times as often (it
+            // was 1.5 until #177).
+            dragon_haste: 3.0,
+        ),
+        // A chain flail: while she swings it, a spiked ball circles her at
+        // the reach, striking whatever it meets. Each enemy is struck at
+        // most once per cooldown. During a combo's finisher the ball strikes
+        // `combo.damage` times as hard (#507): with the plain blows at 13,
+        // three make as much as three of 15.5 did before.
+        ChainFlail: (
+            attack: (damage: 18.0, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 130.0),
+            cooldown: 0.5,
+            // The radius of the ball's circle around her.
+            reach: 27.0,
+            // For an orbit, the ball's radius in world units.
+            spread: 9.0,
+            // How fast the ball flies round its circle, in world units per
+            // second: about one turn every 0.57 s at this reach.
+            speed: 300.0,
+        ),
+        // Arrows that fly far and pierce one enemy.
+        Longbow: (
+            attack: (damage: 11.0, crit_chance: 0.08, crit_multiplier: 2.0, knockback: 60.0),
+            cooldown: 0.5,
+            // For a shot, how far it flies...
+            reach: 150.0,
+            // ...the shot's own radius...
+            spread: 4.0,
+            // ...its speed (world units per second) and how many extra
+            // enemies it passes through.
+            speed: 260.0,
+            pierce: 1,
+        ),
+        // Slow, heavy bolts that burst where they strike.
+        Crossbow: (
+            attack: (damage: 18.0, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 90.0),
+            cooldown: 0.9,
+            reach: 140.0,
+            spread: 4.0,
+            speed: 200.0,
+            // The burst's radius around the impact, in world units.
+            burst: 20.0,
+        ),
+        // A glaive that flies out as far as its reach and back, through
+        // everything, hitting each enemy on the way out and again on the way
+        // back.
+        Glaive: (
+            attack: (damage: 9.0, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 50.0),
+            cooldown: 0.7,
+            reach: 80.0,
+            spread: 6.0,
+            speed: 180.0,
+            pierce: 99,
+        ),
+        // Slow orbs of fire that seek the nearest enemy as they fly.
+        EmberStaff: (
+            attack: (damage: 21.0, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 70.0),
+            cooldown: 0.8,
+            reach: 130.0,
+            spread: 5.0,
+            speed: 145.0,
+        ),
+        // A short cone of fire, breathed again and again while held: many
+        // small burns close by.
+        FlameTome: (
+            attack: (damage: 5.9, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 30.0),
+            cooldown: 0.15,
+            reach: 42.0,
+            // For a cone, half its width in degrees.
+            spread: 30.0,
+        ),
+        // A bash with the shield and a swing of the mace: a short, wide cone
+        // that throws back hard whatever it meets.
+        ShieldMace: (
+            attack: (damage: 13.0, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 260.0),
+            cooldown: 0.55,
+            reach: 22.0,
+            // For a cone, half its width in degrees.
+            spread: 55.0,
+        ),
+        // A charged slam: the Bastion heaves the warhammer up and brings it
+        // down a moment later just ahead of him (on the enemy aim assist
+        // locked onto, when it is within reach), and a shockwave throws back
+        // everything around the impact.
+        Warhammer: (
+            attack: (damage: 26.0, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 240.0),
+            cooldown: 1.0,
+            // For a ground blow, how far away it can land...
+            reach: 18.0,
+            // ...and the radius of the impact.
+            spread: 30.0,
+        ),
+        // A sweeping spin: the halberd swings once all the way around the
+        // Bastion, striking everything within its reach on every side.
+        Halberd: (
+            attack: (damage: 15.0, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 150.0),
+            cooldown: 0.8,
+            reach: 30.0,
+            // For an arc, half its sweep in degrees: 180 is the whole way round.
+            spread: 180.0,
+        ),
+        // A meteor called down where the hero aims (on the enemy aim assist
+        // locked onto, when it is within reach): it lands a moment later and
+        // burns everything around the impact.
+        MeteorRod: (
+            attack: (damage: 28.0, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 160.0),
+            cooldown: 1.1,
+            // For a ground blow, how far away it can land...
+            reach: 70.0,
+            // ...and the radius of the impact.
+            spread: 24.0,
+        ),
+    },
+)
