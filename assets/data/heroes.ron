@@ -148,11 +148,11 @@
         // Quick stabs with two daggers: a short, narrow thrust, often and
         // with a keen eye for crits.
         TwinDaggers: (
-            attack: (damage: 8.5, crit_chance: 0.15, crit_multiplier: 2.2, knockback: 50.0),
+            attack: (damage: 10.5, crit_chance: 0.15, crit_multiplier: 2.2, knockback: 50.0),
             cooldown: 0.24,
-            reach: 30.0,
+            reach: 36.0,
             // For a thrust, half the line's width in world units.
-            spread: 9.0,
+            spread: 11.0,
         ),
         // A dash-cut: the Duelist lunges along the aim as far as the reach,
         // cutting everything on the way.
