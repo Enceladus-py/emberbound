@@ -1872,6 +1872,7 @@ mod tests {
             Ok(Pacing {
                 breather: Breather::default(),
                 tides: None,
+                lure_spread: 0.0,
                 trials: Trials::default(),
                 bosses: BossGrowth::default(),
                 ..pacing.clone()
