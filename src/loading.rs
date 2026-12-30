@@ -1,5 +1,5 @@
-//! Tells the web page or the Android app when the game draws a whole picture, so
-//! that the loading screen (`index.html`, #438, which the app shows too)
+//! Tells the web page or the phone's app when the game draws a whole picture, so
+//! that the loading screen (`index.html`, #438, which the apps show too)
 //! stays up until there is something behind it.
 
 use std::sync::Arc;
@@ -21,6 +21,8 @@ pub(crate) struct LoadingPlugin;
 impl Plugin for LoadingPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Pipelines>().add_systems(Last, wait_for_the_picture);
+        #[cfg(target_os = "ios")]
+        app.add_systems(PreStartup, || emberbound_core::ios::cover(app_page(PAGE)));
     }
 
     fn finish(&self, app: &mut App) {
@@ -86,12 +88,45 @@ fn tell_page() {
     emberbound_core::activity::call("gameReady", None);
 }
 
-#[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+/// Marks the page as on the web; it fades, and is taken away.
+#[cfg(target_os = "ios")]
+fn tell_page() {
+    emberbound_core::ios::uncover("document.getElementById('loading')?.setAttribute('data-ready', '')");
+}
+
+#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 fn tell_page() {}
+
+#[cfg(any(target_os = "ios", test))]
+const PAGE: &str = include_str!("../index.html");
+
+/// The web page as the iOS app shows it over the game: with nothing to
+/// download, drawn under the notch too, and see-through once its loading
+/// screen has faded.
+#[cfg(any(target_os = "ios", test))]
+fn app_page(page: &str) -> String {
+    page.replacen("<div id=\"loading\"", "<div id=\"loading\" data-app", 1)
+        .replacen("content=\"width=device-width,", "content=\"viewport-fit=cover, width=device-width,", 1)
+        .replacen("</head>", "<style>html, body { background: transparent; }</style></head>", 1)
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The page's own words are what `app_page` looks for.
+    #[test]
+    fn the_app_shows_the_web_pages_loading_screen() {
+        let page = app_page(PAGE);
+        for part in [
+            "<div id=\"loading\" data-app ",
+            "viewport-fit=cover",
+            "background: transparent; }</style></head>",
+        ] {
+            assert_eq!(page.matches(part).count(), 1, "{part}");
+        }
+        assert!(page.contains("\"app\" in loading.dataset"), "the page no longer knows the app");
+    }
 
     /// The loading screen stays while anything can't be drawn yet (#562),
     /// but never for good.

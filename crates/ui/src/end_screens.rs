@@ -3,8 +3,8 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    ChangeScreen, DailyRun, GameState, HeroState, Language, MenuInput, NewBest, PlayerProfile,
-    RunAchievements, RunGear, RunScrolls, RunSeed, RunStats, SpriteLibrary, StartDaily, Tuning,
+    ChangeScreen, GameState, HeroState, Language, MenuInput, NewBest, PlayerProfile, RunAchievements,
+    RunGear, RunScrolls, RunSeed, RunStats, SpriteLibrary, Today, Tuning,
 };
 use emberbound_domain::economy::Payout;
 use emberbound_domain::forge::ForgeUpgrade;
@@ -26,8 +26,8 @@ pub(crate) fn plugin(app: &mut App) {
         .init_resource::<ShowSeed>()
         .add_systems(OnEnter(GameState::GameOver), spawn_game_over)
         .add_systems(OnEnter(GameState::Victory), spawn_victory)
-        .add_systems(OnEnter(GameState::GameOver), daily_banner.after(spawn_game_over))
-        .add_systems(OnEnter(GameState::Victory), daily_banner.after(spawn_victory))
+        .add_systems(OnEnter(GameState::GameOver), (share_button, missions_banner).after(spawn_game_over))
+        .add_systems(OnEnter(GameState::Victory), (share_button, missions_banner).after(spawn_victory))
         .add_systems(
             Update,
             (choose, list_run_achievements, list_run_gear, reveal_gear, count_up).run_if(
@@ -43,7 +43,7 @@ pub(crate) fn plugin(app: &mut App) {
 enum After {
     PlayAgain,
     MainMenu,
-    /// Share the daily run's result ([`ShareText`]).
+    /// Share the run's result ([`ShareText`]).
     Share,
 }
 
@@ -51,7 +51,7 @@ enum After {
 #[derive(Component)]
 struct EndButtons;
 
-/// The words a daily run's share button sends.
+/// The words the share button sends.
 #[derive(Component)]
 struct ShareText(String);
 
@@ -61,10 +61,8 @@ fn choose(
     choices: Query<&After>,
     shares: Query<(&ShareText, &Children)>,
     mut texts: Query<&mut Text>,
-    daily: Res<DailyRun>,
     language: Res<Language>,
     mut screens: MessageWriter<ChangeScreen>,
-    mut again: MessageWriter<StartDaily>,
 ) {
     let mut next = intent.back.then_some(GameState::MainMenu);
     for press in pressed.read() {
@@ -81,11 +79,6 @@ fn choose(
                 }
                 next
             }
-            // A daily is played again as the day's daily: its seed, loadout and boons.
-            Ok(After::PlayAgain) if daily.day.is_some() => {
-                again.write(StartDaily);
-                None
-            }
             Ok(After::PlayAgain) => Some(GameState::InRun),
             Ok(After::MainMenu) => Some(GameState::MainMenu),
             Err(_) => next,
@@ -96,33 +89,22 @@ fn choose(
     }
 }
 
-/// On a daily run's end screen: a button that shares the result, where it can
-/// be shared ([`crate::share::AVAILABLE`]), and over
-/// it, when the run beat the day's best or earned Scales, says so.
-fn daily_banner(
+/// A button that shares the run's result, where it can be shared
+/// ([`crate::share::AVAILABLE`]).
+fn share_button(
     mut commands: Commands,
-    daily: Res<DailyRun>,
     state: Res<State<GameState>>,
     language: Res<Language>,
     stats: Res<RunStats>,
     hero: Res<HeroState>,
     tuning: Res<Tuning>,
-    profile: Res<PlayerProfile>,
     rows: Query<(Entity, &Children), With<EndButtons>>,
     mut nodes: Query<&mut Node>,
-    mut tally: Query<&mut Text, With<ObjectivesTally>>,
 ) {
-    let Some(day) = daily.day else { return };
-    let lang = language.0;
-    // On a day with orders, the run's objectives were the day's orders.
-    let objectives = &stats.objectives.0;
-    let done = objectives.iter().filter(|state| state.is_done()).count() as u32;
-    let orders = emberbound_domain::daily::Daily::of(day).orders.map(|_| (done, objectives.len() as u32));
-    if let Some((done, of)) = orders {
-        for mut text in &mut tally {
-            text.0 = say_with(lang, Key::DailyOrdersTally, &[&done, &of]);
-        }
+    if !crate::share::AVAILABLE {
+        return;
     }
+    let lang = language.0;
     let run = BestRun {
         dragons_slain: stats.dragons_slain,
         level: hero.progress.level(),
@@ -131,9 +113,8 @@ fn daily_banner(
         chain: tuning.realms.spec(hero.realm).chain_length(),
     };
     let cleared = *state.get() == GameState::Victory;
-    let streak = profile.daily.streak_on(day);
-    let text = emberbound_domain::daily::share_text(lang, day, hero.realm, cleared, run, streak, orders);
-    for (row, buttons) in rows.iter().filter(|_| crate::share::AVAILABLE) {
+    let text = emberbound_domain::daily::share_text(lang, hero.realm, cleared, run);
+    for (row, buttons) in &rows {
         // Three buttons side by side still fit a phone held sideways.
         for button in buttons.iter() {
             if let Ok(mut node) = nodes.get_mut(button) {
@@ -146,14 +127,17 @@ fn daily_banner(
             button(2, say(lang, Key::ShareButton), font::TITLE, 240.0),
         ));
     }
-    if !(daily.new_best || daily.scales > 0) {
-        return;
-    }
-    let best = if daily.new_best { say(lang, Key::DailyNewBest) } else { String::new() };
-    let scales = match daily.scales {
-        0 => String::new(),
-        scales => say_with(lang, Key::ScalesEarned, &[&scales]),
-    };
+}
+
+/// Over the end screen: the daily missions the run finished and what they
+/// paid, if it did any.
+fn missions_banner(
+    mut commands: Commands,
+    today: Res<Today>,
+    state: Res<State<GameState>>,
+    language: Res<Language>,
+) {
+    let Some((done, scales)) = crate::missions::finished(today.run, language.0) else { return };
     commands.spawn((
         DespawnOnExit(*state.get()),
         Node {
@@ -165,7 +149,7 @@ fn daily_banner(
             ..default()
         },
         children![
-            (label(best, font::TITLE, theme::EMBER), text_shadow(font::TITLE)),
+            (label(done, font::TITLE, theme::EMBER), text_shadow(font::TITLE)),
             (label(scales, font::BODY, theme::XP), text_shadow(font::BODY)),
         ],
     ));
@@ -601,11 +585,6 @@ struct ObjectivesBlock;
 #[derive(Component)]
 struct ObjectiveRow;
 
-/// The end screen's total over the objectives, renamed on a daily with
-/// orders by [`daily_banner`].
-#[derive(Component)]
-struct ObjectivesTally;
-
 /// A row per objective of the run (its tracker line, and done or missed)
 /// under a total, "Objectives 2/3", all in small type so the screen still
 /// fits. A run with no objectives shows nothing. There is room under the
@@ -636,7 +615,7 @@ fn objectives(run: &RunObjectives, lang: Lang) -> impl Bundle {
             ..default()
         },
         Children::spawn((
-            Spawn((ObjectivesTally, label(tally, font::SMALL, theme::EMBER))),
+            Spawn(label(tally, font::SMALL, theme::EMBER)),
             SpawnIter(rows.into_iter().map(|(name, mark, color)| {
                 (
                     ObjectiveRow,
@@ -997,17 +976,32 @@ mod tests {
         }
     }
 
-    /// A Share button that can only fail is worse than none: on a computer a
-    /// daily run's end screen has just the other two.
+    /// A Share button that can only fail is worse than none: on a computer the
+    /// end screen has just the other two.
     #[test]
-    fn a_daily_offers_to_share_only_where_it_can() {
+    fn a_run_can_be_shared_only_where_there_is_somewhere_to() {
         let mut app = app(Vec::new());
-        app.world_mut().resource_mut::<DailyRun>().day = Some(3);
-        app.world_mut().run_system_once(daily_banner).unwrap();
+        app.world_mut().run_system_once(share_button).unwrap();
         let mut buttons = app.world_mut().query::<&After>();
         let buttons: Vec<After> = buttons.iter(app.world()).copied().collect();
         assert!(buttons.contains(&After::PlayAgain) && buttons.contains(&After::MainMenu), "{buttons:?}");
         assert_eq!(buttons.contains(&After::Share), crate::share::AVAILABLE, "{buttons:?}");
+    }
+
+    #[test]
+    fn the_end_screen_tells_the_missions_the_run_finished() {
+        use emberbound_domain::daily::Tally;
+        for (done, words) in
+            [(0, None), (1, Some("DAILY MISSION DONE!")), (2, Some("2 DAILY MISSIONS DONE!"))]
+        {
+            let mut app = app(Vec::new());
+            app.world_mut().resource_mut::<Today>().run = Tally { done, scales: 6 };
+            app.world_mut().run_system_once(missions_banner).unwrap();
+            let mut texts = app.world_mut().query::<&Text>();
+            let texts: Vec<&str> = texts.iter(app.world()).map(|text| text.0.as_str()).collect();
+            assert_eq!(texts.iter().find(|text| text.contains("MISSION")).copied(), words, "{texts:?}");
+            assert_eq!(texts.contains(&"+6 DRAGON SCALES"), done > 0);
+        }
     }
 
     #[test]

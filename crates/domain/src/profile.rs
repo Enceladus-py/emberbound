@@ -179,7 +179,7 @@ pub struct Profile {
     pub version: u32,
     pub gold: u64,
     /// Dragon Scales, the premium balance: only ever for cosmetics and
-    /// convenience, never gameplay power: earned by the daily challenge,
+    /// convenience, never gameplay power: earned by the daily missions,
     /// spent on looks ([`crate::looks`], #64, #76).
     pub scales: u64,
     pub unlocked_heroes: BTreeSet<HeroId>,
@@ -238,7 +238,7 @@ pub struct Profile {
     /// The Ember Trial picked for the next run (0: a plain run), saved as
     /// `selected.trial=`; run setup plays at most the realm's open one.
     pub trial: u32,
-    /// The daily challenges played: the last day's best and the streak.
+    /// The day's missions, and the streak of days with one done.
     pub daily: crate::daily::DailyRecord,
     /// The looks bought with Scales and the one each hero wears.
     pub wardrobe: crate::looks::Wardrobe,
@@ -597,7 +597,8 @@ impl Profile {
     /// Brings `dragon` home from a flight of `points` at `now` (seconds since
     /// 1970): keeps its best, and pays the flight's gold and counts it, if the
     /// vale's embers had gathered and it caught any. The gold is not counted as
-    /// earned by runs, like a duplicate item's.
+    /// earned by runs, like a duplicate item's. Counts for the day's missions,
+    /// and pays the Scales of those it finishes.
     pub fn land(
         &mut self,
         rules: &crate::bond::BondRules,
@@ -615,8 +616,10 @@ impl Profile {
         let streak = if counts { self.flights.land(now, &rules.flight) } else { 0 };
         let gold = if counts { rules.flight.pay(points, streak) } else { 0 };
         self.gold = self.gold.saturating_add(gold);
+        let missions = self.daily.count_flight(points);
+        self.scales = self.scales.saturating_add(missions.scales);
         let hearts = rules.hearts(after) - rules.hearts(before);
-        crate::flight::Landing { points, best: after.best, hearts, gold, streak }
+        crate::flight::Landing { points, best: after.best, hearts, gold, streak, missions }
     }
 
     /// Adds a finished run to the lifetime totals and weighs it against the
@@ -644,18 +647,12 @@ impl Profile {
         if progress.best_time.is_some() { (progress.trials + 1).min(most) } else { 0 }
     }
 
-    /// Records a finished daily run of `day` that did `orders` of the day's
-    /// orders and pays its Scales ([`crate::looks::daily_scales`], and
-    /// [`crate::looks::ORDER_SCALES`] for each order done beyond the day's
-    /// most so far). Returns whether it is the day's new best and the Scales
-    /// earned.
-    pub fn record_daily(&mut self, day: u32, run: crate::records::BestRun, orders: u32) -> (bool, u64) {
-        let first_today = self.daily.day != Some(day);
-        let new_best = self.daily.record(day, run);
-        let scales = crate::looks::daily_scales(first_today, self.daily.streak)
-            + u64::from(self.daily.record_orders(day, orders)) * crate::looks::ORDER_SCALES;
-        self.scales = self.scales.saturating_add(scales);
-        (new_best, scales)
+    /// Counts a finished run for the day's missions and pays the Scales of
+    /// those it finished.
+    pub fn record_missions(&mut self, run: &crate::missions::Deeds) -> crate::daily::Tally {
+        let tally = self.daily.count_run(run);
+        self.scales = self.scales.saturating_add(tally.scales);
+        tally
     }
 
     /// A won run in `realm` at Ember Trial `trial` opens the next one.

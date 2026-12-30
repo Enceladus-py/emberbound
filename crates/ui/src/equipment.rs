@@ -289,6 +289,7 @@ fn spawn_screen(
         .with_children(|root| {
             root.spawn(backdrop(fire, MENU_DIM));
             root.spawn((
+                crate::notch::Edge::Right(24.0),
                 Node { position_type: PositionType::Absolute, top: px(20), right: px(24), ..default() },
                 Pickable::IGNORE,
                 children![(FoundCount, label("", font::BODY, theme::PARCHMENT), text_shadow(font::BODY))],

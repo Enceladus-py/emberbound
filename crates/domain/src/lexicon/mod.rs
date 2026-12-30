@@ -42,6 +42,7 @@ use crate::grudge::GrudgeName;
 use crate::guide::{STORY_PAGES, Topic};
 use crate::hub::NpcId;
 use crate::hunt::{Challenge, Meal, Mix};
+use crate::missions::Deed;
 use crate::objective::{EliteTrait, ObjectiveKind};
 use crate::potions::PotionId;
 use crate::profile::{Bus, DragonId, GraphicsQuality, HeroId, HudSize, RealmId, StickSize};
@@ -250,49 +251,38 @@ pub enum Key {
     /// The realm on show has no trial open yet: clear it first.
     TrialLocked,
 
-    // The daily challenge.
-    /// The main menu's button for today's daily challenge.
+    // The daily missions.
+    /// The daily missions: on the camp's board and the main menu.
     MenuDaily,
-    /// Under it: `{0}` days in a row a daily was played.
-    DailyStreak,
-    /// On the end screen of a daily run that beat the day's best.
-    DailyNewBest,
-    /// Under the daily button once today's was played: the next comes in
-    /// `{0}` hours and `{1}` minutes.
+    /// Once all are done: the next come in `{0}` hours and `{1}` minutes.
     DailyNextIn,
-    /// Under the daily button when yesterday's was played and today's not
-    /// yet: `{0}` days in a row so far.
+    /// When one was done yesterday and none yet today: `{0}` days in a row
+    /// so far.
     DailyKeepStreak,
-    /// Under the daily button with no streak going: `{0}` today's realm.
-    DailyToday,
-    /// The same on a day with a twist: `{0}` the realm, `{1}` the pact the
-    /// daily starts with.
-    DailyTodayTwist,
-    /// The same on a day with orders: `{0}` the realm.
-    DailyTodayOrders,
-    /// Over the run's objectives on a daily with orders, in the run and on
-    /// its end screen.
-    DailyOrdersTitle,
-    /// What a daily starts with: `{0}` its boons.
-    DailyStartsWith,
-    /// Starts the daily from the camp's board (#424).
-    DailySetOut,
-    /// One of a daily's orders, in a few words.
-    DailyOrder(ObjectiveKind),
-    /// `{0}` of the day's `{1}` orders done (the end screen, a shared
-    /// result).
-    DailyOrdersTally,
-    /// On the end screen of a daily run: `{0}` Dragon Scales earned.
+    /// `{0}` of the day's `{1}` missions done.
+    DailyTally,
+    /// Under the missions on the camp's board: how they are done.
+    DailyHint,
+    /// What a daily mission asks for: `{0}` how much, `{1}` its realm, hero,
+    /// weapon, dragon or foe.
+    Mission(Deed),
+    /// To bring down the boss `{1}` once.
+    MissionBoss,
+    /// How far a mission has got: `{0}` of `{1}`.
+    MissionProgress,
+    /// On the end screen: the run finished a daily mission, or `{0}` of them.
+    MissionDone,
+    MissionsDone,
+    /// On the end screen, under the missions done: `{0}` Dragon Scales earned.
     ScalesEarned,
-    /// The end screen's button that shares a daily run's result.
+    /// The end screen's button that shares the run's result.
     ShareButton,
     /// The share button once the result is on the clipboard, to paste.
     ShareCopied,
     /// The share button when the device could take the result nowhere.
     ShareFailed,
-    /// The shared result's first line: `{0}` the day's number, `{1}` its
-    /// realm.
-    ShareDaily,
+    /// The shared result's first line: `{0}` its realm.
+    ShareRun,
     /// `{0}` the time the realm was cleared in.
     ShareCleared,
     /// `{0}` the time the hero fell at.
@@ -356,7 +346,7 @@ pub enum Key {
     StatVictories,
     StatGoldEarned,
     StatTimePlayed,
-    /// The longest run of days in a row a daily was played.
+    /// The longest run of days in a row with a daily mission done.
     StatDailyStreak,
     /// Where the best run goes, before the first run ends.
     NoRunsYet,
@@ -1138,22 +1128,19 @@ impl Key {
             Key::TrialOff,
             Key::TrialLevel,
             Key::TrialLocked,
-            Key::DailyStreak,
-            Key::DailyNewBest,
             Key::DailyNextIn,
             Key::DailyKeepStreak,
-            Key::DailyToday,
-            Key::DailyTodayTwist,
-            Key::DailyTodayOrders,
-            Key::DailyOrdersTitle,
-            Key::DailyStartsWith,
-            Key::DailySetOut,
-            Key::DailyOrdersTally,
+            Key::DailyTally,
+            Key::DailyHint,
+            Key::MissionBoss,
+            Key::MissionProgress,
+            Key::MissionDone,
+            Key::MissionsDone,
             Key::ScalesEarned,
             Key::ShareButton,
             Key::ShareCopied,
             Key::ShareFailed,
-            Key::ShareDaily,
+            Key::ShareRun,
             Key::ShareCleared,
             Key::ShareFell,
             Key::ShareTally,
@@ -1322,7 +1309,7 @@ impl Key {
             [Branch::Start, Branch::Blade, Branch::Hearth, Branch::Ember, Branch::Bridge]
                 .map(Key::ForgeBranch),
         );
-        keys.extend(ObjectiveKind::ALL.iter().map(|&kind| Key::DailyOrder(kind)));
+        keys.extend(Deed::ALL.map(Key::Mission));
         keys.extend(HeroId::ALL.iter().flat_map(|&hero| [Hero(hero), HeroEpithet(hero)]));
         keys.extend(WeaponId::ALL.iter().map(|&weapon| Weapon(weapon)));
         keys.extend(DragonId::ALL.iter().flat_map(|&dragon| {
@@ -1717,7 +1704,8 @@ mod tests {
             Key::BoonDescription(Boon::Dragonbane),
             Key::AchievementBlurb(AchievementId::Dragonslayer),
             Key::AchievementBlurb(AchievementId::SwiftHunter),
-            Key::DailyOrder(ObjectiveKind::Reckoning),
+            Key::Mission(Deed::Bosses),
+            Key::Mission(Deed::RunBosses),
         ];
         let titles = ObjectiveKind::Reckoning.titles();
         keys.extend((0..titles).map(|title| Key::ObjectiveTitle(ObjectiveKind::Reckoning, title)));

@@ -6,17 +6,17 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use emberbound_core::{
     ActorDied, ActorKind, AnalyticsSink, Armor, BoonChosen, BoonOffer, BoonStep, ChangeScreen, CommandQueue,
-    Crashed, DailyRun, DuetStruck, GameRng, GameSet, GameState, Health, HeroState, Invulnerable, LeveledUp,
-    MenuInput, NewBest, Owner, PauseCard, PauseScreen, PerfectDodged, Player, PlayerProfile, Poisoned,
-    RideTurned, RunPhase, RunSeed, RunSetup, RunStats, Terrain, Tuning, TuningReloaded, XpCollected,
+    Crashed, DuetStruck, GameRng, GameSet, GameState, Health, HeroState, Invulnerable, LeveledUp, MenuInput,
+    NewBest, Owner, PauseCard, PauseScreen, PerfectDodged, Player, PlayerProfile, Poisoned, RideTurned,
+    RunPhase, RunSeed, RunSetup, RunStats, Terrain, Today, Tuning, TuningReloaded, XpCollected,
 };
 use emberbound_domain::analytics::{GameEvent, RunOutcome};
 use emberbound_domain::bestiary::Foe;
 use emberbound_domain::boons::{Boon, BoonSet, Rarity};
 use emberbound_domain::command::Command;
-use emberbound_domain::daily::Daily;
 use emberbound_domain::economy::{REVIVE_COVER_SECONDS, REVIVE_HEALTH, revive_price};
 use emberbound_domain::grudge::{GRUDGE_SALT, Grudge, RunGrudge};
+use emberbound_domain::missions::Deeds;
 use emberbound_domain::profile::Profile;
 use emberbound_domain::records::BestRun;
 use emberbound_domain::ride::RideEvent;
@@ -168,7 +168,6 @@ fn reset_run(
     mut aftermath: ResMut<Aftermath>,
     profile: Res<PlayerProfile>,
     tuning: Res<Tuning>,
-    daily: Res<DailyRun>,
     mut analytics: ResMut<AnalyticsSink>,
 ) {
     // A hero, weapon, dragon or realm the player can't pick (a damaged save,
@@ -181,11 +180,8 @@ fn reset_run(
     profile.forge.active().strengthen(&tuning.forge, &mut hero.stats);
     // A dragon the tuning does not list yet plays as Cinder.
     hero.dragon = tuning.companions.resolve(loadout.dragon);
-    // The daily challenge is the same for everyone: no hearts (#650).
-    if daily.day.is_none() {
-        let hearts = tuning.bond.hearts(profile.bond(hero.dragon));
-        hero.befriend(&tuning, hearts);
-    }
+    let hearts = tuning.bond.hearts(profile.bond(hero.dragon));
+    hero.befriend(&tuning, hearts);
     // Likewise a realm it does not list yet plays as Emberwood, and so does
     // one the player has not opened (a damaged save, say).
     let realm = if profile.has_realm(loadout.realm, tuning.realms.objectives_to_unlock) {
@@ -196,7 +192,7 @@ fn reset_run(
     hero.realm = realm;
     // An Ember Trial only where it is open.
     hero.trial = profile.trial.min(profile.trials_open(realm, tuning.director.trials.most));
-    hero.returning = daily.day.is_none() && profile.realm(realm).best_time.is_some();
+    hero.returning = profile.realm(realm).best_time.is_some();
     analytics.record(GameEvent::RunStart { hero: hero.hero, dragon: hero.dragon, realm });
     // Unless a seed was asked for, the moment the player pressed start is
     // as good a seed as any.
@@ -205,12 +201,9 @@ fn reset_run(
     *rng = GameRng::new(seed);
     *terrain = Terrain::endless_in(rng.next_u64(), tuning.realms.spec(realm).terrain);
     *stats = RunStats::default();
-    // The daily challenge is the same for everyone: no grudge (#559).
-    stats.grudge.foe = profile.grudge.filter(|_| daily.day.is_none());
-    // Nor has it a balbal (#627).
-    stats.shade = RunShade::new(profile.shade.filter(|_| daily.day.is_none()));
-    // Nor has it a year (#624).
-    let year = tuning.calendar.year(profile.stats.runs).filter(|_| daily.day.is_none());
+    stats.grudge.foe = profile.grudge;
+    stats.shade = RunShade::new(profile.shade);
+    let year = tuning.calendar.year(profile.stats.runs);
     stats.wishes.year = year.map(|year| tuning.calendar.bargain(year));
     offer.0.clear();
     pending.0 = 0;
@@ -528,7 +521,7 @@ fn finish_run(
     hero: Res<HeroState>,
     mut profile: ResMut<PlayerProfile>,
     mut new_best: ResMut<NewBest>,
-    mut daily: ResMut<DailyRun>,
+    mut today: ResMut<Today>,
     mut aftermath: ResMut<Aftermath>,
     mut next: ResMut<NextState<GameState>>,
     mut phase: ResMut<NextState<RunPhase>>,
@@ -558,21 +551,14 @@ fn finish_run(
         if stats.elapsed >= tuning.bond.run_seconds {
             profile.bonds.entry(hero.dragon).or_default().runs += 1;
         }
-        if daily.day.is_none() {
-            let RunGrudge { settled, killer, .. } = stats.grudge;
-            let mut dice = GameRng::new(seed.current ^ GRUDGE_SALT);
-            profile.grudge = Grudge::after(profile.grudge, settled, killer, &mut dice);
-            let lasted = stats.elapsed >= tuning.director.shade.least_seconds;
-            let fell = (*outcome == GameState::GameOver && lasted)
-                .then(|| Shade::of(hero.weapon, &hero.stats, &tuning.boons));
-            profile.shade = stats.shade.after(profile.shade, fell.flatten());
-        }
+        let RunGrudge { settled, killer, .. } = stats.grudge;
+        let mut dice = GameRng::new(seed.current ^ GRUDGE_SALT);
+        profile.grudge = Grudge::after(profile.grudge, settled, killer, &mut dice);
+        let lasted = stats.elapsed >= tuning.director.shade.least_seconds;
+        let fell = (*outcome == GameState::GameOver && lasted)
+            .then(|| Shade::of(hero.weapon, &hero.stats, &tuning.boons));
+        profile.shade = stats.shade.after(profile.shade, fell.flatten());
         let objectives_done = stats.objectives_done();
-        if let Some(day) = daily.day {
-            // On a day with orders, the run's objectives are its orders.
-            let orders = if Daily::of(day).orders.is_some() { objectives_done } else { 0 };
-            (daily.new_best, daily.scales) = profile.record_daily(day, run, orders);
-        }
         let victory = *outcome == GameState::Victory;
         profile.record_realm_run(hero.realm, objectives_done, run.elapsed, victory);
         if victory {
@@ -580,6 +566,7 @@ fn finish_run(
         }
         let paid = stats.payout(victory, run_bonus_percent(&profile, &hero, &tuning));
         profile.earn(paid.total());
+        today.run = profile.record_missions(&deeds(&stats, &hero, paid.total()));
         analytics.record(GameEvent::RunEnd {
             outcome: if victory { RunOutcome::Victory } else { RunOutcome::Fallen },
             realm: hero.realm,
@@ -593,6 +580,34 @@ fn finish_run(
         });
         next.set(*outcome);
         aftermath.0 = None;
+    }
+}
+
+/// What the run did, for the daily missions; `gold` is what it paid.
+fn deeds(stats: &RunStats, hero: &HeroState, gold: u64) -> Deeds {
+    Deeds {
+        hero: hero.hero,
+        weapon: hero.weapon,
+        dragon: hero.dragon,
+        realm: hero.realm,
+        trial: hero.trial,
+        cleared: stats.cleared,
+        seconds: stats.elapsed,
+        level: hero.progress.level(),
+        kills: stats.kills,
+        bosses: stats.dragons_slain,
+        slain: stats.slain.clone(),
+        objectives: stats.objectives_done(),
+        lairs: stats.hunt.fed,
+        rides: stats.rides,
+        wishes: stats.wishes.tied,
+        dodges: stats.perfect_dodges,
+        crashes: stats.crashes,
+        duets: stats.duets,
+        grudge_settled: stats.grudge.settled,
+        shade_beaten: stats.shade.beaten,
+        spent: stats.gold_spent,
+        gold,
     }
 }
 
@@ -778,16 +793,15 @@ mod tests {
     }
 
     /// The bond's hearts strengthen the dragon's breath (#650), a reload keeps
-    /// that, and the daily challenge, the same for everyone, has none.
+    /// that.
     #[test]
-    fn hearts_strengthen_the_breath_but_not_in_the_daily_challenge() {
-        let breath = |hearts: u32, day: Option<u32>| {
+    fn hearts_strengthen_the_breath() {
+        let breath = |hearts: u32| {
             let mut app = App::new();
             app.add_plugins((MinimalPlugins, StatesPlugin))
                 .init_resource::<Assets<Image>>()
                 .init_resource::<Assets<TextureAtlasLayout>>()
                 .add_plugins((CorePlugin, SessionPlugin, crate::commands::CommandsPlugin));
-            app.world_mut().resource_mut::<DailyRun>().day = day;
             let bond = app.world().resource::<Tuning>().bond.with_hearts(hearts);
             let mut profile = app.world_mut().resource_mut::<PlayerProfile>();
             let dragon = profile.selected.dragon;
@@ -802,8 +816,38 @@ mod tests {
             before
         };
         let times = Tuning::default().bond.breath_times(3);
-        assert!(times > 1.0 && (breath(3, None) - breath(0, None) * times).abs() < 1e-4);
-        assert_eq!(breath(3, Some(20_000)), breath(0, Some(20_000)));
+        assert!(times > 1.0 && (breath(3) - breath(0) * times).abs() < 1e-4);
+    }
+
+    /// A finished run counts for the day's missions, whatever was played, and
+    /// pays those it finishes.
+    #[test]
+    fn a_run_counts_for_the_days_missions_as_it_ends() {
+        use emberbound_domain::daily::Tally;
+        use emberbound_domain::missions::{Deed, Mission, Subject};
+
+        let mut app = crate::headless_gameplay();
+        let mission = |deed, goal| Mission { deed, about: Subject::Any, goal, done: 0, pay: 3 };
+        let mut profile = app.world_mut().resource_mut::<PlayerProfile>();
+        profile.daily.post(9, vec![mission(Deed::Slay, 40), mission(Deed::RunMinutes, 6_000)]);
+        app.world_mut().resource_mut::<CommandQueue>().push_back(Command::StartRun { seed: Some(3) });
+        for _ in 0..5 {
+            app.update();
+        }
+        let mut stats = app.world_mut().resource_mut::<RunStats>();
+        (stats.kills, stats.elapsed) = (50, 200.0);
+        for _ in 0..300 {
+            let mut queue = app.world_mut().resource_mut::<CommandQueue>();
+            queue.extend([Command::Hurt { amount: 100_000.0 }, Command::GiveUp]);
+            app.update();
+            if *app.world().resource::<State<GameState>>().get() == GameState::GameOver {
+                break;
+            }
+        }
+        assert_eq!(app.world().resource::<Today>().run, Tally { done: 1, scales: 3 });
+        let profile = app.world().resource::<PlayerProfile>();
+        assert_eq!((profile.scales, profile.daily.done(), profile.daily.streak), (3, 1, 1));
+        assert!((200..300).contains(&profile.daily.missions[1].done), "{:?}", profile.daily);
     }
 
     /// A hero the roster cannot play yet starts the run as the Warrior,

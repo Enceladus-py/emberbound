@@ -21,8 +21,8 @@ use std::f32::consts::TAU;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 use emberbound_core::{
-    Announce, DailyRun, Dragon, Elite, GameState, GrudgeFoe, Language, Monster, ObjectivesButton, RunStats,
-    SpriteId, SpriteLibrary, ToggleObjectives, layer,
+    Announce, Dragon, Elite, GameState, GrudgeFoe, Language, Monster, ObjectivesButton, RunStats, SpriteId,
+    SpriteLibrary, ToggleObjectives, layer,
 };
 use emberbound_domain::grudge::RunGrudge;
 use emberbound_domain::lexicon::{Key, fill, text, upper};
@@ -160,7 +160,6 @@ fn newly_failed(before: &[ObjectiveState], now: &[ObjectiveState]) -> Vec<usize>
 fn spawn_tracker(
     mut commands: Commands,
     stats: Res<RunStats>,
-    daily: Res<DailyRun>,
     language: Res<Language>,
     library: Res<SpriteLibrary>,
     slot: Query<Entity, Added<ObjectivesSlot>>,
@@ -189,9 +188,7 @@ fn spawn_tracker(
         ))
         .id();
     let wrapped = || TextLayout::justify(Justify::Left);
-    // A daily with orders plays them as its objectives.
-    let orders = daily.day.is_some_and(|day| emberbound_domain::daily::Daily::of(day).orders.is_some());
-    let title = if orders { Key::DailyOrdersTitle } else { Key::ObjectivesTitle };
+    let title = Key::ObjectivesTitle;
     // The title line: the title, how many are done, and the fold mark.
     commands.spawn((
         Node { width: percent(100), align_items: AlignItems::Center, column_gap: px(8), ..default() },

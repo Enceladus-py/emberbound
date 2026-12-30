@@ -37,6 +37,8 @@ mod components;
 mod dragon_charge;
 pub mod ground;
 mod interpolate;
+#[cfg(target_os = "ios")]
+pub mod ios;
 mod looks;
 mod messages;
 mod resources;

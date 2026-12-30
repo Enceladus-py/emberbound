@@ -1,16 +1,16 @@
 //! Sends text out of the game: to the system share sheet where the device
-//! has one (phones, in the browser and in the Android app), else to the
-//! browser's clipboard. Used for a daily run's result.
+//! has one (phones, in the browser and in the apps), else to the
+//! browser's clipboard. Used for a run's result.
 
 use emberbound_domain::lexicon::Key;
 
 /// Whether the game has somewhere to send a text: a Share button shows only
-/// where it does: on the web and in the Android app.
-pub(crate) const AVAILABLE: bool = cfg!(any(target_arch = "wasm32", target_os = "android"));
+/// where it does: on the web and on phones.
+pub(crate) const AVAILABLE: bool =
+    cfg!(any(target_arch = "wasm32", target_os = "android", target_os = "ios"));
 
 /// Whether [`open_page`] has a browser to open.
-pub(crate) const OPENS_PAGES: bool =
-    cfg!(any(target_arch = "wasm32", target_os = "android", target_os = "ios"));
+pub(crate) const OPENS_PAGES: bool = AVAILABLE;
 
 /// Where a text went.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -74,8 +74,15 @@ pub(crate) fn share(text: &str) -> Sent {
     if emberbound_core::activity::send("share", text) { Sent::Sheet } else { Sent::Nowhere }
 }
 
+/// Opens iOS's share sheet with `text`.
+#[cfg(target_os = "ios")]
+pub(crate) fn share(text: &str) -> Sent {
+    emberbound_core::ios::share(text);
+    Sent::Sheet
+}
+
 /// On a computer there is nowhere to send it: it goes to the log.
-#[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 pub(crate) fn share(text: &str) -> Sent {
     bevy::log::info!("share: {text}");
     Sent::Nowhere
@@ -96,22 +103,9 @@ pub(crate) fn open_page(address: &str) -> bool {
     emberbound_core::activity::send("openPage", address)
 }
 
-/// iOS takes this only from the main thread, where the game's systems may not
-/// be: it is left for that thread's next turn.
 #[cfg(target_os = "ios")]
 pub(crate) fn open_page(address: &str) -> bool {
-    use objc2_foundation::{MainThreadMarker, NSDictionary, NSString, NSURL};
-    use objc2_ui_kit::UIApplication;
-
-    let address = address.to_owned();
-    dispatch2::DispatchQueue::main().exec_async(move || {
-        let Some(main) = MainThreadMarker::new() else { return };
-        // SAFETY: a string that outlives the call.
-        let Some(url) = (unsafe { NSURL::URLWithString(&NSString::from_str(&address)) }) else { return };
-        let app = UIApplication::sharedApplication(main);
-        // SAFETY: on the main thread, with no options and nothing to call back.
-        unsafe { app.openURL_options_completionHandler(&url, &NSDictionary::new(), None) };
-    });
+    emberbound_core::ios::open(address);
     true
 }
 

@@ -436,7 +436,7 @@ pub enum SpriteId {
     CampRoost,
     /// 40x48 realm gate: a stone arch, its marks pulsing.
     CampGate,
-    /// 24x24 board the daily challenge is posted on: fresh, then done.
+    /// 24x24 board the daily missions are posted on: fresh, then done.
     CampBoard,
     /// 32x28 stairs down to the undercity under a stone arch (#549), a lamp
     /// either side: two frames.

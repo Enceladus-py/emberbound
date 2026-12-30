@@ -173,6 +173,7 @@ fn enter(
                 title_beside_back(),
             ));
             root.spawn((
+                crate::notch::Edge::Right(24.0),
                 Node {
                     position_type: PositionType::Absolute,
                     top: px(18),

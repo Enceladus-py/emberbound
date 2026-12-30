@@ -18,9 +18,9 @@ use std::time::Instant;
 
 use emberbound_combat::Pickup;
 use emberbound_core::{
-    AnalyticsSink, Chilled, CommandQueue, DailyRun, Dragon, GameRng, GameSet, GameState, Health, HeroState,
-    IceWall, Interpolated, Merchant, Monster, Player, PlayerProfile, Poisoned, RunPhase, RunSeed, RunStats,
-    Terrain, Tuning, fighting,
+    AnalyticsSink, Chilled, CommandQueue, Dragon, GameRng, GameSet, GameState, Health, HeroState, IceWall,
+    Interpolated, Merchant, Monster, Player, PlayerProfile, Poisoned, RunPhase, RunSeed, RunStats, Terrain,
+    Tuning, fighting,
 };
 use emberbound_domain::analytics::{Analytics, GameEvent, Value, boon_slug};
 use emberbound_domain::boons::Boon;
@@ -550,8 +550,6 @@ pub fn play_replay(replay: &Replay) -> Result<(u64, String), String> {
     let mut app = crate::headless_gameplay();
     let tuning = app.world().resource::<Tuning>().clone();
     prepare(&mut app.world_mut().resource_mut::<PlayerProfile>(), replay, &tuning);
-    // A daily's day: one with orders plays them as its objectives.
-    app.world_mut().resource_mut::<DailyRun>().day = replay.daily;
     // Queued with the start, so the run's very first step is a recorded one.
     let mut queue = app.world_mut().resource_mut::<CommandQueue>();
     queue.push_back(Command::StartRun { seed: Some(replay.seed) });
@@ -1274,16 +1272,15 @@ mod tests {
     }
 
     /// A realm cleared before sends its first bosses in another order, seed by
-    /// seed (#605); a first visit and a daily keep the listed one.
+    /// seed (#605); a first visit keeps the listed one.
     #[test]
     fn a_cleared_realm_changes_the_order_of_its_bosses() {
         use emberbound_domain::profile::RealmId;
-        let first = |cleared: bool, daily: Option<u32>, seed: u64| {
+        let first = |cleared: bool, seed: u64| {
             let mut app = crate::headless_gameplay();
             if cleared {
                 app.world_mut().resource_mut::<PlayerProfile>().open_trials(RealmId::Emberwood, 1);
             }
-            app.world_mut().resource_mut::<DailyRun>().day = daily;
             let start = Command::StartRun { seed: Some(seed) };
             app.world_mut().resource_mut::<CommandQueue>().push_back(start);
             for _ in 0..5 {
@@ -1291,14 +1288,13 @@ mod tests {
             }
             app.world().resource::<RunStats>().next_dragon.expect("a boss is lured")
         };
-        let seen = |cleared, daily| {
-            let mut bosses: Vec<_> = (1..12).map(|seed| first(cleared, daily, seed)).collect();
+        let seen = |cleared| {
+            let mut bosses: Vec<_> = (1..12).map(|seed| first(cleared, seed)).collect();
             bosses.dedup();
             bosses.len()
         };
-        assert_eq!(seen(false, None), 1, "a first visit");
-        assert_eq!(seen(true, Some(1)), 1, "a daily");
-        assert!(seen(true, None) > 1, "cleared before");
+        assert_eq!(seen(false), 1, "a first visit");
+        assert!(seen(true) > 1, "cleared before");
     }
 
     #[test]
@@ -1320,7 +1316,6 @@ mod tests {
             gold: 0,
             trial: 0,
             cleared: false,
-            daily: None,
             steps: 12,
             hash: None,
             commands: vec![
@@ -1373,10 +1368,9 @@ mod tests {
 
     #[test]
     fn a_run_passes_in_its_year_and_replays_in_it() {
-        let play = |runs: u32, day: Option<u32>| {
+        let play = |runs: u32| {
             let mut app = crate::headless_gameplay();
             app.world_mut().resource_mut::<PlayerProfile>().stats.runs = runs;
-            app.world_mut().resource_mut::<DailyRun>().day = day;
             let mut queue = app.world_mut().resource_mut::<CommandQueue>();
             queue.push_back(Command::StartRun { seed: Some(5) });
             queue.extend([Command::Heal, Command::Wait { ticks: 300 }]);
@@ -1388,12 +1382,11 @@ mod tests {
             (year, hash, app.world().resource::<crate::commands::RunRecording>().replay(Some(hash)))
         };
         let runs = Tuning::default().calendar.runs_before(Year::Horse);
-        let (year, live, recorded) = play(runs, None);
+        let (year, live, recorded) = play(runs);
         assert_eq!((year, recorded.year), (Some(Year::Horse), Some(Year::Horse)));
         let read = Replay::from_ron(&recorded.to_ron(), crate::GAME_VERSION).unwrap();
         assert_eq!(play_replay(&read).unwrap().0, live);
-        assert_eq!(play(0, None).0, None, "a player's first runs have none");
-        assert_eq!(play(runs, Some(20_000)).0, None, "nor has a daily");
+        assert_eq!(play(0).0, None, "a player's first runs have none");
     }
 
     #[test]

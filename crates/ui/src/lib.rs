@@ -34,6 +34,8 @@ mod licences;
 mod main_menu;
 mod map;
 mod menu;
+mod missions;
+mod notch;
 mod objectives;
 mod pad;
 mod pause;
@@ -72,7 +74,7 @@ impl Plugin for UiPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins((
             theme::plugin,
-            widgets::plugin,
+            (widgets::plugin, notch::plugin),
             menu::plugin,
             hearth::plugin,
             main_menu::plugin,

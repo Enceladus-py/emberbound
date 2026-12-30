@@ -133,6 +133,12 @@ impl CommandQueue {
     }
 }
 
+/// How far the phone's camera cut-out and round corners reach in from the
+/// left and right edges of the screen, in window pixels. Only the UI has it:
+/// the headless game goes without.
+#[derive(Resource, Debug, Clone, Copy, Default, PartialEq)]
+pub struct Notch(pub f32);
+
 /// There from the start where this build can send play stats somewhere (the
 /// web game with a stats receiver): only there is the player asked to share
 /// them.
@@ -173,7 +179,7 @@ pub struct HeroState {
     /// starts.
     pub trial: u32,
     /// The realm was cleared before: its bosses come in another order (#605).
-    /// Never in a daily. Set by the app when the run starts.
+    /// Set by the app when the run starts.
     pub returning: bool,
     /// The gear worn into the run (none for a fresh hero). Set by the app
     /// when the run starts, with [`HeroState::equip`].
@@ -477,23 +483,21 @@ impl AnalyticsSink {
 #[derive(Resource, Debug, Clone, Copy, Default)]
 pub struct NewBest(pub bool);
 
-/// The day of the daily challenge being played, if the run is one, and
-/// whether the run that just ended set that day's best. Set by the app;
-/// `ui` reads it for the end screens.
+/// The day by the device's clock, kept fresh by the app outside runs, and what
+/// the run that just ended did for its missions; `ui` reads it for the camp,
+/// the menus and the end screens.
 #[derive(Resource, Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct DailyRun {
-    pub day: Option<u32>,
-    pub new_best: bool,
-    /// The Dragon Scales the run that just ended earned.
-    pub scales: u64,
-    /// Today's day number by the device's clock (see
-    /// `emberbound_domain::daily::day_of`), kept fresh by the app.
-    pub today: u32,
-    /// Seconds until the next day's daily, by the same clock.
+pub struct Today {
+    /// The day's number (see `emberbound_domain::daily::day_of`).
+    pub day: u32,
+    /// Seconds until the next day's missions.
     pub seconds_left: u32,
-    /// Seconds since 1970 by the same clock, kept fresh in the camp and the
-    /// ember vale, whose flights rest by it.
+    /// Seconds since 1970, kept fresh in the camp and the ember vale, whose
+    /// flights rest by it.
     pub now: u64,
+    /// The daily missions the run that just ended finished, and the Dragon
+    /// Scales they paid.
+    pub run: emberbound_domain::daily::Tally,
 }
 
 /// The boons currently on offer while in [`crate::RunPhase::ChoosingBoon`].
@@ -724,7 +728,7 @@ pub(crate) fn register(app: &mut App) {
         .init_resource::<PlayerProfile>()
         .init_resource::<AnalyticsSink>()
         .init_resource::<NewBest>()
-        .init_resource::<DailyRun>()
+        .init_resource::<Today>()
         .init_resource::<BoonOffer>()
         .init_resource::<Terrain>()
         .init_resource::<ScreenShake>()

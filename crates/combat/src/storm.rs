@@ -236,7 +236,7 @@ mod tests {
     }
 
     /// A clock starts over with a new run, so a run that begins with the
-    /// kut (a daily's) never inherits the last run's wait.
+    /// kut never inherits the last run's wait.
     #[test]
     fn a_clock_starts_over_with_a_new_run() {
         let mut clock = Clock::default();

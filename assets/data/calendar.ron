@@ -2,7 +2,6 @@
 // animal, which tilts the whole of it: a gift and a price, as a ribbon of the
 // wishing tree does (`wishes.ron` explains the shares), and both at once where
 // both hold. A year passes with every run played, in the calendar's order.
-// The daily trial has none: it is the same for everyone.
 //
 //   after_runs: runs a player finishes before the first year (the Mouse's).
 //   years: what each does. Orbs are worth one or two embers and are rounded,

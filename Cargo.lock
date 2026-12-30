@@ -2531,9 +2531,14 @@ name = "emberbound_core"
 version = "0.9.0"
 dependencies = [
  "bevy",
+ "block2 0.5.1",
+ "dispatch2",
  "emberbound_domain",
  "emberbound_pixelart",
  "jni 0.21.1",
+ "objc2 0.5.3",
+ "objc2-foundation 0.2.2",
+ "objc2-ui-kit",
  "wgpu-types",
 ]
 
@@ -2577,13 +2582,10 @@ name = "emberbound_ui"
 version = "0.9.0"
 dependencies = [
  "bevy",
- "dispatch2",
  "emberbound_core",
  "emberbound_domain",
  "emberbound_pixelart",
  "js-sys",
- "objc2-foundation 0.2.2",
- "objc2-ui-kit",
  "wasm-bindgen",
  "web-sys",
 ]

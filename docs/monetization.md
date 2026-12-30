@@ -33,8 +33,8 @@ Scales buy only cosmetics and convenience:
 - **Looks**: hero looks, dragon friend colours, dash trails and the Hearth's
   fire colour.
 - **Convenience**: a second free revive in a run (the first revive costs gold,
-  as today), re-rolling a boon offer once a run, an extra daily-challenge
-  attempt that counts towards the day's best.
+  as today), re-rolling a boon offer once a run, swapping one of the day's
+  missions for another.
 
 ## Rewarded ads (opt-in)
 
@@ -42,27 +42,27 @@ Scales buy only cosmetics and convenience:
 |---|---|---|
 | Death screen | revive without paying gold | once a run |
 | End screen | double the run's gold | once a run |
-| Daily challenge | one more attempt at today's daily | once a day |
+| Daily missions | swap one for another | once a day |
 | Main menu | a free chest of gold, every 4 hours | 6 a day |
 
 Wyrmwarden's Pact owners get each of these rewards without the ad.
 
 ## Retention, which makes the rest work
 
-- **Daily challenge** (#286): one shared run a day with a streak. Done.
+- **Daily missions**: three a day, from what the player has open, with a
+  streak. Done.
 - **Flow** (#72): a beatable first boss, a gentler opening and a breather
   for a hurt hero, so new players stay. In progress.
 - **Achievements and gear**: already in. Later: weekly challenge, seasonal
-  events with their own looks, and a shared leaderboard for the daily (needs
-  a server).
+  events with their own looks.
 
 ## What is in the code today
 
 - `Store` port with `purchase(product)` and `show_rewarded_ad()`, and
   `NoStore` for the web (`crates/domain/src/ports.rs`).
 - `Profile::scales`, the premium currency, saved with the profile. The
-  daily challenge pays 5 Scales for the day's first run and 15 more on every
-  seventh day in a row (`crates/domain/src/looks.rs`).
+  daily missions pay 3, 3 and 5 Scales (`assets/data/missions.ron`) and 15 more
+  on every seventh day in a row with one done (`crates/domain/src/looks.rs`).
 - Looks: seven dyes for a hero's cloth (20 to 45 Scales), bought once and
   worn on any look, each hero's own and each skin keeping its own pick
   (`Wardrobe` in the profile). The dye redraws the hero's sprites
@@ -70,7 +70,7 @@ Wyrmwarden's Pact owners get each of these rewards without the ad.
   `crates/pixelart/src/sheets/skin_dyes.rs`.
 - The Shop screen, from the main menu: the dyes and the Scales held. The
   real-money products show only once they can be bought (#76).
-- Gold economy, revive for gold, the Forge, gear, the daily challenge.
+- Gold economy, revive for gold, the Forge, gear, the daily missions.
 
 ## Next steps in code (no accounts needed)
 

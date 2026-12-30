@@ -79,10 +79,6 @@ pub struct Replay {
     /// The realm was cleared before the run (#605); not if absent.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub cleared: bool,
-    /// The day of the daily challenge the run was, if it was one: a day
-    /// with orders plays them as its objectives.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub daily: Option<u32>,
     /// Gameplay steps recorded.
     pub steps: u64,
     /// The game's state hash when it was saved, as 16 hex digits.
@@ -151,7 +147,6 @@ mod tests {
             gold: 0,
             trial: 0,
             cleared: false,
-            daily: None,
             steps,
             hash: Some("00000000deadbeef".into()),
             commands,

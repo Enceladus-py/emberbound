@@ -3,11 +3,12 @@
 //! Plays the game's sounds and music. Every sound is synthesised at
 //! start-up by `emberbound_sound` (no audio files) and played when the game
 //! says something happened: core's messages, [`GameCue`]s, the hero's
-//! health. The music (`music`) is rendered at start-up too, and follows the
-//! screen and the fight.
+//! health. The music (`music`) is played live, and follows the screen and
+//! the fight.
 //!
-//! Each play varies slightly in pitch and loudness so repeats never sound
-//! robotic, and each sound has a cap on voices so big fights don't clip.
+//! What is heard often has several takes, never the same one twice running,
+//! and each play varies slightly in pitch and loudness. Each sound has a cap
+//! on voices and a crowd of blows is played softer, so big fights don't clip.
 //! Sounds are mixed on the profile's buses ([`Bus`]) on top of the master
 //! volume, and fall silent while the game is hidden.
 
@@ -44,6 +45,7 @@ impl Plugin for SoundPlugin {
         app.insert_resource(bank)
             .init_resource::<Hidden>()
             .init_resource::<Queued>()
+            .init_resource::<LastTakes>()
             .insert_resource(SoundRng(0x2545_f491_4f6c_dd1d))
             .add_systems(First, |mut queued: ResMut<Queued>| queued.0.clear())
             .add_systems(PreUpdate, (follow_occlusion, follow_lifecycle).chain())
@@ -81,6 +83,24 @@ impl SoundBank {
 /// limit.
 #[derive(Resource, Default)]
 struct Queued(HashMap<SoundId, usize>);
+
+/// The takes last played of each sound, the latest first.
+#[derive(Resource, Default)]
+struct LastTakes(HashMap<SoundId, [Option<usize>; 2]>);
+
+impl LastTakes {
+    /// One of `id`'s takes by a draw from `0..1`: never the last one again,
+    /// nor the one before it where there are plenty.
+    fn draw(&mut self, id: SoundId, share: f32) -> usize {
+        let takes = id.takes();
+        let last = self.0.entry(id).or_default();
+        let barred = if takes >= 4 { &last[..] } else { &last[..1] };
+        let free: Vec<usize> = (0..takes).filter(|take| !barred.contains(&Some(*take))).collect();
+        let take = free.get((share * free.len() as f32) as usize).copied().unwrap_or(0);
+        *last = [Some(take), last[0]];
+        take
+    }
+}
 
 /// The game is hidden (another tab, the app in the background): stay quiet.
 #[derive(Resource, Default, PartialEq)]
@@ -159,6 +179,18 @@ fn voice_limit(id: SoundId) -> usize {
     }
 }
 
+/// As many voices as may sound together before the next ones are softened.
+const CROWD: usize = 5;
+
+/// How loud one more `id` is with `voices` sounding already: the blows, the
+/// slain and their embers make room for each other, so a whole horde struck
+/// at once is about as loud as a few of it. What tells the player something
+/// keeps its loudness.
+fn crowded(id: SoundId, voices: usize) -> f32 {
+    let common = (id.attack() || id.death() || id == SoundId::EmberPickup) && id != SoundId::CriticalHit;
+    if common && voices > CROWD { (CROWD as f32 / voices as f32).sqrt() } else { 1.0 }
+}
+
 /// What everything that plays sounds needs.
 #[derive(SystemParam)]
 pub(crate) struct Speaker<'w, 's> {
@@ -169,6 +201,7 @@ pub(crate) struct Speaker<'w, 's> {
     hidden: Res<'w, Hidden>,
     rng: ResMut<'w, SoundRng>,
     queued: ResMut<'w, Queued>,
+    last_takes: ResMut<'w, LastTakes>,
 }
 
 impl Speaker<'_, '_> {
@@ -185,18 +218,25 @@ impl Speaker<'_, '_> {
         self.play_exactly(id, speed, loudness, ());
     }
 
+    /// [`Speaker::play_at`] at exactly `pitch`: a note of a tune.
+    fn play_in_tune(&mut self, id: SoundId, pitch: f32, loudness: f32) {
+        let loudness = loudness * (1.0 + VOLUME_JITTER * self.rng.spread());
+        self.play_exactly(id, pitch, loudness, ());
+    }
+
     /// Plays `id` once at `speed` times its own and at `loudness`, tagged
     /// with `marker`, within the same limit.
     fn play_exactly(&mut self, id: SoundId, speed: f32, loudness: f32, marker: impl Bundle) {
         let playing = self.voices.iter().filter(|voice| voice.id == id).count();
+        let effects = self.voices.iter().filter(|voice| bus(voice.id) == Bus::Effects).count();
+        let loudness = loudness * crowded(id, effects + self.queued.0.values().sum::<usize>());
         let queued = self.queued.0.entry(id).or_default();
         if playing + *queued >= voice_limit(id) {
             return;
         }
         *queued += 1;
-        let takes = self.bank.0[&id].len();
         // Drawn only where there is a choice.
-        let take = if takes > 1 { ((self.rng.share() * takes as f32) as usize).min(takes - 1) } else { 0 };
+        let take = if id.takes() > 1 { self.last_takes.draw(id, self.rng.share()) } else { 0 };
         let settings = PlaybackSettings {
             volume: Volume::Linear(loudness * self.gain(id)),
             speed,
@@ -274,13 +314,17 @@ fn apply_volumes(
 pub(crate) fn play_cues(
     mut cues: MessageReader<GameCue>,
     hero: Option<Res<HeroState>>,
+    time: Res<Time>,
+    mut pace: Local<attacks::Pace>,
     mut speaker: Speaker,
 ) {
     for cue in cues.read() {
+        let (mut pitch, mut loudness) = (1.0, 1.0);
         let id = match cue {
             GameCue::SwordSwing => {
                 let weapon = hero.as_ref().map(|hero| hero.weapon).unwrap_or_default();
-                let Some(swing) = attacks::swing(weapon) else { continue };
+                let Some((swing, weight)) = attacks::swing(weapon) else { continue };
+                (pitch, loudness) = (weight, pace.beat(time.elapsed_secs()));
                 swing
             }
             GameCue::ComboFinisher => SoundId::Finisher,
@@ -295,17 +339,19 @@ pub(crate) fn play_cues(
             GameCue::Weather(WeatherKind::Thunderstorm) | GameCue::Thunder => SoundId::Thunder,
             GameCue::Weather(_) => SoundId::Gale,
             GameCue::Wish => SoundId::Rally,
-            GameCue::Spark { .. } => SoundId::EmberPickup,
-            GameCue::Talk { .. } => SoundId::Talk,
+            GameCue::Spark { streak } => {
+                // The tune of a run of embers.
+                let (pitch, loudness) = cues::ember_note(u32::from(*streak));
+                speaker.play_in_tune(SoundId::EmberPickup, pitch, loudness);
+                continue;
+            }
+            GameCue::Talk { voice } => {
+                // From the Smith's rumble up, a step a voice.
+                pitch = 0.7 + 0.12 * f32::from(*voice);
+                SoundId::Talk
+            }
         };
-        let pitch = match cue {
-            // From the Smith's rumble up, a step a voice.
-            GameCue::Talk { voice } => 0.7 + 0.12 * f32::from(*voice),
-            // Each spark a little higher, as embers in a run are.
-            GameCue::Spark { streak } => (1.0 + 0.03 * f32::from(*streak)).min(1.6),
-            _ => 1.0,
-        };
-        speaker.play(id, pitch);
+        speaker.play_at(id, pitch, loudness);
     }
 }
 
@@ -361,6 +407,7 @@ mod tests {
             .init_resource::<PlayerProfile>()
             .init_resource::<Hidden>()
             .init_resource::<Queued>()
+            .init_resource::<LastTakes>()
             .insert_resource(SoundRng(1))
             .insert_resource(SoundBank(
                 SoundId::ALL.into_iter().map(|id| (id, vec![Handle::default(); id.takes()])).collect(),
@@ -394,6 +441,28 @@ mod tests {
             "the next frame sees the voices still playing"
         );
         assert_eq!(voices(&mut app, SoundId::BladeHit), 0);
+    }
+
+    #[test]
+    fn no_take_is_heard_twice_running_and_all_are_heard() {
+        let (mut last, mut rng) = (LastTakes::default(), SoundRng(7));
+        for id in SoundId::ALL.into_iter().filter(|id| id.takes() > 1) {
+            let drawn: Vec<usize> = (0..200).map(|_| last.draw(id, rng.share())).collect();
+            assert!(drawn.windows(2).all(|pair| pair[0] != pair[1]), "{id:?}: {drawn:?}");
+            if id.takes() >= 4 {
+                assert!(drawn.windows(3).all(|three| three[0] != three[2]), "{id:?}: {drawn:?}");
+            }
+            assert!((0..id.takes()).all(|take| drawn.contains(&take)), "{id:?}: {drawn:?}");
+        }
+    }
+
+    #[test]
+    fn a_crowd_of_blows_makes_room_but_what_matters_does_not() {
+        assert_eq!(crowded(SoundId::BladeHit, CROWD), 1.0);
+        assert!(crowded(SoundId::BladeHit, 12) < 0.7);
+        for id in [SoundId::CriticalHit, SoundId::HeroHurt, SoundId::LevelUp, SoundId::DragonRoar] {
+            assert_eq!(crowded(id, 20), 1.0, "{id:?}");
+        }
     }
 
     #[test]

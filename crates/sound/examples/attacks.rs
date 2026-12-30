@@ -1,5 +1,6 @@
 //! Renders the hero's attack sounds as a fight plays them, each weapon's in
-//! turn at its own pace, to a WAV file to listen to:
+//! turn at its own pace, to a WAV file to listen to, and tells what all the
+//! game's sounds take to make and to keep:
 //!
 //! ```bash
 //! cargo run --release -p emberbound_sound --example attacks -- attacks.wav
@@ -31,6 +32,16 @@ const WEAPONS: [(&str, SoundId, SoundId, f32); 12] = [
 ];
 
 fn main() {
+    let start = std::time::Instant::now();
+    let takes: usize = SoundId::ALL.iter().map(|id| id.takes()).sum();
+    let samples: usize =
+        SoundId::ALL.iter().flat_map(|id| (0..id.takes()).map(|take| id.take(take, RATE).len())).sum();
+    println!(
+        "All {} sounds, {takes} takes: {} KB in {:?}",
+        SoundId::ALL.len(),
+        samples * 2 / 1024,
+        start.elapsed()
+    );
     let path = std::env::args().nth(1).unwrap_or_else(|| "attacks.wav".into());
     let seconds = WEAPONS.len() as f32 * (TURN + REST) + 1.0;
     let mut out = vec![0.0f32; (seconds * RATE as f32) as usize];
@@ -48,11 +59,13 @@ fn main() {
             // Every third is a finisher, every seventh a critical hit.
             add(at, swing, blow * 3 + 1);
             if blow % 3 == 2 {
-                add(at, SoundId::Finisher, 0);
+                add(at, SoundId::Finisher, blow / 3);
             }
             add(at + 0.05, if blow % 7 == 6 { SoundId::CriticalHit } else { hit }, blow);
         }
     }
+    let peak = out.iter().fold(0.0f32, |peak, s| peak.max(s.abs() * GAIN));
+    println!("peak {peak:.2}");
     let pcm: Vec<i16> = out.iter().map(|s| (s * GAIN * 32_767.0).clamp(-32_767.0, 32_767.0) as i16).collect();
     std::fs::write(&path, wav(&pcm, RATE)).expect("the WAV file");
 }

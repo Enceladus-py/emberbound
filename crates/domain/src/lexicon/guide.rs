@@ -82,8 +82,8 @@ pub(super) fn introduction(npc: NpcId) -> [&'static str; 2] {
             "Basamaklar sessiz bir salona iner. Yendiğin her düşman orada taştan durur, yanında da unutmadan önce kim olduğuna dair birkaç söz.",
         ],
         NpcId::NoticeBoard => [
-            "One challenge a day, the same for everyone: a set hero, weapon and realm, and orders of its own. Play it day after day to keep your streak.",
-            "Her gün tek bir sınav, herkese aynı: belirli bir kahraman, silah ve diyar, kendine has buyruklar. Serini bozmamak için her gün oyna.",
+            "Three missions a day, only about what you have opened. Play as you like: every run counts. They pay Dragon Scales, and more for a week in a row.",
+            "Her gün üç görev, yalnızca açtıkların üzerine. Dilediğin gibi oyna: her tur sayılır. Ejder Pulu kazandırırlar, bir hafta üst üste yaparsan fazlasını.",
         ],
         NpcId::Tailor => [
             "Skins and dyes for every hero, paid for in Dragon Scales. They change how you look and never how hard you hit. Vanity, friend, is its own reward.",

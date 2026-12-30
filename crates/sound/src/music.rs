@@ -1,85 +1,133 @@
-//! Music: a small tracker. A [`Song`] is four channels of note strings
-//! (lead, bass, arpeggio, drums), played by the synth's voices and rendered
-//! to a loop whose end flows straight into its start.
+//! Music: a small tracker. A [`Song`] is a handful of [`Section`]s written
+//! as note strings and the orders they are played in ([`Song::forms`]).
+//! Parsed into a [`Score`], it is performed live, a sample at a time, by
+//! [`crate::player::Performance`]: nothing is rendered ahead, so a song may
+//! be minutes long and costs no memory.
 //!
 //! # Note strings
 //!
-//! A note string is a row of steps separated by spaces; `|` marks bars for
-//! the reader and is skipped. Each step is one of:
+//! A section's `chords` give one token for each bar: a chord root, `C`,
+//! `F#` (major) or `Am`, `Bbm` (minor); `Am/D` splits the bar in halves.
+//! They say how long the section is.
+//!
+//! The other strings are rows of steps separated by spaces; `|` marks bars
+//! for the reader and is skipped. Each step is one of:
 //!
 //! - a note, `C4`, `F#3`, `Bb2` (letter, optional `#` or `b`, octave);
-//!   on the arpeggio channel a chord root, `C3` (major) or `A2m` (minor),
-//!   broken into its tones;
-//! - drum hits struck together, `k` (kick), `s` (snare), `h` (hat), `ks`;
-//! - `-`, which holds the note or chord before it one more step;
+//!   with a `~` after it, slid into from below, as on a kopuz;
+//! - a chord tone: `1`, `3`, `5`, `7`, `8`, `10`, `12`, counted from the
+//!   root of the chord of the moment, laid at or just above the
+//!   instrument's lowest note ([`Instrument::low`]);
+//! - drum hits struck together, a letter each (see [`Drum`]);
+//! - `-`, which holds the note before it one more step;
 //! - `.`, a rest.
 //!
-//! A song's realm tracks have a calm layer and a combat layer of the same
-//! length, rendered separately so the game can fade the combat layer in and
-//! out over the calm one in time.
+//! A string shorter than its section is a figure, played over and over to
+//! fill it; an empty one rests. The arpeggio's steps are `arp_ticks` times
+//! quicker than the others'.
+//!
+//! # Forms
+//!
+//! A form is an order through the sections, by letter: `A` is the first.
+//! What follows the letter changes how the section is played that time:
+//! `'` swaps the instruments of the lead and the second voice, `-` leaves
+//! the drums out and `*` the lead. The forms are played in turn.
+//!
+//! A realm's sections also hold what its fight layer plays over them. Both
+//! layers go through the same forms, so the game can fade the fight layer
+//! in and out over the calm one in time.
 
-use std::collections::HashMap;
 use std::fmt;
 
-use crate::synth::{Envelope, Sound, SoundSpec, Wave, render_mix, render_voice, to_pcm};
+use crate::synth::{Envelope, Sound, SoundSpec, Wave, render_mix};
 
-/// A song's four channels.
+/// Who plays a note.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Channel {
     Lead,
+    Second,
     Bass,
     Arp,
     Drums,
 }
 
-impl Channel {
-    pub const ALL: [Channel; 4] = [Channel::Lead, Channel::Bass, Channel::Arp, Channel::Drums];
+/// The two layers of a song.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Part {
+    Calm,
+    /// Faded in while the fight is fierce.
+    Fight,
+}
+
+/// A drum, by its letter in a drum string.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Drum {
+    /// `k`: a round, thumping kick.
+    Kick,
+    /// `s`: a soft snare.
+    Snare,
+    /// `h`: a ticking hat.
+    Hat,
+    /// `d`: the davul's deep skin.
+    Dum,
+    /// `t`: the thin stick on the davul's other skin.
+    Tek,
+    /// `r`: a shaker.
+    Shaker,
+    /// `c`: a soft cymbal, to open a section.
+    Cymbal,
+}
+
+impl Drum {
+    pub const ALL: [(char, Drum); 7] = [
+        ('k', Drum::Kick),
+        ('s', Drum::Snare),
+        ('h', Drum::Hat),
+        ('d', Drum::Dum),
+        ('t', Drum::Tek),
+        ('r', Drum::Shaker),
+        ('c', Drum::Cymbal),
+    ];
+
+    fn sound(self) -> Sound {
+        let tone = SoundSpec::tone;
+        let swell = |attack, release| Envelope { attack, decay: 0.0, sustain: 1.0, hold: 0.0, release };
+        let noise = |attack, release| tone(Wave::Noise, 22_000.0, swell(attack, release));
+        match self {
+            Drum::Kick => Sound::of(tone(Wave::Sine, 135.0, swell(0.004, 0.18)).slide(43.0).volume(0.7))
+                .and(0.0, noise(0.002, 0.02).band(900.0, 400.0).volume(0.3)),
+            Drum::Snare => Sound::of(noise(0.002, 0.13).band(2_300.0, 1_300.0).volume(0.6))
+                .and(0.0, tone(Wave::Triangle, 200.0, swell(0.002, 0.08)).slide(140.0).volume(0.35)),
+            Drum::Hat => Sound::of(noise(0.002, 0.035).band(6_500.0, 6_500.0).volume(0.24)),
+            Drum::Dum => Sound::of(tone(Wave::Sine, 98.0, swell(0.005, 0.3)).slide(58.0).volume(0.75))
+                .and(0.0, tone(Wave::Triangle, 196.0, swell(0.003, 0.06)).slide(120.0).volume(0.2))
+                .and(0.0, noise(0.003, 0.04).band(500.0, 260.0).volume(0.4)),
+            Drum::Tek => Sound::of(tone(Wave::Triangle, 430.0, swell(0.002, 0.05)).slide(340.0).volume(0.28))
+                .and(0.0, noise(0.002, 0.04).band(2_600.0, 1_900.0).volume(0.4)),
+            Drum::Shaker => Sound::of(noise(0.025, 0.05).band(5_000.0, 5_600.0).volume(0.24)),
+            Drum::Cymbal => Sound::of(noise(0.01, 1.3).band(6_500.0, 4_200.0).volume(0.3)),
+        }
+    }
 }
 
 /// What a step starts.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum What {
-    /// A note, by its MIDI number (`A4` is 69).
-    Note(u8),
-    /// A chord broken into an arpeggio: its root's MIDI number and whether
-    /// it is minor.
-    Chord { root: u8, minor: bool },
-    /// Drums struck together.
-    Drums { kick: bool, snare: bool, hat: bool },
+    /// A note, by its MIDI number (`A4` is 69), and whether it is slid into.
+    Note { midi: u8, slid: bool },
+    /// Drums struck together: a bit for each of [`Drum::ALL`].
+    Drums(u8),
 }
 
-/// A note, chord or drum hit, `steps` long, starting at step `step`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// A note or drum hit, `steps` long, starting at step `step` of its channel.
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Event {
     pub step: usize,
     pub steps: usize,
     pub what: What,
 }
 
-/// A parsed note string: its events and how many steps it lasts.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Sequence {
-    pub events: Vec<Event>,
-    pub steps: usize,
-}
-
-/// A note string that doesn't parse.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ParseError {
-    pub channel: Channel,
-    /// The step the bad token stands at.
-    pub step: usize,
-    pub token: String,
-    pub reason: &'static str,
-}
-
-impl fmt::Display for ParseError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{:?} step {}: `{}` {}", self.channel, self.step, self.token, self.reason)
-    }
-}
-
-/// A song that can't be rendered.
+/// A song that can't be played, and why.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SongError(pub String);
 
@@ -89,23 +137,14 @@ impl fmt::Display for SongError {
     }
 }
 
-impl From<ParseError> for SongError {
-    fn from(error: ParseError) -> Self {
-        SongError(error.to_string())
-    }
-}
-
 /// The steps of a note string, bars skipped.
 fn steps(text: &str) -> impl Iterator<Item = &str> {
     text.split_whitespace().filter(|token| *token != "|")
 }
 
-/// The MIDI number of a note such as `C4`, `F#3` or `Bb2`, and what is left
-/// after it.
-fn note(token: &str) -> Option<(u8, &str)> {
-    let mut chars = token.char_indices().peekable();
-    let (_, letter) = chars.next()?;
-    let semitone: i32 = match letter {
+/// The pitch class (`C` is 0) a token starts with, and what is left of it.
+fn pitch_class(token: &str) -> Option<(i32, &str)> {
+    let semitone = match token.chars().next()? {
         'C' => 0,
         'D' => 2,
         'E' => 4,
@@ -115,73 +154,161 @@ fn note(token: &str) -> Option<(u8, &str)> {
         'B' => 11,
         _ => return None,
     };
-    let accidental = match chars.peek() {
-        Some((_, '#')) => 1,
-        Some((_, 'b')) => -1,
-        _ => 0,
-    };
-    if accidental != 0 {
-        chars.next();
-    }
-    let (at, octave) = chars.next()?;
-    let octave = octave.to_digit(10)? as i32;
-    let midi = 12 * (octave + 1) + semitone + accidental;
-    let midi = u8::try_from(midi).ok().filter(|midi| *midi <= 127)?;
-    Some((midi, &token[at + 1..]))
+    let rest = &token[1..];
+    Some(if let Some(rest) = rest.strip_prefix('#') {
+        (semitone + 1, rest)
+    } else if let Some(rest) = rest.strip_prefix('b') {
+        (semitone - 1, rest)
+    } else {
+        (semitone, rest)
+    })
 }
 
-/// Parses `text` as `channel`'s note string.
-pub fn parse(channel: Channel, text: &str) -> Result<Sequence, ParseError> {
-    let mut sequence = Sequence::default();
+/// The MIDI number of a note such as `C4`, `F#3` or `Bb2`, and what is left
+/// after it.
+fn note(token: &str) -> Option<(u8, &str)> {
+    let (semitone, rest) = pitch_class(token)?;
+    let octave = rest.chars().next()?.to_digit(10)? as i32;
+    let midi = u8::try_from(12 * (octave + 1) + semitone).ok().filter(|midi| *midi <= 127)?;
+    Some((midi, &rest[1..]))
+}
+
+/// The chord of the moment.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Chord {
+    /// The root's pitch class, `0..12`.
+    pub root: u8,
+    pub minor: bool,
+}
+
+impl Chord {
+    fn parse(token: &str) -> Option<Chord> {
+        let (semitone, rest) = pitch_class(token)?;
+        let minor = match rest {
+            "" => false,
+            "m" => true,
+            _ => return None,
+        };
+        Some(Chord { root: semitone.rem_euclid(12) as u8, minor })
+    }
+
+    /// The MIDI number of chord tone `degree`, the root lying within an
+    /// octave above `low`.
+    fn tone(self, degree: &str, low: u8) -> Option<u8> {
+        let third = if self.minor { 3 } else { 4 };
+        let above = match degree {
+            "1" => 0,
+            "3" => third,
+            "5" => 7,
+            "7" => 10,
+            "8" => 12,
+            "10" => 12 + third,
+            "12" => 19,
+            _ => return None,
+        };
+        Some(low + (self.root as i32 - low as i32).rem_euclid(12) as u8 + above)
+    }
+}
+
+/// The chord at each step of a section, from its `chords`.
+pub fn chords(text: &str, bar: usize) -> Result<Vec<Chord>, SongError> {
+    let mut out = Vec::new();
+    for token in steps(text) {
+        let parsed: Option<Vec<Chord>> = token.split('/').map(Chord::parse).collect();
+        let parsed = parsed.ok_or_else(|| SongError(format!("`{token}` is not a chord")))?;
+        if !bar.is_multiple_of(parsed.len()) {
+            return Err(SongError(format!("`{token}` does not divide a bar of {bar} steps")));
+        }
+        for chord in &parsed {
+            out.extend(std::iter::repeat_n(*chord, bar / parsed.len()));
+        }
+    }
+    Ok(out)
+}
+
+/// Parses `text` as `channel`'s string over `chords`, `ticks` of its steps
+/// to each of theirs; a figure is repeated to fill the section.
+pub fn parse(
+    channel: Channel,
+    text: &str,
+    chords: &[Chord],
+    ticks: usize,
+    low: u8,
+) -> Result<Vec<Event>, SongError> {
+    let tokens: Vec<&str> = steps(text).collect();
+    let length = chords.len() * ticks;
+    let mut events: Vec<Event> = Vec::new();
+    if tokens.is_empty() {
+        return Ok(events);
+    }
+    if !length.is_multiple_of(tokens.len()) {
+        return Err(SongError(format!(
+            "{channel:?} has {} steps where the section has {length}",
+            tokens.len()
+        )));
+    }
     // Whether the last step started or held something a `-` may hold.
     let mut holding = false;
-    for (step, token) in steps(text).enumerate() {
-        let error = |reason| ParseError { channel, step, token: token.to_owned(), reason };
-        sequence.steps = step + 1;
+    for step in 0..length {
+        let token = tokens[step % tokens.len()];
+        let error = |reason| Err(SongError(format!("{channel:?} step {step}: `{token}` {reason}")));
         let what = match token {
             "." => {
                 holding = false;
                 continue;
             }
+            "-" if channel == Channel::Drums => return error("holds nothing: drums ring by themselves"),
             "-" => {
-                if channel == Channel::Drums {
-                    return Err(error("holds nothing: drums ring by themselves"));
-                }
-                match sequence.events.last_mut() {
+                match events.last_mut() {
                     Some(event) if holding => event.steps += 1,
-                    _ => return Err(error("holds nothing: it follows a rest or starts the string")),
+                    _ => return error("holds nothing: it follows a rest or starts the string"),
                 }
                 continue;
             }
             _ if channel == Channel::Drums => {
-                let has = |hit| token.contains(hit);
-                if !token.chars().all(|hit| matches!(hit, 'k' | 's' | 'h')) {
-                    return Err(error("is not a drum hit (k, s, h)"));
+                let mut hits = 0;
+                for letter in token.chars() {
+                    match Drum::ALL.iter().position(|(drum, _)| *drum == letter) {
+                        Some(index) => hits |= 1 << index,
+                        None => return error("is not a drum hit"),
+                    }
                 }
-                What::Drums { kick: has('k'), snare: has('s'), hat: has('h') }
+                What::Drums(hits)
             }
             _ => {
-                let Some((midi, rest)) = note(token) else {
-                    return Err(error("is not a note (such as C4, F#3 or Bb2)"));
-                };
-                match (channel, rest) {
-                    (Channel::Arp, "") => What::Chord { root: midi, minor: false },
-                    (Channel::Arp, "m") => What::Chord { root: midi, minor: true },
-                    (_, "") => What::Note(midi),
-                    _ => return Err(error("has something after the note")),
+                if let Some(midi) = chords[step / ticks].tone(token, low) {
+                    What::Note { midi, slid: false }
+                } else {
+                    match note(token) {
+                        Some((midi, "")) => What::Note { midi, slid: false },
+                        Some((midi, "~")) => What::Note { midi, slid: true },
+                        _ => return error("is neither a note (such as C4, F#3 or Bb2~) nor a chord tone"),
+                    }
                 }
             }
         };
         holding = channel != Channel::Drums;
-        sequence.events.push(Event { step, steps: 1, what });
+        events.push(Event { step, steps: 1, what });
     }
-    Ok(sequence)
+    Ok(events)
+}
+
+/// What makes an instrument's sound.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Tone {
+    Wave(Wave),
+    /// A plucked string: `ring` is about how many seconds a middle note
+    /// rings, `soft` how dull it is, `0..=0.5`.
+    Pluck {
+        ring: f32,
+        soft: f32,
+    },
 }
 
 /// How a channel's notes sound.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Instrument {
-    pub wave: Wave,
+    pub tone: Tone,
     pub attack: f32,
     pub decay: f32,
     /// Level held after the decay, `0..=1`.
@@ -191,9 +318,19 @@ pub struct Instrument {
     /// Share of its length a note sounds before it lets go, so repeated
     /// notes stay apart.
     pub gate: f32,
-    /// Vibrato depth as a share of the pitch, and its rate in Hz.
+    /// Vibrato depth as a share of the pitch, and its rate in Hz. It sets in
+    /// once a note has been held for a moment.
     pub vibrato: (f32, f32),
+    /// A second voice this share of the pitch away, beating against the
+    /// first as two strings or two pipes do; 0 for none.
+    pub detune: f32,
+    /// How much breath is heard round the note, `0..=1`.
+    pub breath: f32,
     pub lowpass: Option<f32>,
+    /// How much of it the echo and the room take up.
+    pub space: f32,
+    /// The lowest MIDI note chord tones are laid on.
+    pub low: u8,
     pub volume: f32,
 }
 
@@ -201,15 +338,32 @@ impl Instrument {
     /// A plain voice: `wave` at `volume`, a quick attack and a short fade.
     pub const fn new(wave: Wave, volume: f32) -> Instrument {
         Instrument {
-            wave,
-            attack: 0.005,
-            decay: 0.05,
+            tone: Tone::Wave(wave),
+            attack: 0.008,
+            decay: 0.1,
             sustain: 0.7,
-            release: 0.06,
+            release: 0.08,
             gate: 0.9,
             vibrato: (0.0, 0.0),
+            detune: 0.0,
+            breath: 0.0,
             lowpass: None,
+            space: 0.3,
+            low: 48,
             volume,
+        }
+    }
+
+    /// A plucked string (see [`Tone::Pluck`]).
+    pub const fn pluck(ring: f32, soft: f32, volume: f32) -> Instrument {
+        Instrument {
+            tone: Tone::Pluck { ring, soft },
+            attack: 0.0,
+            decay: 0.0,
+            sustain: 1.0,
+            release: 0.12,
+            gate: 1.0,
+            ..Instrument::new(Wave::Sine, volume)
         }
     }
 
@@ -225,106 +379,74 @@ impl Instrument {
         Instrument { vibrato: (depth, hz), ..self }
     }
 
+    pub const fn detune(self, share: f32) -> Instrument {
+        Instrument { detune: share, ..self }
+    }
+
+    pub const fn breath(self, breath: f32) -> Instrument {
+        Instrument { breath, ..self }
+    }
+
     pub const fn lowpass(self, hz: f32) -> Instrument {
         Instrument { lowpass: Some(hz), ..self }
     }
 
-    /// The synth voice for a note at `hz`, `seconds` long.
-    fn voice(&self, hz: f32, seconds: f32) -> SoundSpec {
-        let envelope = Envelope {
-            attack: self.attack,
-            decay: self.decay,
-            sustain: self.sustain,
-            hold: (seconds * self.gate - self.attack - self.decay).max(0.0),
-            release: self.release,
-        };
-        let mut spec = SoundSpec::tone(self.wave, hz, envelope)
-            .vibrato(self.vibrato.0, self.vibrato.1)
-            .volume(self.volume);
-        if let Some(cutoff) = self.lowpass {
-            spec = spec.lowpass(cutoff);
-        }
-        spec
+    pub const fn space(self, space: f32) -> Instrument {
+        Instrument { space, ..self }
+    }
+
+    pub const fn low(self, midi: u8) -> Instrument {
+        Instrument { low: midi, ..self }
     }
 }
 
 /// The players of one layer: an instrument for each pitched channel, and
-/// how loud the drum kit plays.
+/// how loud the drums play.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Band {
     pub lead: Instrument,
+    pub second: Instrument,
     pub bass: Instrument,
     pub arp: Instrument,
     pub drums: f32,
 }
 
-/// A stretch of a layer: one note string per channel, all as long as each
-/// other. An empty string rests for the part.
+/// What the fight layer plays over a section.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Part {
+pub struct Fight {
+    pub second: &'static str,
+    pub bass: &'static str,
+    pub drums: &'static str,
+    /// Takes the place of the drums' last steps.
+    pub fill: &'static str,
+}
+
+/// A stretch of a song (see the module's notes).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Section {
+    pub chords: &'static str,
     pub lead: &'static str,
+    pub second: &'static str,
     pub bass: &'static str,
     pub arp: &'static str,
     pub drums: &'static str,
+    /// Takes the place of the drums' last steps.
+    pub fill: &'static str,
+    pub fight: Fight,
 }
 
-impl Part {
-    /// Every channel resting; fill in the ones that play.
-    pub const REST: Part = Part { lead: "", bass: "", arp: "", drums: "" };
-
-    fn channel(&self, channel: Channel) -> &'static str {
-        match channel {
-            Channel::Lead => self.lead,
-            Channel::Bass => self.bass,
-            Channel::Arp => self.arp,
-            Channel::Drums => self.drums,
-        }
-    }
-}
-
-/// The parts of one layer, played in order, and who plays them.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Layer {
-    pub band: Band,
-    pub parts: &'static [Part],
-}
-
-impl Layer {
-    /// Each channel's whole note string, parsed. A `-` may hold a note over
-    /// from one part into the next.
-    pub fn sequences(&self) -> Result<[Sequence; 4], SongError> {
-        let mut texts: [String; 4] = Default::default();
-        for (index, part) in self.parts.iter().enumerate() {
-            let lengths = Channel::ALL.map(|channel| steps(part.channel(channel)).count());
-            let length = lengths.into_iter().max().unwrap_or(0);
-            if length == 0 {
-                return Err(SongError(format!("part {index} is empty")));
-            }
-            for (slot, channel) in Channel::ALL.into_iter().enumerate() {
-                let text = &mut texts[slot];
-                text.push(' ');
-                match lengths[slot] {
-                    0 => text.push_str(&" .".repeat(length)),
-                    n if n == length => text.push_str(part.channel(channel)),
-                    n => {
-                        return Err(SongError(format!(
-                            "part {index}: {channel:?} has {n} steps where the part has {length}"
-                        )));
-                    }
-                }
-            }
-        }
-        let mut sequences: [Sequence; 4] = Default::default();
-        for (slot, channel) in Channel::ALL.into_iter().enumerate() {
-            sequences[slot] = parse(channel, &texts[slot])?;
-        }
-        Ok(sequences)
-    }
-
-    /// How many steps the layer lasts.
-    pub fn steps(&self) -> Result<usize, SongError> {
-        Ok(self.sequences()?[0].steps)
-    }
+impl Section {
+    /// Everyone resting; fill in the ones that play.
+    pub const REST: Section = Section {
+        chords: "",
+        lead: "",
+        second: "",
+        bass: "",
+        arp: "",
+        drums: "",
+        fill: "",
+        fight: Fight { second: "", bass: "", drums: "", fill: "" },
+    };
 }
 
 /// A piece of music.
@@ -333,21 +455,21 @@ pub struct Song {
     pub bpm: f32,
     /// Steps per beat: 2 makes each step an eighth note, 4 a sixteenth.
     pub steps_per_beat: u32,
-    /// Chord tones per step on the arpeggio channel.
-    pub arp_ticks: u32,
-    /// A loop (screens and realms) or played once (stingers).
+    /// Steps in a bar.
+    pub bar: usize,
+    /// The arpeggio's steps to each of the others'.
+    pub arp_ticks: usize,
+    /// How late every other step comes, as a share of a step.
+    pub swing: f32,
+    /// How many steps later the echo answers.
+    pub echo_steps: f32,
+    /// Goes on for ever (screens and realms) or is played once (stingers).
     pub looping: bool,
-    pub calm: Layer,
-    /// Extra parts faded in while the fight is fierce; as long as `calm`.
-    pub combat: Option<Layer>,
-}
-
-/// A rendered song: mono 16-bit samples for each layer.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Rendered {
-    pub calm: Vec<i16>,
-    pub combat: Option<Vec<i16>>,
-    pub looping: bool,
+    pub band: Band,
+    /// The fight layer's players, if it has one; its lead and arpeggio rest.
+    pub fight: Option<Band>,
+    pub sections: &'static [Section],
+    pub forms: &'static [&'static str],
 }
 
 /// The pitch of MIDI note `midi`, in Hz.
@@ -355,157 +477,172 @@ pub fn hz(midi: u8) -> f32 {
     440.0 * 2f32.powf((midi as f32 - 69.0) / 12.0)
 }
 
-/// Every layer is mixed down by this much, so a calm layer, its combat
-/// layer and the effects on top of them don't clip.
-const MIX: f32 = 0.5;
-
-/// The order an arpeggio walks a chord in: root, third, fifth, octave and
-/// back down; the third is filled in by the chord.
-const ARP_WALK: [u8; 6] = [0, 255, 7, 12, 7, 255];
-
-/// The drum kit: a thumping kick, a noisy snare and a ticking hat.
-fn kit(rate: f32) -> [Vec<f32>; 3] {
-    let tone = SoundSpec::tone;
-    let kick = Sound::of(tone(Wave::Sine, 150.0, Envelope::blip(0.16)).slide(42.0).volume(0.65))
-        .and(0.0, tone(Wave::Noise, 1_800.0, Envelope::blip(0.012)).volume(0.2));
-    let snare = Sound::of(tone(Wave::Noise, 5_000.0, Envelope::blip(0.13)).slide(2_000.0).volume(0.45))
-        .and(0.0, tone(Wave::Triangle, 210.0, Envelope::blip(0.07)).slide(140.0).volume(0.4));
-    let hat = Sound::of(tone(Wave::Noise, 11_000.0, Envelope::blip(0.035)).volume(0.2));
-    [render_mix(&kick, rate), render_mix(&snare, rate), render_mix(&hat, rate)]
+/// How a section is played this time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Turn {
+    pub section: usize,
+    /// The lead and the second voice trade instruments.
+    pub swapped: bool,
+    /// The drums rest.
+    pub undrummed: bool,
+    /// The lead rests.
+    pub tuneless: bool,
 }
 
-/// A layer being mixed: voices are added at their start, `passes` times
-/// in a row, or wrapped round into one pass.
-struct Mix {
-    out: Vec<f32>,
-    length: usize,
-    passes: usize,
-    wrap: bool,
+fn form(text: &str, sections: usize) -> Result<Vec<Turn>, SongError> {
+    text.split_whitespace()
+        .map(|token| {
+            let bad = || SongError(format!("form `{text}`: `{token}` is not a section"));
+            let letter = token.bytes().next().ok_or_else(bad)?;
+            let section = letter.checked_sub(b'A').map(usize::from).filter(|at| *at < sections);
+            let mut turn =
+                Turn { section: section.ok_or_else(bad)?, swapped: false, undrummed: false, tuneless: false };
+            for how in token[1..].chars() {
+                match how {
+                    '\'' => turn.swapped = true,
+                    '-' => turn.undrummed = true,
+                    '*' => turn.tuneless = true,
+                    _ => return Err(bad()),
+                }
+            }
+            Ok(turn)
+        })
+        .collect()
 }
 
-impl Mix {
-    fn place(&mut self, start: usize, voice: &[f32]) {
-        if self.wrap {
-            for (i, sample) in voice.iter().enumerate() {
-                self.out[(start + i) % self.length] += sample;
-            }
-            return;
-        }
-        for pass in 0..self.passes {
-            let start = start + pass * self.length;
-            if self.out.len() < start + voice.len() {
-                self.out.resize(start + voice.len(), 0.0);
-            }
-            for (slot, sample) in self.out[start..].iter_mut().zip(voice) {
-                *slot += sample;
-            }
-        }
-    }
+/// An [`Event`] placed in time.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Cue {
+    /// Samples from the section's start.
+    pub at: usize,
+    /// How long it is held, in samples.
+    pub samples: usize,
+    pub channel: Channel,
+    pub what: What,
+    /// How heavily it falls: the bar's first step the most.
+    pub weight: f32,
+}
+
+/// One layer of a section, in the order it is played.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub(crate) struct Cues(pub Vec<Cue>);
+
+/// A song parsed and timed for one sample rate, ready to be performed.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Score {
+    pub song: Song,
+    pub sample_rate: u32,
+    pub(crate) forms: Vec<Vec<Turn>>,
+    /// Each section's calm and fight cues, and its length in samples.
+    pub(crate) sections: Vec<([Cues; 2], usize)>,
+    /// The sound of each of [`Drum::ALL`].
+    pub(crate) kit: Vec<Vec<f32>>,
 }
 
 impl Song {
-    /// Samples in one step at `sample_rate`; a whole number, so the loop
-    /// lands exactly on its start.
+    /// Samples in one step at `sample_rate`; a whole number, so both layers
+    /// stay together.
     pub fn samples_per_step(&self, sample_rate: u32) -> usize {
         (sample_rate as f32 * 60.0 / (self.bpm * self.steps_per_beat as f32)).round() as usize
     }
 
-    /// Samples in one pass of the song (tails left out).
-    pub fn length(&self, sample_rate: u32) -> Result<usize, SongError> {
-        Ok(self.calm.steps()? * self.samples_per_step(sample_rate))
-    }
-
-    /// Renders both layers. A looping song is exactly [`Song::length`]
-    /// long, notes still ringing at its end carried round to its start;
-    /// a stinger keeps its tail.
-    pub fn render(&self, sample_rate: u32) -> Result<Rendered, SongError> {
-        let calm = self.render_layer(&self.calm, sample_rate, 1, self.looping)?;
-        let combat = match &self.combat {
-            Some(layer) => {
-                let (calm_steps, combat_steps) = (self.calm.steps()?, layer.steps()?);
-                if combat_steps != calm_steps {
-                    return Err(SongError(format!(
-                        "the combat layer lasts {combat_steps} steps, the calm one {calm_steps}"
-                    )));
-                }
-                Some(to_pcm(self.render_layer(layer, sample_rate, 1, self.looping)?))
-            }
-            None => None,
-        };
-        Ok(Rendered { calm: to_pcm(calm), combat, looping: self.looping })
-    }
-
-    /// `layer` as floats, played `passes` times in a row; with `wrap` into
-    /// one pass's length, whatever rings past its end added to its start.
-    pub(crate) fn render_layer(
-        &self,
-        layer: &Layer,
-        sample_rate: u32,
-        passes: usize,
-        wrap: bool,
-    ) -> Result<Vec<f32>, SongError> {
-        let rate = sample_rate as f32;
+    /// Parses the song and times it at `sample_rate`.
+    pub fn score(&self, sample_rate: u32) -> Result<Score, SongError> {
         let step = self.samples_per_step(sample_rate);
-        let ticks = self.arp_ticks.max(1) as usize;
-        let tick = step / ticks;
-        let [lead, bass, arp, drums] = layer.sequences()?;
-        let length = lead.steps * step;
-        let mut mix = Mix { out: vec![0.0; length * if wrap { 1 } else { passes }], length, passes, wrap };
+        let mut sections = Vec::new();
+        for (index, section) in self.sections.iter().enumerate() {
+            let letter = (b'A' + index as u8) as char;
+            let named = |error: SongError| SongError(format!("section {letter}: {error}"));
+            let chords = chords(section.chords, self.bar).map_err(named)?;
+            if chords.is_empty() {
+                return Err(named(SongError("has no chords".into())));
+            }
+            let calm = [
+                (Channel::Lead, section.lead, self.band.lead.low),
+                (Channel::Second, section.second, self.band.second.low),
+                (Channel::Bass, section.bass, self.band.bass.low),
+                (Channel::Arp, section.arp, self.band.arp.low),
+            ];
+            let calm = self.cues(&chords, &calm, (section.drums, section.fill), step).map_err(named)?;
+            let fight = match &self.fight {
+                Some(band) => {
+                    let voices = [
+                        (Channel::Second, section.fight.second, band.second.low),
+                        (Channel::Bass, section.fight.bass, band.bass.low),
+                    ];
+                    self.cues(&chords, &voices, (section.fight.drums, section.fight.fill), step)
+                        .map_err(named)?
+                }
+                None => Cues::default(),
+            };
+            sections.push(([calm, fight], chords.len() * step));
+        }
+        let forms: Vec<Vec<Turn>> =
+            self.forms.iter().map(|text| form(text, sections.len())).collect::<Result<_, _>>()?;
+        if forms.is_empty() || forms.iter().any(Vec::is_empty) {
+            return Err(SongError("a form is empty".into()));
+        }
+        let kit = Drum::ALL.iter().map(|(_, drum)| render_mix(&drum.sound(), sample_rate as f32)).collect();
+        Ok(Score { song: *self, sample_rate, forms, sections, kit })
+    }
 
-        // Notes of the same pitch and length sound the same: render each once.
-        let mut cache: HashMap<(u8, u8, usize), Vec<f32>> = HashMap::new();
-        fn voice<'c>(
-            cache: &'c mut HashMap<(u8, u8, usize), Vec<f32>>,
-            rate: f32,
-            (slot, instrument): (u8, &Instrument),
-            midi: u8,
-            samples: usize,
-        ) -> &'c [f32] {
-            cache
-                .entry((slot, midi, samples))
-                .or_insert_with(|| render_voice(&instrument.voice(hz(midi), samples as f32 / rate), rate, 1))
-        }
-        for (slot, sequence, instrument) in [(0, &lead, &layer.band.lead), (1, &bass, &layer.band.bass)] {
-            for event in &sequence.events {
-                if let What::Note(midi) = event.what {
-                    mix.place(
-                        event.step * step,
-                        voice(&mut cache, rate, (slot, instrument), midi, event.steps * step),
-                    );
-                }
+    fn cues(
+        &self,
+        chords: &[Chord],
+        voices: &[(Channel, &str, u8)],
+        (drums, fill): (&str, &str),
+        step: usize,
+    ) -> Result<Cues, SongError> {
+        let mut cues = Vec::new();
+        let mut add = |channel, ticks: usize, events: Vec<Event>| {
+            for event in events {
+                let tick = event.step;
+                let late = if ticks == 1 && tick % 2 == 1 { (self.swing * step as f32) as usize } else { 0 };
+                let weight = match (tick % (self.bar * ticks), tick % (2 * ticks)) {
+                    (0, _) => 1.0,
+                    (_, 0) => 0.92,
+                    _ => 0.8,
+                };
+                cues.push(Cue {
+                    at: tick * step / ticks + late,
+                    samples: event.steps * step / ticks,
+                    channel,
+                    what: event.what,
+                    weight,
+                });
             }
+        };
+        for &(channel, text, low) in voices {
+            let ticks = if channel == Channel::Arp { self.arp_ticks.max(1) } else { 1 };
+            add(channel, ticks, parse(channel, text, chords, ticks, low)?);
         }
-        for event in &arp.events {
-            if let What::Chord { root, minor } = event.what {
-                let third = if minor { 3 } else { 4 };
-                for at in 0..event.steps * ticks {
-                    let offset = match ARP_WALK[at % ARP_WALK.len()] {
-                        255 => third,
-                        offset => offset,
-                    };
-                    let tone = root.saturating_add(offset).min(127);
-                    mix.place(
-                        event.step * step + at * tick,
-                        voice(&mut cache, rate, (2, &layer.band.arp), tone, tick),
-                    );
-                }
-            }
+        let mut hits = parse(Channel::Drums, drums, chords, 1, 0)?;
+        let filled = steps(fill).count();
+        if filled > 0 {
+            let from = chords
+                .len()
+                .checked_sub(filled)
+                .ok_or_else(|| SongError("the fill is longer than its section".into()))?;
+            hits.retain(|hit| hit.step < from);
+            let last = parse(Channel::Drums, fill, &chords[from..], 1, 0)?;
+            hits.extend(last.into_iter().map(|hit| Event { step: hit.step + from, ..hit }));
         }
-        let kit = kit(rate).map(|hit| hit.into_iter().map(|s| s * layer.band.drums).collect::<Vec<f32>>());
-        for event in &drums.events {
-            if let What::Drums { kick, snare, hat } = event.what {
-                for (struck, samples) in [kick, snare, hat].into_iter().zip(&kit) {
-                    if struck {
-                        mix.place(event.step * step, samples);
-                    }
-                }
-            }
-        }
-        let mut out = mix.out;
-        for sample in &mut out {
-            *sample *= MIX;
-        }
-        Ok(out)
+        add(Channel::Drums, 1, hits);
+        cues.sort_by_key(|cue| cue.at);
+        Ok(Cues(cues))
+    }
+}
+
+impl Score {
+    /// Samples in form number `index`, without the tails of its last notes.
+    pub fn form_length(&self, index: usize) -> usize {
+        self.forms[index].iter().map(|turn| self.sections[turn.section].1).sum()
+    }
+
+    /// Samples until everything has been played and the first form comes
+    /// round again.
+    pub fn length(&self) -> usize {
+        (0..self.forms.len()).map(|index| self.form_length(index)).sum()
     }
 }
 
@@ -513,18 +650,19 @@ impl Song {
 mod tests {
     use super::*;
 
-    fn parsed(channel: Channel, text: &str) -> Vec<(usize, usize, What)> {
-        let sequence = parse(channel, text).unwrap();
-        sequence.events.into_iter().map(|e| (e.step, e.steps, e.what)).collect()
+    const AM: Chord = Chord { root: 9, minor: true };
+    const C: Chord = Chord { root: 0, minor: false };
+
+    fn note_at(step: usize, steps: usize, midi: u8) -> Event {
+        Event { step, steps, what: What::Note { midi, slid: false } }
     }
 
     #[test]
     fn notes_name_their_midi_numbers() {
         assert_eq!(note("A4"), Some((69, "")));
-        assert_eq!(note("C4"), Some((60, "")));
-        assert_eq!(note("C#4"), Some((61, "")));
+        assert_eq!(note("C#4~"), Some((61, "~")));
         assert_eq!(note("Bb2"), Some((46, "")));
-        assert_eq!(note("A2m"), Some((45, "m")));
+        assert_eq!(note("Cb4"), Some((59, "")), "a flat may fall below its octave");
         assert_eq!(note("H4"), None);
         assert_eq!(note("C"), None);
         assert!((hz(69) - 440.0).abs() < 1e-3);
@@ -532,98 +670,41 @@ mod tests {
     }
 
     #[test]
-    fn holds_lengthen_notes_and_rests_and_bars_are_steps_or_nothing() {
-        assert_eq!(
-            parsed(Channel::Lead, "C4 - - . | E4 G4 -"),
-            vec![(0, 3, What::Note(60)), (4, 1, What::Note(64)), (5, 2, What::Note(67))]
-        );
-        assert_eq!(parse(Channel::Lead, "C4 - - . | E4 G4 -").unwrap().steps, 7);
-        assert_eq!(parse(Channel::Bass, ". . . .").unwrap(), Sequence { events: vec![], steps: 4 });
+    fn chords_last_a_bar_or_half_of_one() {
+        assert_eq!(chords("Am C/Am", 4).unwrap(), [AM, AM, AM, AM, C, C, AM, AM]);
+        assert!(chords("Am7", 4).is_err() && chords("Am/C", 3).is_err());
     }
 
     #[test]
-    fn the_arpeggio_takes_chords_and_the_drums_take_hits() {
-        assert_eq!(
-            parsed(Channel::Arp, "C3 - A2m"),
-            vec![
-                (0, 2, What::Chord { root: 48, minor: false }),
-                (2, 1, What::Chord { root: 45, minor: true })
-            ]
-        );
-        assert_eq!(
-            parsed(Channel::Drums, "k . sh"),
-            vec![
-                (0, 1, What::Drums { kick: true, snare: false, hat: false }),
-                (2, 1, What::Drums { kick: false, snare: true, hat: true })
-            ]
-        );
+    fn holds_lengthen_notes_and_figures_repeat() {
+        let parsed = parse(Channel::Lead, "C4 - - . | E4~ G4 - .", &[C; 8], 1, 48).unwrap();
+        let slid = Event { step: 4, steps: 1, what: What::Note { midi: 64, slid: true } };
+        assert_eq!(parsed, [note_at(0, 3, 60), slid, note_at(5, 2, 67)]);
+        // Chord tones follow the chords, from the lowest note up.
+        let chords = [AM, AM, C, C];
+        let bass = parse(Channel::Bass, "1 5", &chords, 1, 40).unwrap();
+        assert_eq!(bass, [note_at(0, 1, 45), note_at(1, 1, 52), note_at(2, 1, 48), note_at(3, 1, 55)]);
+        assert_eq!(parse(Channel::Arp, "1 3 8", &[AM, AM, AM], 2, 57).unwrap()[1], note_at(1, 1, 60));
     }
 
     #[test]
     fn mistakes_are_refused_with_where_they_are() {
-        let refused = |channel, text| parse(channel, text).unwrap_err();
-        assert_eq!(refused(Channel::Lead, "C4 X4").step, 1);
-        assert_eq!(refused(Channel::Lead, "C4 . -").token, "-");
-        assert_eq!(refused(Channel::Lead, "- C4").step, 0);
-        assert_eq!(refused(Channel::Lead, "C4m").token, "C4m", "only chords are minor");
-        assert_eq!(refused(Channel::Drums, "k -").step, 1);
-        assert_eq!(refused(Channel::Drums, "kx").token, "kx");
-        assert!(refused(Channel::Bass, "Q4").reason.contains("not a note"));
-    }
-
-    const BAND: Band = Band {
-        lead: Instrument::new(Wave::Square { duty: 0.5 }, 0.3),
-        bass: Instrument::new(Wave::Triangle, 0.3),
-        arp: Instrument::new(Wave::Square { duty: 0.25 }, 0.1),
-        drums: 0.5,
-    };
-
-    fn song(parts: &'static [Part]) -> Song {
-        Song {
-            bpm: 120.0,
-            steps_per_beat: 2,
-            arp_ticks: 2,
-            looping: true,
-            calm: Layer { band: BAND, parts },
-            combat: None,
-        }
+        let refused = |channel, text| parse(channel, text, &[C; 4], 1, 48).unwrap_err().0;
+        assert!(refused(Channel::Lead, "C4 X4 . .").contains("step 1: `X4`"));
+        assert!(refused(Channel::Lead, "C4 . - .").contains("holds nothing"));
+        assert!(refused(Channel::Lead, "- C4").contains("step 0"));
+        assert!(refused(Channel::Drums, "k -").contains("step 1"));
+        assert!(refused(Channel::Drums, "kx .").contains("`kx`"));
+        assert!(refused(Channel::Bass, "C2 . .").contains("3 steps where the section has 4"));
     }
 
     #[test]
-    fn parts_rest_where_a_channel_is_empty_and_must_agree_on_length() {
-        static PARTS: [Part; 2] = [
-            Part { lead: "C4 - E4 -", ..Part::REST },
-            Part { lead: "- . . .", bass: "C2 - - -", ..Part::REST },
-        ];
-        let [lead, bass, arp, drums] = song(&PARTS).calm.sequences().unwrap();
-        assert_eq!(lead.events[1], Event { step: 2, steps: 3, what: What::Note(64) }, "held over the part");
-        assert_eq!(bass.events, vec![Event { step: 4, steps: 4, what: What::Note(36) }]);
-        assert_eq!((lead.steps, bass.steps, arp.steps, drums.steps), (8, 8, 8, 8));
-
-        static UNEVEN: [Part; 1] = [Part { lead: "C4 - E4 -", bass: "C2 -", ..Part::REST }];
-        assert!(song(&UNEVEN).render(22_050).unwrap_err().0.contains("Bass has 2 steps"));
-    }
-
-    #[test]
-    fn a_loop_lasts_its_steps_exactly() {
-        static PARTS: [Part; 1] =
-            [Part { lead: "C4 - E4 G4", arp: "C3 - - -", drums: "k h s h", ..Part::REST }];
-        let song = song(&PARTS);
-        // 120 bpm in eighths: a step is a quarter of a second.
-        assert_eq!(song.samples_per_step(22_050), 5_513);
-        let rendered = song.render(22_050).unwrap();
-        assert_eq!(rendered.calm.len(), 4 * 5_513);
-        assert_eq!(rendered.calm.len(), song.length(22_050).unwrap());
-    }
-
-    #[test]
-    fn a_note_ringing_past_the_end_comes_round_to_the_start() {
-        // A long release on the last note, and nothing at the start.
-        static PARTS: [Part; 1] = [Part { lead: ". . . C5", ..Part::REST }];
-        let mut song = song(&PARTS);
-        song.calm.band.lead = song.calm.band.lead.shape(0.005, 0.0, 1.0, 0.2);
-        let samples = song.render(22_050).unwrap().calm;
-        let start = samples[..2_000].iter().map(|s| s.unsigned_abs()).max().unwrap();
-        assert!(start > 1_000, "the tail is heard at the start ({start})");
+    fn a_form_says_how_each_section_is_played() {
+        let turns = form("A B'-  C*", 3).unwrap();
+        let plain = Turn { section: 0, swapped: false, undrummed: false, tuneless: false };
+        assert_eq!(turns[0], plain);
+        assert_eq!(turns[1], Turn { section: 1, swapped: true, undrummed: true, ..plain });
+        assert_eq!(turns[2], Turn { section: 2, tuneless: true, ..plain });
+        assert!(form("A D", 3).is_err() && form("A?", 3).is_err());
     }
 }

@@ -157,7 +157,7 @@ end of their logs, and *Share report* sends that text to an app you choose. Read
 - **Vibration** goes through `MainActivity.vibrate` (`src/haptics.rs`).
 - **Play stats** of players who share them go through `MainActivity.sendStats` (`src/analytics.rs`), when the build has the
   repository's `STATS_URL`. They are all the app's internet permission is for.
-- **Sharing** a daily run's result opens the system's share sheet through `MainActivity.share` (`crates/ui/src/share.rs`).
+- **Sharing** a run's result opens the system's share sheet through `MainActivity.share` (`crates/ui/src/share.rs`).
 - **Back** does what Escape does: it pauses a fight and leaves a menu. The manifest turns `enableOnBackInvokedCallback`
   off for it: with a `targetSdk` of 36, Android 16 and later would not send the key.
 - **App ID**: `com.kozragames.alazar`, with `.test` for the test edition and `.debug` for debug APKs. It cannot change
@@ -202,4 +202,21 @@ winit 0.30 does not, so they may not start. Check when Bevy is updated; until th
 do. With a free Apple ID, a tool such as Sideloadly or AltStore signs the `.ipa` for your own phone, for 7 days at a
 time. Builds for others (TestFlight, the App Store) need the paid Apple Developer Program.
 
-**Still missing** (#75): a loading screen, safe areas, vibration, sharing, and the silent switch.
+**Vibration, sharing and web pages** go through `crates/core/src/ios.rs`. iOS has knocks, not lengths: a heavy one for the
+fatal hit, a lighter one for the others.
+
+**The silent switch** needs nothing from us: an app that does not say what its sound is for gets iOS's default (`soloAmbient`),
+which the switch silences. Still to be heard on a phone.
+
+**What Apple wants declared** is in `mobile/ios/PrivacyInfo.xcprivacy`: the play stats, and the reasons for two of the system
+functions it asks about. `scripts/ios-app.sh` fails if the game starts to use another. Keep it in step with
+[store/forms.md](store/forms.md).
+
+**The loading screen** is the web page's: `src/loading.rs` hands `index.html` to a web view over the game, which iOS runs in a
+process of its own, so it moves while the game starts. A change to the scene there shows here by itself.
+
+**The notch.** iOS tells how far the camera cut-out and the round corners reach in; the HUD and what lies along the left and right
+edges of the menus move in by it (`crates/ui/src/notch.rs`). `?notch=62` (`EMBERBOUND_NOTCH=62`) shows it anywhere, as the
+Screenshots workflow does for its phone.
+
+**Still missing** (#75): signing with an upload to TestFlight.

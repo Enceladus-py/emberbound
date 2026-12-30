@@ -485,6 +485,8 @@ pub struct Landing {
     /// count.
     pub gold: u64,
     pub streak: u32,
+    /// What it did for the day's missions.
+    pub missions: crate::daily::Tally,
 }
 
 #[cfg(test)]
