@@ -13,16 +13,16 @@
         // Boss 1 falls, and the hero goes where it fell.
         Heal, SpawnHorde(count: 60), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 20), Heal,
         SpawnHorde(count: 60), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 10), SmiteDragon,
-        Wait(ticks: 1), Teleport(pos: (150.5, -150.5)), Heal, Wait(ticks: 120), Heal,
+        Wait(ticks: 1), Teleport(pos: (-199.5, -73.0)), Heal, Wait(ticks: 120), Heal,
         // Boss 2 falls, and the hero goes where it fell.
         Heal, SpawnHorde(count: 60), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 20), Heal,
         SpawnHorde(count: 60), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 10), SmiteDragon,
-        Wait(ticks: 1), Teleport(pos: (219.4, -317.3)), Heal, Wait(ticks: 120), Heal,
+        Wait(ticks: 1), Teleport(pos: (-351.4, -200.5)), Heal, Wait(ticks: 120), Heal,
         // Boss 3 falls, and the hero goes where it fell.
         Heal, SpawnHorde(count: 60), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 20), Heal,
         SpawnHorde(count: 60), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 10),
         SpawnHorde(count: 60), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 20), Heal, SmiteDragon,
-        Wait(ticks: 1), Teleport(pos: (157.9, -511.3)), Heal, Wait(ticks: 120), Heal,
+        Wait(ticks: 1), Teleport(pos: (-528.3, -184.8)), Heal, Wait(ticks: 120), Heal,
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
