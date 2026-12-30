@@ -618,6 +618,11 @@ mod tests {
         app
     }
 
+    /// Rime belongs to the player, in builds without `unlocked` too.
+    fn own_rime(app: &mut App) {
+        app.world_mut().resource_mut::<PlayerProfile>().unlocked_dragons.insert(DragonId::Rime);
+    }
+
     fn part(app: &mut App, wanted: Part) -> Entity {
         let mut parts = app.world_mut().query::<(Entity, &Part)>();
         parts.iter(app.world()).find(|(_, part)| **part == wanted).map(|(entity, _)| entity).unwrap()
@@ -717,6 +722,7 @@ mod tests {
     #[test]
     fn rime_can_be_picked() {
         let mut app = app();
+        own_rime(&mut app);
         press(&mut app, Part::Dragons, 1);
         assert_eq!(on_show(&app), DragonId::Rime);
         let queue: Vec<Command> = app.world().resource::<CommandQueue>().iter().copied().collect();
@@ -809,6 +815,7 @@ mod tests {
     fn opened_by_the_dragon_keeper_it_picks_a_dragon_and_returns_to_the_camp() {
         for leave in [Part::Next, Part::Back] {
             let mut app = app();
+            own_rime(&mut app);
             app.world_mut().resource_mut::<DragonsReturn>().0 = Some(GameState::Hearth);
             let rime = dragon_index(DragonId::Rime) as i32 - dragon_index(on_show(&app)) as i32;
             press(&mut app, Part::Dragons, rime);

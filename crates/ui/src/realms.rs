@@ -691,6 +691,14 @@ mod tests {
         app
     }
 
+    /// Emberwood's objectives are done, which opens Frostfang in builds
+    /// without `unlocked` too.
+    fn open_frostfang(app: &mut App) {
+        let needed = app.world().resource::<Tuning>().realms.objectives_to_unlock;
+        let mut profile = app.world_mut().resource_mut::<PlayerProfile>();
+        profile.realm_progress.entry(RealmId::Emberwood).or_default().objectives_done = needed;
+    }
+
     fn part(app: &mut App, wanted: Part) -> Entity {
         let mut parts = app.world_mut().query::<(Entity, &Part)>();
         parts.iter(app.world()).find(|(_, part)| **part == wanted).map(|(entity, _)| entity).unwrap()
@@ -761,6 +769,7 @@ mod tests {
         let mut app = app();
         let woods = app.world().resource::<Tuning>().realms.spec(RealmId::Emberwood).clone();
         app.world_mut().resource_mut::<Tuning>().realms.realms.insert(RealmId::Frostfang, woods);
+        open_frostfang(&mut app);
         press(&mut app, Part::Realms, 1);
         assert_eq!(on_show(&app), RealmId::Frostfang);
         assert_eq!(
@@ -868,6 +877,7 @@ mod tests {
     #[test]
     fn buzkar_can_be_picked_and_begun() {
         let mut app = app();
+        open_frostfang(&mut app);
         press(&mut app, Part::Realms, 1);
         assert_eq!(on_show(&app), RealmId::Frostfang);
         let picked = queued(&app);
