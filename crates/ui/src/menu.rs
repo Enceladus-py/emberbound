@@ -38,7 +38,7 @@ pub struct MenuItem {
     pub adjustable: bool,
 }
 
-/// An item was pressed: `step` is +1 for Enter, a click, a tap or right,
+/// An item was pressed: `step` is +1 for Enter (0 on an [`EnterGoesOn`]), a click, a tap or right,
 /// and -1 for left or a click or tap on an adjustable item's [`StepBack`].
 #[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MenuPressed {
@@ -62,7 +62,7 @@ pub struct StepBy(pub i32);
 pub struct MenuRow(pub u32);
 
 /// The item of a [`MenuRow`] that up/down enters the row at (its first
-/// without one).
+/// without one). Of several, the first in order.
 #[derive(Component, Debug, Clone, Copy)]
 pub struct RowEntry;
 
@@ -108,6 +108,7 @@ fn navigate(
     goes_on: Query<(), With<EnterGoesOn>>,
     mut focus: ResMut<MenuFocus>,
     mut pressed: MessageWriter<MenuPressed>,
+    mut cues: MessageWriter<GameCue>,
 ) {
     let Some((current, item, row, _)) = focus.0.and_then(|entity| items.get(entity).ok()) else { return };
     let row = row.copied();
@@ -143,6 +144,8 @@ fn navigate(
         focus.0 = Some(mates[next as usize]);
     } else if intent.confirm && goes_on.contains(current) {
         pressed.write(MenuPressed { item: current, step: 0 });
+        // A press all the same, though it steps nothing.
+        cues.write(GameCue::UiTap);
         let entry = order.iter().find(|(entity, ..)| items.get(*entity).is_ok_and(|(.., entry)| entry));
         focus.0 = Some(entry.unwrap_or(&order[((at + 1) % len) as usize]).0);
     } else if intent.confirm {
@@ -543,15 +546,17 @@ mod tests {
     /// Enter on a hero's card picks that hero; it used to step to the next.
     #[test]
     fn enter_on_a_carousel_keeps_the_card_and_goes_on() {
-        let (mut app, [a, b, _]) = app();
+        let (mut app, [a, b, c]) = app();
         app.world_mut().entity_mut(a).insert(EnterGoesOn);
         app.world_mut().resource_mut::<MenuFocus>().0 = Some(a);
         assert_eq!(press(&mut app, |intent| intent.confirm = true), vec![MenuPressed { item: a, step: 0 }]);
         assert_eq!(focused(&app), Some(b), "on to the next item");
-        app.world_mut().entity_mut(b).insert(RowEntry);
-        app.world_mut().resource_mut::<MenuFocus>().0 = Some(a);
-        press(&mut app, |intent| intent.confirm = true);
-        assert_eq!(focused(&app), Some(b), "or to the button the screen leads to");
+        for (entry, why) in [(c, "to the button the screen leads to"), (b, "the first of two: Unlock")] {
+            app.world_mut().entity_mut(entry).insert(RowEntry);
+            app.world_mut().resource_mut::<MenuFocus>().0 = Some(a);
+            press(&mut app, |intent| intent.confirm = true);
+            assert_eq!(focused(&app), Some(entry), "{why}");
+        }
     }
 
     #[test]

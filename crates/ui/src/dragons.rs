@@ -547,7 +547,8 @@ fn refresh(
     match (locked, find(Part::Unlock), list.single()) {
         (true, None, Ok(list)) => {
             let shown = caption(Part::Unlock, on_show.0, &profile, &tuning, unlock_all, alone, lang);
-            let unlock = commands.spawn(button(Part::Unlock, shown)).id();
+            // Before Next, which would put the owned dragon back.
+            let unlock = commands.spawn((button(Part::Unlock, shown), RowEntry)).id();
             commands.entity(list).insert_children(0, &[unlock]);
         }
         (false, Some(unlock), _) => {

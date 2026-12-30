@@ -784,7 +784,8 @@ fn refresh(
     match (browse.to_unlock(&shop), find(Row::Unlock), list.single()) {
         (Some(_), None, Ok(list)) => {
             let (text, color) = caption(Row::Unlock, *browse, &shop, lang);
-            let unlock = commands.spawn(button(Row::Unlock, text, color)).id();
+            // Before Next, which would put the owned loadout back.
+            let unlock = commands.spawn((button(Row::Unlock, text, color), RowEntry)).id();
             commands.entity(list).insert_children(0, &[unlock]);
         }
         (None, Some(unlock), _) => {

@@ -474,8 +474,7 @@ pub enum Key {
     CreditsThanks,
     /// The setting that brings back the old grid menu.
     SettingSimpleMenu,
-    /// The old Forge's upgrades' names (#64); Greed's names the gold
-    /// share on the end screens.
+    /// The old Forge's upgrades' names (#64).
     ForgeUpgrade(ForgeUpgrade),
     /// A Forge tree node's name (#423).
     ForgeNodeName(ForgeNode),
