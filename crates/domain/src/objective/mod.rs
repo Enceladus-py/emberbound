@@ -376,6 +376,11 @@ impl ObjectiveState {
         self.failed
     }
 
+    /// Neither done nor missed.
+    pub fn is_open(&self) -> bool {
+        !self.is_done() && !self.failed
+    }
+
     /// What it has lying in the world while it is open (a shrine's ring,
     /// every beacon, lit or not, the ember or, once it is carried, its home,
     /// a Cull's ring, a Sprint's stone); nothing once it is done or missed.
@@ -650,6 +655,14 @@ impl Place {
 pub struct RunObjectives(pub Vec<ObjectiveState>);
 
 impl RunObjectives {
+    /// The elite still to be slain, if there is one.
+    pub fn elite_wanted(&self) -> Option<(MonsterKind, EliteTrait)> {
+        self.0.iter().find_map(|state| match state.objective {
+            Objective::Elite { kind, quirk } if !state.is_done() => Some((kind, quirk)),
+            _ => None,
+        })
+    }
+
     /// Moves every objective on by `event`; returns the indices of those it
     /// completed.
     pub fn record(&mut self, event: ObjectiveEvent) -> Vec<usize> {

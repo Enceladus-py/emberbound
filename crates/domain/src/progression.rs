@@ -1053,16 +1053,16 @@ impl HeroStats {
 mod tests {
     use super::*;
 
-    /// Every level early on stops for a kut, later only each fourth
-    /// (#554, #596).
+    /// Every level early on stops for a kut, later only each third
+    /// (#554, #596, #708).
     #[test]
     fn later_levels_offer_fewer_kuts_that_count_more() {
         let picks = Progression::shipped().kut_picks;
         let offered: Vec<u32> = (2..=20).filter(|&level| picks.picks_at(level)).collect();
-        assert_eq!(offered, [2, 3, 4, 8, 12, 16, 20]);
-        assert_eq!((picks.doses_at(4), picks.doses_at(8)), (1, 3));
+        assert_eq!(offered, [2, 3, 4, 5, 8, 11, 14, 17, 20]);
+        assert_eq!((picks.doses_at(5), picks.doses_at(8)), (1, 2));
         assert_eq!(picks.picks(4, 3), 3, "levels 2, 3 and 4 at once");
-        assert_eq!(picks.picks(12, 4), 1, "of 9 to 12 only the 12th");
+        assert_eq!(picks.picks(12, 4), 1, "of 9 to 12 only the 11th");
     }
 
     #[test]

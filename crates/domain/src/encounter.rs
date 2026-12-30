@@ -13,6 +13,8 @@ use crate::tuning::{TuningError, check_numbers};
 
 /// Mixed into the run's seed for the dice that put the bosses in order (#605).
 pub const BOSS_ORDER_SALT: u64 = 0xB055_0E5A_1170_0605;
+/// The same for how much sooner or later each step comes (#708).
+pub const LURE_SALT: u64 = 0xB055_10AE_5EC0_0708;
 
 /// Something the director wants spawned.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -83,6 +85,10 @@ pub struct Pacing {
     /// How bosses grow as the run goes on (left out: they never do).
     #[serde(default)]
     pub bosses: BossGrowth,
+    /// The most seconds a step of the chain comes sooner or later than its
+    /// realm says, drawn for each run (#708; left out: none).
+    #[serde(default)]
+    pub lure_spread: f32,
 }
 
 /// How much tougher bosses are the later they come (#596): `health`
@@ -432,7 +438,10 @@ impl Pacing {
     /// Checks no number is out of range and the stages cover the whole run.
     pub fn validate(&self) -> Result<(), TuningError> {
         let fail = |message: String| Err(TuningError(message));
-        check_numbers("director", &[("first_wave_after", self.first_wave_after, false)])?;
+        check_numbers(
+            "director",
+            &[("first_wave_after", self.first_wave_after, false), ("lure_spread", self.lure_spread, false)],
+        )?;
         if self.gate.kills_to_lure == 0 || self.gate.choose_from == 0 {
             return fail("gate: kills_to_lure and choose_from must be at least 1".into());
         }
@@ -716,6 +725,9 @@ pub struct Director {
     /// The leaders of the chain's steps in this run's own order (#605), with
     /// the share of its listed health each has in its place; empty as listed.
     order: Vec<(BossKind, f32)>,
+    /// How many seconds later (or sooner) than listed each step comes in this
+    /// run (#708); empty as listed.
+    drift: Vec<f32>,
     /// Who comes through the broken gate once the chain has fallen.
     gate: Gate,
     /// The kinds that arrive in groups (packs, swarms), and how many come
@@ -788,6 +800,7 @@ impl Director {
             stages: realm.stages.clone(),
             bosses: realm.bosses.clone(),
             order: Vec::new(),
+            drift: Vec::new(),
             gate: Gate::new(realm, bestiary),
             pacing,
         }
@@ -825,6 +838,14 @@ impl Director {
             .map(|(step, boss)| (boss, health(step.boss) / health(boss)))
             .collect();
         self.put_in_order();
+    }
+
+    /// Lets each step of the chain come up to `lure_spread` seconds sooner or
+    /// later than listed, drawn from `rng`, so no two runs keep the same clock
+    /// (#708). A step listed without a wait keeps none.
+    pub fn vary_lures(&mut self, rng: &mut dyn RandomSource) {
+        let spread = self.pacing.lure_spread;
+        self.drift = self.bosses.iter().map(|_| rng.range(-spread, spread)).collect();
     }
 
     /// The steps whose bosses may change places: one boss each, not the last.
@@ -1072,7 +1093,9 @@ impl Director {
         if self.cleared {
             return self.pacing.gate.seconds;
         }
-        self.bosses.get(self.step).map_or(0.0, |step| step.seconds)
+        let listed = self.bosses.get(self.step).map_or(0.0, |step| step.seconds);
+        let drift = self.drift.get(self.step).copied().unwrap_or(0.0);
+        if listed > 0.0 { (listed + drift).max(0.0) } else { 0.0 }
     }
 
     fn spawn_interval(&self) -> f32 {
@@ -1232,6 +1255,34 @@ mod tests {
             .into_iter()
             .find_map(|o| if let SpawnOrder::Dragon(d) = o { Some(d) } else { None })
             .expect("dragon should be lured")
+    }
+
+    /// The bosses keep no fixed clock from run to run, a reload keeps the
+    /// run's, and a step without a wait still has none (#708).
+    #[test]
+    fn bosses_come_a_little_sooner_or_later_in_each_run() {
+        let (realms, bestiary, pacing) = (Realms::shipped(), Bestiary::shipped(), Pacing::shipped());
+        let mut spec = realms.spec(crate::profile::RealmId::Emberwood).clone();
+        let listed = spec.bosses[0].seconds;
+        let mut rng = TestRng(0x9E37_79B9_7F4A_7C15);
+        let mut waits = Vec::new();
+        for _ in 0..40 {
+            let mut director = Director::new(pacing.clone(), &spec, &bestiary);
+            assert_eq!(director.seconds_needed(), listed);
+            director.vary_lures(&mut rng);
+            let wait = director.seconds_needed();
+            assert!((wait - listed).abs() <= pacing.lure_spread, "{wait}");
+            director.set_pacing(pacing.clone(), &spec, &bestiary);
+            assert_eq!(director.seconds_needed(), wait, "a reload keeps it");
+            waits.push(wait as u32);
+        }
+        waits.sort_unstable();
+        waits.dedup();
+        assert!(waits.len() > 10, "{waits:?}");
+        spec.bosses[0].seconds = 0.0;
+        let mut director = Director::new(pacing, &spec, &bestiary);
+        director.vary_lures(&mut rng);
+        assert_eq!(director.seconds_needed(), 0.0);
     }
 
     #[test]
@@ -1821,6 +1872,7 @@ mod tests {
             Ok(Pacing {
                 breather: Breather::default(),
                 tides: None,
+                lure_spread: 0.0,
                 trials: Trials::default(),
                 bosses: BossGrowth::default(),
                 ..pacing.clone()

@@ -64,7 +64,8 @@
     // kind's. Beaten, it drops an item of gear for sure and pays `gold` when
     // the run ends.
     grudge: (arrives_after: 90.0, health: 8.0, damage: 1.3, size: 1.7, xp: 8.0, gold: 150),
-    // The wild herd (#633; left out, these same numbers): `first` seconds into
+    // The wild herd (#633; left out, these same numbers): `first` seconds (least
+    // and most) into
     // the run, and then every so often (`every`, least and most), a track
     // shows across the field, its middle at most `aside` from the hero and at
     // least the share `open` of it open ground. It is twice `reach` long and
@@ -73,7 +74,7 @@
     // `damage` (the hero), or the share `foes` or `bosses` of their health.
     // What flies is safe, and so is a hero on dragonback. `horses: 0`: none.
     herd: (
-        first: 75.0,
+        first: (50.0, 100.0),
         every: (80.0, 130.0),
         warning: 2.2,
         horses: 15,
@@ -136,6 +137,9 @@
     // `extra` more lesser monsters allowed at once. None while the hero is
     // badly hurt; a boss ends it.
     tides: Some((after: 75.0, every: 95.0, seconds: 22.0, interval: 0.6, extra: 10)),
+    // Each step of a realm's chain may come up to this many seconds sooner or
+    // later than realms.ron says, drawn for each run (#708; left out: 0).
+    lure_spread: 25.0,
     // Bosses are tougher the later they come (#596): they have
     // `health` times their listed health, and each minute of the run gives
     // them this share of their listed health and damage more. After the clear

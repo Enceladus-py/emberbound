@@ -20,7 +20,7 @@ use emberbound_core::{
 };
 use emberbound_domain::hunt::HUNT_SALT;
 use emberbound_domain::lexicon::{Key, text};
-use emberbound_domain::objective::{ObjectiveEvent, ObjectivePlanner, PLANNING_CHUNKS};
+use emberbound_domain::objective::{ObjectiveEvent, ObjectivePlanner, PLANNING_CHUNKS, line};
 use emberbound_domain::world::{TileSource, WorldMap};
 
 /// Mixed into the run's seed for the objectives' own random source.
@@ -165,7 +165,8 @@ pub(crate) fn track_objectives(
 
 /// When a boss falls, the objectives done or missed make way for new ones
 /// (#603), drawn round the hero with dice of their own and from the kinds
-/// that come now.
+/// that come now. Each fall also lets the player trade some still open
+/// (`ObjectiveRules::swaps`, #708), which happens here too.
 pub(crate) fn renew_objectives(
     mut deaths: MessageReader<ActorDied>,
     seed: Res<RunSeed>,
@@ -177,21 +178,52 @@ pub(crate) fn renew_objectives(
     mut stats: ResMut<RunStats>,
     mut announce: MessageWriter<Announce>,
 ) {
+    let asked = stats.objective_swap.filter(|_| stats.objective_swaps > 0);
+    if stats.objective_swap.is_some() {
+        stats.objective_swap = None;
+    }
     let fell = deaths.read().filter(|death| matches!(death.kind, ActorKind::Dragon(_))).count() > 0;
     let over = stats.objectives.0.iter().any(|state| state.is_done() || state.is_failed());
-    let Some(at) = player.single().ok().filter(|_| fell && over) else { return };
+    if fell {
+        stats.objective_swaps += tuning.objectives.swaps;
+    }
+    let lang = language.0;
+    let renews = fell && over;
+    // Where all stay, say that one can be traded.
+    if fell && !over && stats.objective_swaps > 0 && !stats.objectives.0.is_empty() {
+        announce.write(Announce {
+            title: text(lang, Key::SwapObjective).into(),
+            subtitle: text(lang, Key::SwapObjectiveHint).into(),
+        });
+    }
+    let Some(at) = player.single().ok().filter(|_| renews || asked.is_some()) else { return };
     let at = WorldMap::tile_coords(at.translation.x, at.translation.y);
     let monsters = tuning.realms.spec(hero.realm).monsters_at(stats.dragons_slain, stats.elapsed);
     let rules = &tuning.objectives.in_realm(hero.realm);
     // The clock is mixed in, so no two draws are the same.
     let mut rng = GameRng::new(seed.current ^ OBJECTIVE_SALT ^ u64::from(stats.elapsed.to_bits()));
+    if let Some(index) = asked {
+        let list = &mut stats.objectives;
+        let swapped = with_wide_ground(&terrain, Some(at), |ground| {
+            ObjectivePlanner::swap(list, index, rules, &monsters, ground, at, &mut rng)
+        });
+        if swapped {
+            stats.objective_swaps -= 1;
+            announce.write(Announce {
+                title: text(lang, Key::ObjectiveSwapped).into(),
+                subtitle: line(lang, &stats.objectives.0[index]),
+            });
+        }
+    }
+    if !renews {
+        return;
+    }
     let list = &mut stats.objectives;
     let done = with_wide_ground(&terrain, Some(at), |ground| {
         ObjectivePlanner::renew(list, rules, &monsters, ground, at, &mut rng)
     });
     let Some(done) = done else { return };
     stats.objectives_past += done;
-    let lang = language.0;
     announce.write(Announce {
         title: text(lang, Key::NewObjectives).into(),
         subtitle: text(lang, Key::NewObjectivesHint).into(),
@@ -279,6 +311,33 @@ mod tests {
             }
         }
         assert!(placed > 5, "{placed}");
+    }
+
+    /// A boss's fall lets the player trade one open objective, once (#708).
+    #[test]
+    fn a_fallen_boss_lets_one_open_objective_be_traded() {
+        let mut app = crate::headless_app(3);
+        let open = vec![Objective::Keen { count: 500 }, Objective::Embers { amount: 90_000 }];
+        set(&mut app, open);
+        let before = goals(&app);
+        push(&mut app, [Command::SwapObjective { index: 0 }]);
+        app.update();
+        app.update();
+        assert_eq!(goals(&app).0[0].objective, before.0[0].objective, "no boss has fallen yet");
+
+        die(&mut app, ActorKind::Dragon(emberbound_domain::bestiary::BossKind::MossWyrm));
+        app.update();
+        push(&mut app, [Command::SwapObjective { index: 0 }]);
+        app.update();
+        app.update();
+        let after = goals(&app);
+        assert_ne!(after.0[0].objective.kind(), ObjectiveKind::Keen);
+        assert_eq!(after.0[1].objective, before.0[1].objective);
+
+        push(&mut app, [Command::SwapObjective { index: 1 }]);
+        app.update();
+        app.update();
+        assert_eq!(goals(&app).0[1].objective, before.0[1].objective, "one a boss");
     }
 
     #[test]
@@ -554,6 +613,24 @@ mod tests {
                 )
             })
             .collect()
+    }
+
+    /// An elite whose objective was traded away does not hold back the next
+    /// one (#708).
+    #[test]
+    fn an_elite_traded_away_holds_no_other_back() {
+        let mut app = hunting_an_elite(4, MonsterKind::Goblin, EliteTrait::Shielded);
+        app.world_mut().resource_mut::<Tuning>().0.objectives.elite.arrives_after = 0.0;
+        app.update();
+        app.update();
+        assert_eq!(elites(&mut app).len(), 1);
+        set(&mut app, vec![Objective::Elite { kind: MonsterKind::Slime, quirk: EliteTrait::Swift }]);
+        for _ in 0..4 {
+            app.update();
+        }
+        let kinds: Vec<MonsterKind> = elites(&mut app).iter().map(|elite| elite.1).collect();
+        assert_eq!(kinds.len(), 2, "each comes once: {kinds:?}");
+        assert!(kinds.contains(&MonsterKind::Slime), "{kinds:?}");
     }
 
     fn slay(app: &mut App, target: Entity) {

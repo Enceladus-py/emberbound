@@ -9,35 +9,27 @@
 //! run, comes back here too, once a run (`emberbound_domain::grudge`).
 
 use bevy::prelude::*;
-use emberbound_core::{ActorDied, ActorKind, Dragon, Elite, GameRng, GrudgeFoe, RunSeed, RunStats};
-use emberbound_domain::bestiary::MonsterKind;
+use emberbound_core::{ActorDied, ActorKind, Dragon, Elite, GameRng, GrudgeFoe, Monster, RunSeed, RunStats};
 use emberbound_domain::grudge::GRUDGE_SALT;
-use emberbound_domain::objective::{EliteTrait, Objective, RunObjectives};
 
 use crate::director::RunDirector;
 use crate::hero::HeroPos;
 use crate::spawning::{Spawner, actor_transform};
 
-/// The elite the run still has to slay, if it drew one.
-fn wanted(objectives: &RunObjectives) -> Option<(MonsterKind, EliteTrait)> {
-    objectives.0.iter().find_map(|state| match state.objective {
-        Objective::Elite { kind, quirk } if !state.is_done() => Some((kind, quirk)),
-        _ => None,
-    })
-}
-
 /// Brings the run's elite onto the ring once the run has fought for
-/// `arrives_after` seconds, while it is not slain and none is about.
+/// `arrives_after` seconds, while it is not slain nor about. One whose
+/// objective was traded away (#708) stays in the fight, and holds nobody back.
 pub(crate) fn summon_elite(
     director: Res<RunDirector>,
     stats: Res<RunStats>,
-    elites: Query<(), (With<Elite>, Without<GrudgeFoe>)>,
+    elites: Query<(&Monster, &Elite), Without<GrudgeFoe>>,
     hero: HeroPos,
     mut spawner: Spawner,
 ) {
-    let Some((kind, quirk)) = wanted(&stats.objectives) else { return };
+    let Some((kind, quirk)) = stats.objectives.elite_wanted() else { return };
     let rules = spawner.tuning.objectives.elite.clone();
-    if director.elapsed() < rules.arrives_after || !elites.is_empty() {
+    let about = elites.iter().any(|(monster, elite)| (monster.kind, elite.quirk) == (kind, Some(quirk)));
+    if director.elapsed() < rules.arrives_after || about {
         return;
     }
     let spec = rules.spec(&spawner.tuning.bestiary.monster(kind, director.difficulty()), quirk);

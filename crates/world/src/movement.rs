@@ -360,7 +360,7 @@ mod tests {
             app.init_resource::<RunStats>();
             let (rules, mut rng) = (WeatherRules::shipped(), GameRng::new(3));
             let half = rules.lasts / 2.0;
-            for dt in [rules.after, half] {
+            for dt in [rules.after.1, half] {
                 let mut stats = app.world_mut().resource_mut::<RunStats>();
                 stats.weather.step(dt, &rules, realm, None, false, &mut rng);
             }
