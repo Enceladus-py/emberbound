@@ -3,10 +3,10 @@
 // knight, walks up to a spear Warrior who stands still, swinging and healed
 // every second, and falls. Before the shield let part of a blow through, it
 // stood on all of seeds 1-10; now it falls on every one where it gets to him
-// (on 2, 4, 5 and 7 Sazkara's channels keep it away for the 90 s). Every
+// (on 1 and 5 it never comes near in the 90 s). Every
 // weapon against every enemy: `src/checks/unhurt.rs`.
 (
-    seed: 1,
+    seed: 2,
     ticks: 5400,
     loadout: (Warrior, Cinder, Marsh),
     weapon: Spear,

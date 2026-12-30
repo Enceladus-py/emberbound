@@ -22,18 +22,3 @@ jobs:
         with:
           name: probe
           path: probe/
-  before:
-    name: The replay on main
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: main
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo build --profile sim -p emberbound --no-default-features --features unlocked --bin sim
-      - run: ./target/sim/sim --replay scenarios/replays/native_run_27s.ron > replay-main.txt 2>&1 || true
-      - uses: actions/upload-artifact@v4
-        with:
-          name: before
-          path: replay-main.txt
