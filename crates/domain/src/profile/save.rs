@@ -102,6 +102,7 @@ impl Profile {
         lines.push(format!("settings.graphics={}", s.graphics.slug()));
         lines.push(format!("settings.graphics_by={}", s.graphics_set_by.slug()));
         lines.push(format!("settings.hud_size={}", s.hud_size.slug()));
+        lines.push(format!("settings.text_size={}", s.text_size.slug()));
 
         lines.extend(self.forge.to_lines());
 
@@ -367,6 +368,7 @@ impl Profile {
                 set_some(&mut self.settings.graphics_set_by, QualitySetBy::from_slug(value))
             }
             "settings.hud_size" => set_some(&mut self.settings.hud_size, HudSize::from_slug(value)),
+            "settings.text_size" => set_some(&mut self.settings.text_size, TextSize::from_slug(value)),
             "stats.runs" => set(&mut self.stats.runs, value),
             "stats.victories" => set(&mut self.stats.victories, value),
             "stats.kills" => set(&mut self.stats.kills, value),

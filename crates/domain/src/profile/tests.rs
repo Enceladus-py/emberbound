@@ -30,6 +30,7 @@ fn rich_profile() -> Profile {
             graphics: GraphicsQuality::Low,
             graphics_set_by: QualitySetBy::Player,
             hud_size: HudSize::Large,
+            text_size: TextSize::Large,
         },
         stats: LifetimeStats {
             runs: 42,

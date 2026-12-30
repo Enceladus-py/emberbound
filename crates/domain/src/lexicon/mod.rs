@@ -45,7 +45,7 @@ use crate::hunt::{Challenge, Meal, Mix};
 use crate::missions::Deed;
 use crate::objective::{EliteTrait, ObjectiveKind};
 use crate::potions::PotionId;
-use crate::profile::{Bus, DragonId, GraphicsQuality, HeroId, HudSize, RealmId, StickSize};
+use crate::profile::{Bus, DragonId, GraphicsQuality, HeroId, HudSize, RealmId, StickSize, TextSize};
 use crate::roster::{Signature, WeaponId};
 use crate::scrolls::ScrollId;
 use crate::synergy::Synergy;
@@ -248,6 +248,12 @@ pub enum Key {
     TrialOff,
     /// Ember Trial `{0}` picked.
     TrialLevel,
+    /// What it changes: bosses' health up `{0}` percent, the pay `{1}`.
+    TrialHint,
+    /// The trial under the run's clock.
+    HudTrial,
+    /// The end screens' row for it.
+    StatTrial,
     /// The realm on show has no trial open yet: clear it first.
     TrialLocked,
 
@@ -467,6 +473,12 @@ pub enum Key {
     /// How to walk and talk in the camp, on a keyboard and by touch.
     HubHintKeys,
     HubHintTouch,
+    /// The camp's button that starts a run with the last loadout (#710), and
+    /// the same with its key.
+    SetOutAgain,
+    SetOutAgainKey,
+    /// The end screens' way to the camp.
+    ToCamp,
     /// The credits, written in the stars at the camp's cliff (#447): who made
     /// the game, then the thanks under it. Whom they go to is drawn beside them
     /// (`emberbound_pixelart::thanks_name`).
@@ -920,6 +932,8 @@ pub enum Key {
     // HUD size (#66).
     /// The HUD size row on the Settings screen.
     SettingHudSize,
+    SettingTextSize,
+    TextSize(TextSize),
     /// A HUD size: Small, Medium or Large.
     HudSize(HudSize),
     // Run variety: synergies.
@@ -1140,6 +1154,9 @@ impl Key {
             Key::MenuDaily,
             Key::TrialOff,
             Key::TrialLevel,
+            Key::TrialHint,
+            Key::HudTrial,
+            Key::StatTrial,
             Key::TrialLocked,
             Key::DailyNextIn,
             Key::DailyKeepStreak,
@@ -1207,6 +1224,9 @@ impl Key {
             Key::HubOpen,
             Key::HubHintKeys,
             Key::HubHintTouch,
+            Key::SetOutAgain,
+            Key::SetOutAgainKey,
+            Key::ToCamp,
             Key::CreditsAuthor,
             Key::CreditsThanks,
             Key::SettingSimpleMenu,
@@ -1282,6 +1302,7 @@ impl Key {
             Key::LavaFloorFlows,
             Key::HudMoreBosses,
             Key::SettingHudSize,
+            Key::SettingTextSize,
             // Run variety: synergies.
             Key::SynergyAwakens,
             Key::SynergyCompletes,
@@ -1300,6 +1321,7 @@ impl Key {
         keys.extend(StickSize::ALL.map(Key::StickSize));
         keys.extend(GraphicsQuality::ALL.map(Key::GraphicsQuality));
         keys.extend(HudSize::ALL.map(Key::HudSize));
+        keys.extend(TextSize::ALL.map(Key::TextSize));
         keys.extend(Bus::ALL.map(Key::SettingVolume));
         keys.extend(BossKind::ALL.into_iter().flat_map(|k| [DragonName(k), DragonEpithet(k)]));
         keys.extend(MonsterKind::ALL.map(Monster));

@@ -19,7 +19,8 @@
 //! Who and what stands where is `assets/data/hub.ron`
 //! (`emberbound_domain::hub`), the path out of the camp to the cliff and its
 //! torches too (#447); what each opens is [`opens`]. The wallet sits
-//! top right, Settings top left. The Simple menu
+//! top right, Settings top left, with the guide and, once a run is behind the
+//! player, a button that sets out again with the last loadout (#710). The Simple menu
 //! setting shows the old grid menu (`crate::main_menu`) instead. Menus only:
 //! nothing here runs in a run.
 
@@ -47,7 +48,9 @@ use crate::dragons::DragonsReturn;
 use crate::menu::{MenuItem, MenuPressed};
 use crate::potions::PotionsReturn;
 use crate::theme::{self, font};
-use crate::widgets::{DeviceText, hint_backing, label, say, say_with, set_text, text_shadow, ui_icon};
+use crate::widgets::{
+    DeviceText, device_label, hint_backing, label, say, say_with, set_text, text_shadow, ui_icon,
+};
 
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<CampHero>()
@@ -180,6 +183,8 @@ enum Item {
     Sign(usize),
     Talk,
     Settings,
+    /// Starts a run with the last loadout (#710).
+    Again,
     /// Opens the newcomers' guide ([`guide`]).
     Guide,
 }
@@ -515,14 +520,23 @@ fn spawn_camp(
                     Item::Settings,
                     1,
                     ui_icon(&library, UiIcon::Settings, 2.0, theme::PARCHMENT),
-                    say(lang, Key::MenuSettings),
+                    label(say(lang, Key::MenuSettings), font::SMALL, theme::PARCHMENT),
                 ));
                 corner.spawn(pill(
                     Item::Guide,
                     2,
                     ui_icon(&library, UiIcon::Star, 2.0, theme::XP),
-                    guide::caption(lang),
+                    label(guide::caption(lang), font::SMALL, theme::PARCHMENT),
                 ));
+                // Past the first run the loadout is one they played.
+                if profile.stats.runs > 0 {
+                    corner.spawn(pill(
+                        Item::Again,
+                        3,
+                        ui_icon(&library, UiIcon::Play, 2.0, theme::EMBER),
+                        device_label(Key::SetOutAgainKey, Key::SetOutAgain, font::SMALL, theme::PARCHMENT),
+                    ));
+                }
             });
             root.spawn((
                 credits::Chrome,
@@ -673,7 +687,7 @@ fn daily_card(
 }
 
 /// A small button in a corner: an icon and a caption.
-fn pill(item: Item, order: u32, icon: impl Bundle, caption: String) -> impl Bundle {
+fn pill(item: Item, order: u32, icon: impl Bundle, caption: impl Bundle) -> impl Bundle {
     (
         item,
         MenuItem { order, adjustable: false },
@@ -688,7 +702,7 @@ fn pill(item: Item, order: u32, icon: impl Bundle, caption: String) -> impl Bund
         },
         BackgroundColor(theme::PANEL),
         BorderColor::all(theme::PANEL_BORDER),
-        children![icon, label(caption, font::SMALL, theme::PARCHMENT)],
+        children![icon, caption],
     )
 }
 
@@ -802,7 +816,8 @@ fn choose(
     }
     let hub = &tuning.hub;
     let near = hero.near(hub, profile.camp_runs());
-    let mut wants_talk = keys.is_some_and(|keys| keys.just_pressed(KeyCode::KeyE));
+    let mut wants_talk = keys.as_ref().is_some_and(|keys| keys.just_pressed(KeyCode::KeyE));
+    let mut sets_out = profile.stats.runs > 0 && keys.is_some_and(|keys| keys.just_pressed(KeyCode::KeyR));
     for press in pressed.read() {
         match items.get(press.item) {
             Ok(Item::Talk) => wants_talk = true,
@@ -814,9 +829,16 @@ fn choose(
                 }
             }
             Ok(Item::Guide) => guide.show(Some(GuidePage::Topic(Topic::Camp))),
+            Ok(Item::Again) => sets_out = true,
             Ok(Item::Settings) => _ = screens.write(ChangeScreen(GameState::Settings)),
             Err(_) => {}
         }
+    }
+    if sets_out {
+        // The gate's hum, and off.
+        cues.write(voice(NpcId::RealmGate));
+        screens.write(ChangeScreen(GameState::InRun));
+        return;
     }
     if wants_talk {
         let returns = (&mut *potions_return, &mut *dragons_return);
@@ -973,7 +995,7 @@ fn place(
         let (size, foot) = match *item {
             Item::Npc(npc) => (target(npc), hub.spec(npc).map(|spec| spec.at)),
             Item::Sign(index) => (TARGET, hub.signs.get(index).map(|sign| sign.at)),
-            Item::Talk | Item::Settings | Item::Guide => continue,
+            Item::Talk | Item::Settings | Item::Again | Item::Guide => continue,
         };
         let Some(foot) = foot else { continue };
         let size = (size * lens.scale).max(Vec2::splat(TARGET_LEAST));
@@ -1374,6 +1396,36 @@ pub(super) mod tests {
         press(&mut app, Item::Talk);
         press(&mut app, Item::Talk);
         assert_eq!(app.world().resource::<PotionsReturn>().0, GameState::Hearth);
+    }
+
+    /// After a first run one press sets out with the last loadout (#710); a new
+    /// player has no such button, nor does the key do anything.
+    #[test]
+    fn a_returning_player_sets_out_again_at_one_press() {
+        let mut app = app();
+        let mut keys = ButtonInput::<KeyCode>::default();
+        keys.press(KeyCode::KeyR);
+        app.insert_resource(keys);
+        app.update();
+        let has_button = |app: &mut App| {
+            let mut items = app.world_mut().query::<&Item>();
+            items.iter(app.world()).any(|item| *item == Item::Again)
+        };
+        assert!(!has_button(&mut app) && screens(&mut app).is_empty());
+
+        app.insert_resource(ButtonInput::<KeyCode>::default());
+        let mut profile = app.world_mut().resource_mut::<PlayerProfile>();
+        profile.stats.runs = 1;
+        // No question about the play stats stands in the way.
+        profile.settings.analytics_asked = true;
+        for screen in [GameState::Forge, GameState::Hearth] {
+            app.world_mut().resource_mut::<NextState<GameState>>().set(screen);
+            app.update();
+        }
+        assert!(has_button(&mut app));
+        screens(&mut app);
+        press(&mut app, Item::Again);
+        assert_eq!(screens(&mut app), [ChangeScreen(GameState::InRun)]);
     }
 
     /// The camp shows through everyone's and every sign's tap area.

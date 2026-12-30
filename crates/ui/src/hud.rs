@@ -75,7 +75,8 @@ pub(crate) fn plugin(app: &mut App) {
     .add_systems(OnEnter(GameState::InRun), spawn_hud.in_set(RunSetup::Spawn))
     .add_systems(
         Update,
-        (update_vitals, update_run_facts, fade_hint, pulse_vignette).run_if(in_state(GameState::InRun)),
+        (update_vitals, update_run_facts, name_trial, fade_hint, pulse_vignette)
+            .run_if(in_state(GameState::InRun)),
     )
     .add_systems(Update, place_pause_button)
     .add_observer(pause_by_click);
@@ -89,6 +90,8 @@ struct TimeText;
 struct KillsText;
 #[derive(Component)]
 struct DragonsText;
+#[derive(Component)]
+struct TrialText;
 #[derive(Component)]
 struct HintText;
 /// Border ring of the low-health vignette; `strength` scales its opacity.
@@ -268,7 +271,7 @@ fn pause_by_click(
 }
 
 /// The run's clock, and under it its kills and dragons slain, each by its
-/// icon.
+/// icon, and the Ember Trial it is played at, if any (#712).
 fn run_facts(library: &emberbound_core::SpriteLibrary) -> impl Bundle + use<> {
     (
         scrim(Node { padding: UiRect::axes(px(12), px(8)), align_items: AlignItems::FlexEnd, ..column(4.0) }),
@@ -284,6 +287,7 @@ fn run_facts(library: &emberbound_core::SpriteLibrary) -> impl Bundle + use<> {
                     (label("", font::SMALL, theme::EMBER), DragonsText),
                 ],
             ),
+            (label("", font::SMALL, theme::EMBER), TrialText, Node { display: Display::None, ..default() }),
         ],
     )
 }
@@ -356,6 +360,21 @@ fn update_run_facts(
         format!("{}/{}", stats.dragons_slain, chain)
     };
     set_text(&mut dragons, line);
+}
+
+/// Shown only in a run played at one; a resumed run learns its own late.
+fn name_trial(
+    hero: Res<HeroState>,
+    language: Res<Language>,
+    mut texts: Query<(&mut Text, &mut Node), With<TrialText>>,
+) {
+    let display = if hero.trial > 0 { Display::Flex } else { Display::None };
+    for (mut text, mut node) in &mut texts {
+        if node.display != display {
+            node.display = display;
+        }
+        set_text(&mut text, say_with(language.0, Key::HudTrial, &[&hero.trial]));
+    }
 }
 
 /// The hint stays away while the first-run tutorial teaches the same.

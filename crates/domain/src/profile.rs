@@ -25,7 +25,9 @@ mod settings;
 mod tests;
 
 pub use self::save::Unknown;
-pub use self::settings::{Bus, GraphicsQuality, HudSize, QualitySetBy, Settings, StickSize, Volumes};
+pub use self::settings::{
+    Bus, GraphicsQuality, HudSize, QualitySetBy, Settings, StickSize, TextSize, Volumes,
+};
 
 /// While testing (the `unlocked` feature), every hero, weapon, dragon and
 /// realm counts as unlocked whatever the profile says.

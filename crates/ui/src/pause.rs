@@ -16,7 +16,8 @@ use bevy::ecs::schedule::SystemCondition;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 use emberbound_core::{
-    CommandQueue, GameState, Language, MenuInput, PauseCard, PauseScreen, RunPhase, RunStats, SpriteLibrary,
+    CommandQueue, GameState, HeroState, Language, MenuInput, PauseCard, PauseScreen, RunPhase, RunStats,
+    SpriteLibrary,
 };
 use emberbound_domain::command::Command;
 use emberbound_domain::lexicon::Key;
@@ -26,7 +27,7 @@ use emberbound_pixelart::UiIcon;
 use crate::menu::{BUTTON_RADIUS, MenuItem, MenuPressed};
 use crate::theme::{self, font};
 use crate::tutorial::IntroCard;
-use crate::widgets::{DeviceText, label, say, set_text, text_shadow, ui_icon};
+use crate::widgets::{DeviceText, label, say, say_with, set_text, text_shadow, ui_icon};
 
 /// How long Leave run waits for its second press, in seconds.
 const CONFIRM_SECONDS: f32 = 3.0;
@@ -214,6 +215,7 @@ fn spawn_overlay(
     intro: Query<(), With<IntroCard>>,
     screen: Res<PauseScreen>,
     stats: Res<RunStats>,
+    hero: Res<HeroState>,
 ) {
     if *screen != PauseScreen::Card {
         return;
@@ -229,6 +231,10 @@ fn spawn_overlay(
                 label(say(lang, Key::Paused), font::HEADLINE, theme::EMBER),
                 TextShadow { color: theme::FLAME.with_alpha(0.7), ..text_shadow(font::HEADLINE) },
             ));
+            if hero.trial > 0 {
+                let trial = say_with(lang, Key::TrialLevel, &[&hero.trial]);
+                card.spawn(label(trial, font::BODY, theme::EMBER));
+            }
             card.spawn((ResumeButton, button(0, BUTTON_WIDTH))).with_children(|button| {
                 button.spawn(ui_icon(&library, UiIcon::Play, 2.0, theme::EMBER));
                 button.spawn(label(say(lang, Key::Resume), font::TITLE, theme::EMBER));

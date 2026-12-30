@@ -47,7 +47,7 @@ pub(crate) fn plugin(app: &mut App) {
         })
         .add_systems(
             Update,
-            (choose, go_back, refresh, show_realm, carousel::slide_cards, depart)
+            (choose, go_back, refresh, explain_trial, show_realm, carousel::slide_cards, depart)
                 .chain()
                 .run_if(in_state(GameState::Realms)),
         );
@@ -374,7 +374,14 @@ fn open(
             Node { column_gap: px(14), align_items: AlignItems::Center, ..default() },
             children![(button(Part::Begin), RowEntry), button(Part::Trial)],
         ));
+        // With a trial picked, what it changes stands where the keys do.
         screen.spawn((
+            TrialHint,
+            label("", font::SMALL, theme::EMBER),
+            Node { display: Display::None, min_height: px(font::SMALL * LINE_HEIGHT), ..default() },
+        ));
+        screen.spawn((
+            KeysHint,
             label("", font::SMALL, theme::MUTED),
             DeviceText { keyboard: Key::MenuKeys, touch: Some(Key::SwipeHint) },
             Node { min_height: px(font::SMALL * LINE_HEIGHT), ..default() },
@@ -577,6 +584,43 @@ fn show_realm(on_show: Option<Res<OnShow>>, carousel: Option<ResMut<Carousel>>) 
         let index = realm_index(on_show.0);
         if carousel.on_show != index {
             carousel.on_show = index;
+        }
+    }
+}
+
+/// The line under the buttons that says what the picked trial changes (#712).
+#[derive(Component)]
+struct TrialHint;
+
+/// The line there without one: how to move about the screen.
+#[derive(Component)]
+struct KeysHint;
+
+fn explain_trial(
+    on_show: Option<Res<OnShow>>,
+    profile: Res<PlayerProfile>,
+    queue: Res<CommandQueue>,
+    tuning: Res<Tuning>,
+    language: Res<Language>,
+    mut hints: Query<(&mut Text, &mut Node), With<TrialHint>>,
+    mut keys: Query<&mut Node, (With<KeysHint>, Without<TrialHint>)>,
+) {
+    let Some(on_show) = on_show else { return };
+    let trials = &tuning.director.trials;
+    let trial = trial_waiting(&queue, &profile).min(profile.trials_open(on_show.0, trials.most));
+    let shown = |on: bool| if on { Display::Flex } else { Display::None };
+    for (mut text, mut node) in &mut hints {
+        if node.display != shown(trial > 0) {
+            node.display = shown(trial > 0);
+        }
+        if trial > 0 {
+            let (health, pay) = (trials.boss_health_percent_at(trial), trials.gold_percent_at(trial));
+            set_text(&mut text, say_with(language.0, Key::TrialHint, &[&health, &pay]));
+        }
+    }
+    for mut node in &mut keys {
+        if node.display != shown(trial == 0) {
+            node.display = shown(trial == 0);
         }
     }
 }

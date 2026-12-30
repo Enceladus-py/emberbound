@@ -36,6 +36,10 @@ pub mod font {
     pub const TITLE: f32 = 32.0;
     pub const BODY: f32 = 24.0;
     pub const SMALL: f32 = 16.0;
+    /// What [`SMALL`] grows to with Settings' larger small text (#713). Between
+    /// two whole multiples of the em: the next is as large as [`BODY`], which
+    /// the layouts have no room for. Nothing else may use this size.
+    pub const SMALL_GROWN: f32 = 20.0;
 }
 
 /// The game's pixel font (see `emberbound_pixelart::pixel_font_ttf`),

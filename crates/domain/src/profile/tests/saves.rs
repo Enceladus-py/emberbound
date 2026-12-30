@@ -131,6 +131,18 @@ fn a_save_from_before_the_tutorial_skips_it_once_a_run_was_played() {
 }
 
 #[test]
+fn the_text_size_survives_a_save_and_an_old_save_loads_as_normal() {
+    for size in TextSize::ALL {
+        let mut profile = Profile::default();
+        profile.settings.text_size = size;
+        assert_eq!(Profile::from_text(&profile.to_text()).settings.text_size, size);
+    }
+    for text in ["version=1\ngold=120\n", "settings.text_size=huge\n"] {
+        assert_eq!(Profile::from_text(text).settings.text_size, TextSize::Normal, "{text}");
+    }
+}
+
+#[test]
 fn the_hud_size_survives_a_save_and_an_old_save_loads_as_medium() {
     for size in HudSize::ALL {
         let mut profile = Profile::default();
