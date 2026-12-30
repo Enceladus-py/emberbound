@@ -58,18 +58,20 @@ finish() {
 # However this ends: a simulator left running slows the next one.
 trap finish EXIT
 
-# The middle of the screen, which is the same spot however the device is held.
+# The middle of the screen, which is the same spot however the device is held, and a little to either
+# side of it: one of those is below the middle as the game is played, on the tutorial's first button.
 size="$(sips -g pixelWidth -g pixelHeight "$(xcrun simctl io "$device" screenshot "$out/size.png" > /dev/null 2>&1; echo "$out/size.png")")"
 rm "$out/size.png"
 scale=3
 [ "$kind" = iPad ] && scale=2
 x=$(($(echo "$size" | awk '/pixelWidth/ {print $2}') / scale / 2))
 y=$(($(echo "$size" | awk '/pixelHeight/ {print $2}') / scale / 2))
+aside=$((x * 12 / 100))
 # On a busy Mac AXe may lose the simulator. That says nothing of the game, which then plays on untouched.
 taps=yes
-tap() {
+tap() { # how far aside of the middle
     [ "$taps" = yes ] || return 0
-    if ! perl -e 'alarm 90; exec @ARGV' axe tap -x "$x" -y "$y" --udid "$device" > /dev/null; then
+    if ! perl -e 'alarm 90; exec @ARGV' axe tap -x "$((x + $1))" -y "$y" --udid "$device" > /dev/null; then
         taps=no
         echo "::warning::A tap failed, so the rest runs without any ($kind)."
     fi
@@ -78,7 +80,11 @@ tap() {
 step opening 20
 # A new player starts in a run. Tapping the middle picks a boon when one is offered.
 for part in 1 2 3 4 5 6 7 8 9 10 11 12; do
-    tap
+    case $((part % 3)) in
+        1) tap "$aside" ;;
+        2) tap "-$aside" ;;
+        0) tap 0 ;;
+    esac
     step "run-$part" 10
 done
 # Again from the start.

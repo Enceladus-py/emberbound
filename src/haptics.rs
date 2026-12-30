@@ -54,5 +54,11 @@ fn vibrate(ms: u32) {
     emberbound_core::activity::call("vibrate", Some(ms as i32));
 }
 
-#[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+/// iOS knows knocks, not lengths: a heavy one for the fatal hit.
+#[cfg(target_os = "ios")]
+fn vibrate(ms: u32) {
+    emberbound_core::ios::knock(ms >= FATAL_MS);
+}
+
+#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 fn vibrate(_ms: u32) {}

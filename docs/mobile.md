@@ -202,4 +202,14 @@ winit 0.30 does not, so they may not start. Check when Bevy is updated; until th
 do. With a free Apple ID, a tool such as Sideloadly or AltStore signs the `.ipa` for your own phone, for 7 days at a
 time. Builds for others (TestFlight, the App Store) need the paid Apple Developer Program.
 
-**Still missing** (#75): a loading screen, safe areas, vibration, sharing, and the silent switch.
+**Vibration, sharing and web pages** go through `crates/core/src/ios.rs`. iOS has knocks, not lengths: a heavy one for the
+fatal hit, a lighter one for the others.
+
+**The silent switch** needs nothing from us: an app that does not say what its sound is for gets iOS's default (`soloAmbient`),
+which the switch silences. Still to be heard on a phone.
+
+**What Apple wants declared** is in `mobile/ios/PrivacyInfo.xcprivacy`: the play stats, and the reasons for two of the system
+functions it asks about. `scripts/ios-app.sh` fails if the game starts to use another. Keep it in step with
+[store/forms.md](store/forms.md).
+
+**Still missing** (#75): a loading screen, safe areas, and signing with an upload to TestFlight.

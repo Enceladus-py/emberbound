@@ -26,7 +26,7 @@ app="$out/Alaz.app"
 rm -rf "$out"
 mkdir -p "$app"
 cp "${CARGO_TARGET_DIR:-target}/$target/$profile/emberbound" "$app/"
-cp mobile/ios/Info.plist "$app/Info.plist"
+cp mobile/ios/Info.plist mobile/ios/PrivacyInfo.xcprivacy "$app/"
 # As the web version's are: the repository keeps no image files.
 cargo run --locked --quiet -p emberbound_pixelart --example icon -- "$app" ios
 
@@ -35,7 +35,21 @@ plutil -insert CFBundleShortVersionString -string "$version" "$app/Info.plist"
 plutil -insert CFBundleVersion -string "${BUILD:-1}" "$app/Info.plist"
 plutil -insert MinimumOSVersion -string "$IPHONEOS_DEPLOYMENT_TARGET" "$app/Info.plist"
 plutil -insert CFBundleSupportedPlatforms -json "[\"$platform\"]" "$app/Info.plist"
-plutil -lint "$app/Info.plist"
+plutil -lint "$app/Info.plist" "$app/PrivacyInfo.xcprivacy"
+
+# Apple refuses an app that uses one of these without a reason in PrivacyInfo.xcprivacy.
+used="$(nm -u "$app/emberbound")"
+while read -r category functions; do
+    if grep -qE "^ *_($functions)\$" <<< "$used" && ! grep -q "APICategory$category<" "$app/PrivacyInfo.xcprivacy"; then
+        echo "::error::The game uses $category ($functions): give the reason in PrivacyInfo.xcprivacy." >&2
+        exit 1
+    fi
+done <<'END'
+FileTimestamp stat|fstat|fstatat|lstat|getattrlist|getattrlistbulk|fgetattrlist|getattrlistat
+SystemBootTime mach_absolute_time
+DiskSpace statfs|statvfs|fstatfs|fstatvfs
+UserDefaults OBJC_CLASS_\$_NSUserDefaults
+END
 
 if [ "$1" = simulator ]; then
     # The simulator takes a signature made without a certificate; a phone does not.
