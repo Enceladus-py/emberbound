@@ -1,0 +1,54 @@
+// The daily missions: three a day on the camp's board, drawn from what the
+// player has open and counted over all their runs and the camp of that day.
+// Every build embeds this file; `sim --data <dir>` reads `<dir>/missions.ron`
+// instead.
+//
+//   pay: the Dragon Scales of the light, the middling and the hard one. With
+//     the week's streak (`looks.rs`) they are what a day brings.
+//   seasoned: goals that grow reach `times` as far for a player with `runs`
+//     runs or more, and in between for one with fewer.
+//   least_share: a hunt names a monster only if it is at least this share of
+//     an open realm's waves; its goals are that share of the kills given.
+//   deeds: what a mission can ask for, each with its goals as the light, the
+//     middling and the hard mission (0: never that one), and whether they
+//     grow. Those of one run start afresh with each; the rest add up. Runs a
+//     player needs first: `after_runs`.
+(
+    pay: (3, 3, 5),
+    seasoned: (runs: 60, times: 2.0),
+    least_share: 0.08,
+    deeds: {
+        // The fight.
+        Slay: (goals: (150, 300, 600), grows: true),
+        SlayKind: (goals: (200, 350, 600), grows: true),
+        SlayIn: (goals: (100, 200, 400), grows: true),
+        SlayAs: (goals: (100, 200, 400), grows: true),
+        SlayWith: (goals: (100, 200, 400), grows: true),
+        Bosses: (goals: (1, 3, 6), grows: true),
+        BossKind: (goals: (1, 1, 2)),
+        // Skill.
+        Dodges: (goals: (5, 10, 20), grows: true),
+        Crashes: (goals: (10, 25, 50), grows: true),
+        Duets: (goals: (3, 6, 12), grows: true),
+        RunKills: (goals: (100, 200, 350), grows: true),
+        RunLevel: (goals: (6, 9, 13)),
+        RunMinutes: (goals: (3, 6, 9)),
+        RunBosses: (goals: (0, 2, 3), after_runs: 8),
+        // Things to find in a run.
+        Objectives: (goals: (3, 6, 10)),
+        ObjectivesIn: (goals: (2, 4, 7)),
+        Lairs: (goals: (2, 5, 8)),
+        Rides: (goals: (2, 4, 8)),
+        Wishes: (goals: (1, 2, 3)),
+        Merchant: (goals: (0, 100, 250), after_runs: 6),
+        Grudge: (goals: (0, 1, 0)),
+        Shade: (goals: (0, 1, 1)),
+        // Devotion.
+        Minutes: (goals: (8, 15, 25)),
+        MinutesBeside: (goals: (6, 10, 18)),
+        Gold: (goals: (300, 700, 1500), grows: true),
+        Vale: (goals: (15, 30, 50)),
+        Clear: (goals: (0, 0, 1)),
+        Trial: (goals: (0, 0, 1)),
+    },
+)

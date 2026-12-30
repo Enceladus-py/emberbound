@@ -287,14 +287,16 @@ fn garbage_is_a_fresh_profile() {
 }
 
 #[test]
-fn the_daily_pays_scales_and_a_look_survives_a_save() {
-    let run = crate::records::BestRun { dragons_slain: 1, level: 4, kills: 30, elapsed: 90.0, chain: 2 };
+fn missions_pay_scales_and_a_look_survives_a_save() {
+    use crate::missions::{Deed, Deeds, Mission, Subject};
     let mut profile = Profile::default();
-    assert_eq!(profile.record_daily(9, run, 0), (true, crate::looks::DAILY_SCALES));
-    assert_eq!(profile.record_daily(9, run, 0).1, 0, "once a day");
-    // Orders done earn once a day too, each beyond the day's most.
-    assert_eq!(profile.record_daily(9, run, 2).1, 2 * crate::looks::ORDER_SCALES);
-    assert_eq!(profile.record_daily(9, run, 2).1, 0);
+    let mission = |deed, goal, pay| Mission { deed, about: Subject::Any, goal, done: 0, pay };
+    profile.daily.post(9, vec![mission(Deed::Slay, 30, 3), mission(Deed::Vale, 5, 4)]);
+    let run = Deeds { kills: 30, ..Deeds::default() };
+    assert_eq!((profile.record_missions(&run).scales, profile.record_missions(&run).scales), (3, 0));
+    profile.land(&crate::bond::BondRules::shipped(), DragonId::Cinder, 6, 1_000_000);
+    assert_eq!(profile.scales, 7, "a flight counts too");
+    assert_eq!(Profile::from_text(&profile.to_text()).daily, profile.daily);
     profile.scales = 50;
     let mut scales = profile.scales;
     profile.wardrobe.buy(crate::looks::Dye::Frost, &mut scales).unwrap();

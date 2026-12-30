@@ -1,14 +1,12 @@
-//! The daily challenge (`emberbound_domain::daily`): the camp's board or the
-//! simple menu's Daily button ([`StartDaily`]) plays today's run, the same for every player,
-//! and its end is recorded as that day's in the profile (by `session`).
-
-// The plugin is presentation (the menu asks for a daily); the headless sim uses only `commands`.
-#![cfg_attr(not(feature = "presentation"), allow(dead_code))]
+//! The day by the device's clock ([`Today`]), and its missions
+//! (`emberbound_domain::missions`): drawn as the day is first seen outside a
+//! run, from what the player has open then, and kept in the profile. What a
+//! run does for them is counted as it ends (by `session`).
 
 use bevy::prelude::*;
-use emberbound_core::{CommandQueue, DailyRun, GameState, StartDaily};
-use emberbound_domain::command::Command;
-use emberbound_domain::daily::{Daily, day_of};
+use emberbound_core::{GameState, PlayerProfile, Today, Tuning, catching_up};
+use emberbound_domain::daily::day_of;
+use emberbound_domain::hub::NpcId;
 
 pub(crate) struct DailyPlugin;
 
@@ -16,17 +14,19 @@ impl Plugin for DailyPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, keep_today)
             .add_systems(OnEnter(GameState::MainMenu), keep_today)
-            // The camp may stay open past midnight.
-            .add_systems(
-                Update,
-                turn_day.run_if(in_state(GameState::Hearth).or_else(in_state(GameState::EmberVale))),
-            )
+            // The camp and the menus may stay open past midnight, and runs be
+            // played one after another through it.
+            .add_systems(Update, turn_day.run_if(not(in_state(GameState::InRun))))
             .add_systems(OnEnter(GameState::Hearth), keep_today.before(emberbound_core::RunSetup::Reset))
             .add_systems(OnEnter(GameState::EmberVale), keep_today.before(emberbound_core::RunSetup::Reset))
-            // From the camp's board or the main menu, or again from a daily's end screen.
-            .add_systems(Update, start.run_if(not(in_state(GameState::InRun))))
-            // Picking a run by hand plays an ordinary one.
-            .add_systems(OnEnter(GameState::Heroes), forget);
+            // A run ends on the missions it began with, and a run played over
+            // has the profile of when it began.
+            .add_systems(
+                Update,
+                draw_missions
+                    .after(turn_day)
+                    .run_if(not(in_state(GameState::InRun)).and_then(not(catching_up))),
+            );
     }
 }
 
@@ -42,47 +42,19 @@ fn now() -> u64 {
     }
 }
 
-/// The commands that play `daily`: its loadout and seed, then its boons
-/// from the first step on.
-pub(crate) fn commands(daily: &Daily) -> Vec<Command> {
-    let loadout = daily.loadout;
-    let mut list = vec![
-        Command::SetLoadout {
-            hero: loadout.hero,
-            weapon: Some(loadout.weapon),
-            dragon: loadout.dragon,
-            realm: loadout.realm,
-        },
-        Command::StartRun { seed: Some(daily.seed) },
-    ];
-    list.extend(daily.boons.iter().chain(&daily.twist).map(|&boon| Command::GrantBoon { boon }));
-    list
-}
-
-fn start(mut asked: MessageReader<StartDaily>, mut queue: ResMut<CommandQueue>, mut run: ResMut<DailyRun>) {
-    if asked.read().last().is_none() {
-        return;
-    }
-    let today = day_of(now());
-    let daily = Daily::of(today);
-    queue.extend(commands(&daily));
-    *run =
-        DailyRun { day: Some(daily.day), today, seconds_left: seconds_left(now()), now: now(), ..default() };
-}
-
 /// Keeps the clock, and turns to the new day as it comes, so the board shows
 /// what it starts.
-fn turn_day(run: ResMut<DailyRun>) {
-    if run.now != now() {
-        keep_today(run);
+fn turn_day(today: ResMut<Today>) {
+    if today.now != now() {
+        keep_today(today);
     }
 }
 
-fn keep_today(mut run: ResMut<DailyRun>) {
+fn keep_today(mut today: ResMut<Today>) {
     let now = now();
-    run.now = now;
-    run.today = day_of(now);
-    run.seconds_left = seconds_left(now);
+    today.now = now;
+    today.day = day_of(now);
+    today.seconds_left = seconds_left(now);
 }
 
 /// Seconds from `unix_seconds` to the next UTC midnight, when the next
@@ -91,29 +63,43 @@ fn seconds_left(unix_seconds: u64) -> u32 {
     (86_400 - unix_seconds % 86_400) as u32
 }
 
-fn forget(mut run: ResMut<DailyRun>) {
-    *run = DailyRun { today: run.today, seconds_left: run.seconds_left, now: run.now, ..default() };
+/// Posts the day's missions, once the camp's board is up (a player's first
+/// runs have enough to learn).
+fn draw_missions(today: Res<Today>, tuning: Res<Tuning>, mut profile: ResMut<PlayerProfile>) {
+    if !profile.daily.wants_missions(today.day) {
+        return;
+    }
+    let up = tuning.hub.shown(profile.camp_runs()).any(|spec| spec.npc == NpcId::NoticeBoard);
+    if up || profile.settings.simple_menu {
+        let missions = tuning.missions.draw(today.day, &profile, &tuning, &profile.daily.missions);
+        profile.daily.post(today.day, missions);
+    }
 }
 
 #[cfg(test)]
 mod tests {
+    use bevy::ecs::system::RunSystemOnce;
+
     use super::*;
 
     #[test]
-    fn a_daily_sets_the_days_loadout_starts_its_seed_and_grants_its_boons() {
-        let daily = Daily::of(100);
-        let list = commands(&daily);
-        assert!(matches!(list[0], Command::SetLoadout { realm, .. } if realm == daily.loadout.realm));
-        assert_eq!(list[1], Command::StartRun { seed: Some(daily.seed) });
-        assert_eq!(
-            list[2..],
-            [Command::GrantBoon { boon: daily.boons[0] }, Command::GrantBoon { boon: daily.boons[1] }]
-        );
-        // A day with a twist starts with its pact too.
-        let twisted = (emberbound_domain::daily::TWISTS_FROM..)
-            .map(Daily::of)
-            .find(|daily| daily.twist.is_some())
-            .unwrap();
-        assert_eq!(commands(&twisted).last(), Some(&Command::GrantBoon { boon: twisted.twist.unwrap() }));
+    fn a_days_missions_are_drawn_once_and_only_when_the_board_is_up() {
+        let mut world = World::new();
+        world.insert_resource(Today { day: 40, ..default() });
+        world.init_resource::<Tuning>();
+        world.init_resource::<PlayerProfile>();
+        let mut look = |runs: u32, day: u32| {
+            world.resource_mut::<PlayerProfile>().stats.runs = runs;
+            world.resource_mut::<Today>().day = day;
+            world.run_system_once(draw_missions).unwrap();
+            world.resource::<PlayerProfile>().daily.clone()
+        };
+        assert_eq!(look(0, 40).drawn, None, "a newcomer has no board yet");
+        let first = look(50, 40);
+        assert_eq!((first.drawn, first.missions.len()), (Some(40), 3));
+        assert_eq!(look(90, 40), first, "what opens later in the day changes nothing");
+        let next = look(90, 41);
+        assert_eq!(next.drawn, Some(41));
+        assert_ne!(next.missions, first.missions);
     }
 }

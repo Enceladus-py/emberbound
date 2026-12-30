@@ -135,7 +135,6 @@ mod tests {
                 gold: 40,
                 trial: 0,
                 cleared: true,
-                daily: Some(7),
                 steps: 12,
                 hash: None,
                 commands,

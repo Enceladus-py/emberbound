@@ -27,10 +27,10 @@
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use emberbound_core::{
-    AnalyticsSink, Armor, BoonChosen, BoonOffer, BoonStep, CommandQueue, DailyRun, DamageRequest, Dragon,
-    GameRng, GameSet, GameState, Health, HeroState, HydraHead, Interpolated, Monster, Owner, Player,
-    PlayerIntent, PlayerProfile, PotionEffects, RunBelt, RunPhase, RunSeed, RunSetup, RunStats, SpawnHorde,
-    Tuning, XpCollected, fighting,
+    AnalyticsSink, Armor, BoonChosen, BoonOffer, BoonStep, CommandQueue, DamageRequest, Dragon, GameRng,
+    GameSet, GameState, Health, HeroState, HydraHead, Interpolated, Monster, Owner, Player, PlayerIntent,
+    PlayerProfile, PotionEffects, RunBelt, RunPhase, RunSeed, RunSetup, RunStats, SpawnHorde, Tuning,
+    XpCollected, fighting,
 };
 use emberbound_domain::boons::Boon;
 use emberbound_domain::calendar::Year;
@@ -92,8 +92,6 @@ pub struct RunRecording {
     cleared: bool,
     /// The wallet when the run started (whether a fall offers the revive).
     gold: u64,
-    /// The daily challenge's day, if the run is one.
-    daily: Option<u32>,
     recorder: Recorder,
 }
 
@@ -116,7 +114,6 @@ impl RunRecording {
             hearts: self.hearts,
             trial: self.trial,
             cleared: self.cleared,
-            daily: self.daily,
             gold: self.gold,
             steps: self.recorder.steps(),
             hash: hash.map(|hash| format!("{hash:016x}")),
@@ -146,7 +143,6 @@ fn start_recording(
     seed: Res<RunSeed>,
     profile: Res<PlayerProfile>,
     tuning: Res<Tuning>,
-    daily: Res<DailyRun>,
     belt: Res<RunBelt>,
     stats: Res<RunStats>,
     hero: Res<HeroState>,
@@ -168,7 +164,6 @@ fn start_recording(
         trial: profile.trial.min(profile.trials_open(profile.selected.realm, tuning.director.trials.most)),
         cleared: profile.realm(profile.selected.realm).best_time.is_some(),
         gold: profile.gold,
-        daily: daily.day,
         recorder: Recorder::default(),
     };
 }

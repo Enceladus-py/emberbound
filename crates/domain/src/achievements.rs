@@ -128,7 +128,7 @@ pub enum Condition {
     FullSet,
     /// Own every item of one slot.
     WholeSlot,
-    /// Play the daily challenge `days` days in a row (the longest streak
+    /// Do a daily mission `days` days in a row (the longest streak
     /// counts).
     DailyStreak { days: u32 },
 }
@@ -616,7 +616,7 @@ mod tests {
         table().get(id).unwrap().condition.clone()
     }
 
-    /// Coming back each day is rewarded: three days in a row of the daily,
+    /// Coming back each day is rewarded: three days in a row of a mission,
     /// then seven, by the longest streak, so a broken streak keeps what it
     /// earned.
     #[test]
@@ -626,15 +626,20 @@ mod tests {
         let devotee = table.get(AchievementId::DailyDevotee).unwrap();
         let vigil = table.get(AchievementId::EmberVigil).unwrap();
         let mut profile = Profile::default();
-        let run = crate::records::BestRun { dragons_slain: 0, level: 3, kills: 10, elapsed: 60.0, chain: 3 };
+        let mission = |day: u32, profile: &mut Profile| {
+            use crate::missions::{Deed, Deeds, Mission, Subject};
+            let slay = Mission { deed: Deed::Slay, about: Subject::Any, goal: 1, done: 0, pay: 3 };
+            profile.daily.post(day, vec![slay]);
+            profile.record_missions(&Deeds { kills: 1, ..Deeds::default() });
+        };
         for day in 0..3 {
-            profile.daily.record(day, run);
+            mission(day, &mut profile);
         }
         assert!(devotee.condition.met(None, &profile, &gear));
         assert!(!vigil.condition.met(None, &profile, &gear));
         assert_eq!(vigil.condition.progress(&profile), Some((3, 7)));
         // A day missed, then back: the longest streak still counts.
-        profile.daily.record(5, run);
+        mission(5, &mut profile);
         assert!(devotee.condition.met(None, &profile, &gear));
         assert_eq!(vigil.condition.figure(), Some(Figure::Number(7)));
     }

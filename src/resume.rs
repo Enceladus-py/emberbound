@@ -24,8 +24,8 @@ use bevy::ecs::schedule::SingleThreadedExecutor;
 use bevy::prelude::*;
 use bevy::window::{AppLifecycle, ExitSystems, WindowFocused, WindowOccluded};
 use emberbound_core::{
-    CatchingUp, CommandQueue, DailyRun, GameState, HeroState, MenuInput, PlayerProfile, RunPhase, RunScrolls,
-    RunStats, ScreenShake, Tuning,
+    CatchingUp, CommandQueue, GameState, HeroState, MenuInput, PlayerProfile, RunPhase, RunScrolls, RunStats,
+    ScreenShake, Tuning,
 };
 use emberbound_domain::command::Command;
 use emberbound_domain::interrupted::Interrupted;
@@ -128,7 +128,6 @@ fn take_up(world: &mut World) {
     let tuning = world.resource::<Tuning>().clone();
     let profile = world.resource::<PlayerProfile>().0.clone();
     crate::sim::prepare(&mut world.resource_mut::<PlayerProfile>(), &run.replay, &tuning);
-    world.resource_mut::<DailyRun>().day = run.replay.daily;
     let mut queue = world.resource_mut::<CommandQueue>();
     queue.push_back(Command::StartRun { seed: Some(run.replay.seed) });
     queue.extend(run.replay.commands.iter().copied());
@@ -266,7 +265,6 @@ fn let_go(world: &mut World) {
     let mut profile = resuming.profile;
     profile.earn(resuming.run.owed());
     world.resource_mut::<PlayerProfile>().0 = profile;
-    world.resource_mut::<DailyRun>().day = None;
     world.remove_resource::<CatchingUp>();
     forget_run(world);
 }

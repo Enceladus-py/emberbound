@@ -25,6 +25,7 @@ pub mod balance;
 mod cheats;
 mod checks;
 mod commands;
+#[cfg(feature = "presentation")]
 mod daily;
 pub mod data_dir;
 #[cfg(feature = "presentation")]

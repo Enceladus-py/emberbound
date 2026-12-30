@@ -56,7 +56,7 @@ pub(crate) fn track_grudge(
 
 #[cfg(test)]
 mod tests {
-    use emberbound_core::{CommandQueue, DailyRun, Elite, GameState, PlayerProfile, RunPhase};
+    use emberbound_core::{CommandQueue, Elite, GameState, PlayerProfile, RunPhase};
     use emberbound_domain::bestiary::{BossKind, MonsterKind};
     use emberbound_domain::command::Command;
     use emberbound_domain::grudge::{Grudge, GrudgeName};
@@ -65,11 +65,10 @@ mod tests {
 
     const HELD: Grudge = Grudge { kind: MonsterKind::Yeti, name: GrudgeName::Kindar };
 
-    /// A run under way (from `day`'s daily, if given) that began with `held`.
-    fn run(held: Option<Grudge>, day: Option<u32>) -> App {
+    /// A run under way that began with `held`.
+    fn run(held: Option<Grudge>) -> App {
         let mut app = crate::headless_gameplay();
         app.world_mut().resource_mut::<PlayerProfile>().grudge = held;
-        app.world_mut().resource_mut::<DailyRun>().day = day;
         push(&mut app, Command::StartRun { seed: Some(3) });
         for _ in 0..5 {
             app.update();
@@ -124,7 +123,7 @@ mod tests {
 
     #[test]
     fn the_monster_that_strikes_the_hero_down_is_remembered() {
-        let mut app = run(None, None);
+        let mut app = run(None);
         fall_to(&mut app, Some(Foe::Monster(MonsterKind::Bat)));
         assert_eq!(over(&mut app).map(|grudge| grudge.kind), Some(MonsterKind::Bat));
         // The next run starts with it.
@@ -140,7 +139,7 @@ mod tests {
     fn a_boss_or_nobody_leaves_the_grudge_as_it_was() {
         for held in [None, Some(HELD)] {
             for foe in [None, Some(Foe::Boss(BossKind::ALL[0]))] {
-                let mut app = run(held, None);
+                let mut app = run(held);
                 fall_to(&mut app, foe);
                 assert_eq!(over(&mut app), held, "{foe:?}");
             }
@@ -148,16 +147,8 @@ mod tests {
     }
 
     #[test]
-    fn a_daily_neither_brings_a_grudge_nor_makes_one() {
-        let mut app = run(Some(HELD), Some(100));
-        assert_eq!(app.world().resource::<RunStats>().grudge.foe, None);
-        fall_to(&mut app, Some(Foe::Monster(MonsterKind::Bat)));
-        assert_eq!(over(&mut app), Some(HELD));
-    }
-
-    #[test]
     fn a_hero_who_paid_to_rise_and_then_left_holds_no_new_grudge() {
-        let mut app = run(None, None);
+        let mut app = run(None);
         app.world_mut().resource_mut::<PlayerProfile>().gold = 100;
         fall_to(&mut app, Some(Foe::Monster(MonsterKind::Bat)));
         assert_eq!(app.world().resource::<RunStats>().grudge.killer, Some(MonsterKind::Bat));
@@ -187,7 +178,7 @@ mod tests {
     /// and beaten is settled: gone from the profile, its gold paid.
     #[test]
     fn it_comes_once_when_no_boss_is_out_and_pays_when_beaten() {
-        let mut app = run(Some(HELD), None);
+        let mut app = run(Some(HELD));
         let elites = |app: &mut App| {
             let mut foes = app.world_mut().query::<(Entity, &GrudgeFoe, &Elite, &Monster, &Health)>();
             foes.iter(app.world())

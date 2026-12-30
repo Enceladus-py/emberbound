@@ -14,11 +14,10 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    ActorDied, ActorKind, Announce, DailyRun, DamageApplied, Elite, GameRng, GameState, GearPickedUp,
-    GrudgeFoe, HeroState, Language, LeveledUp, Player, RunFinds, RunSeed, RunSetup, RunStats, Terrain,
-    Tuning, XpCollected,
+    ActorDied, ActorKind, Announce, DamageApplied, Elite, GameRng, GameState, GearPickedUp, GrudgeFoe,
+    HeroState, Language, LeveledUp, Player, RunFinds, RunSeed, RunSetup, RunStats, Terrain, Tuning,
+    XpCollected,
 };
-use emberbound_domain::daily::Daily;
 use emberbound_domain::hunt::HUNT_SALT;
 use emberbound_domain::lexicon::{Key, text};
 use emberbound_domain::objective::{ObjectiveEvent, ObjectivePlanner, PLANNING_CHUNKS};
@@ -47,16 +46,11 @@ impl Plugin for ObjectivesPlugin {
 /// clear of them (#589), each from dice of their own. An endless realm is
 /// planned on one copy loaded farther out, so the run's own ground (and so
 /// the run) is left exactly as it was.
-///
-/// A daily with orders ([`Daily::orders`]) plays exactly those as its
-/// objectives, with numbers and places drawn from its seed like any run's,
-/// so every player gets the same; any other run draws its own.
 fn lay_out_places(
     seed: Res<RunSeed>,
     terrain: Res<Terrain>,
     tuning: Res<Tuning>,
     hero: Res<HeroState>,
-    daily: Res<DailyRun>,
     mut stats: ResMut<RunStats>,
 ) {
     with_wide_ground(&terrain, None, |ground| {
@@ -65,10 +59,7 @@ fn lay_out_places(
         // An objective may name any kind the director sends before the
         // realm's first boss falls.
         let monsters = tuning.realms.spec(hero.realm).monsters(true);
-        stats.objectives = match daily.day.and_then(|day| Daily::of(day).orders) {
-            Some(kinds) => ObjectivePlanner::roll_kinds(rules, &monsters, ground, &mut rng, &kinds),
-            None => ObjectivePlanner::roll(rules, &monsters, ground, &mut rng),
-        };
+        stats.objectives = ObjectivePlanner::roll(rules, &monsters, ground, &mut rng);
 
         if tuning.hunt.realms.contains_key(&hero.realm) {
             let taken: Vec<_> = stats.objectives.places().iter().map(|place| place.tile()).collect();
@@ -174,23 +165,21 @@ pub(crate) fn track_objectives(
 
 /// When a boss falls, the objectives done or missed make way for new ones
 /// (#603), drawn round the hero with dice of their own and from the kinds
-/// that come now. A daily's orders stay as they are.
+/// that come now.
 pub(crate) fn renew_objectives(
     mut deaths: MessageReader<ActorDied>,
     seed: Res<RunSeed>,
     terrain: Res<Terrain>,
     tuning: Res<Tuning>,
     hero: Res<HeroState>,
-    daily: Res<DailyRun>,
     language: Res<Language>,
     player: Query<&Transform, With<Player>>,
     mut stats: ResMut<RunStats>,
     mut announce: MessageWriter<Announce>,
 ) {
     let fell = deaths.read().filter(|death| matches!(death.kind, ActorKind::Dragon(_))).count() > 0;
-    let orders = daily.day.and_then(|day| Daily::of(day).orders).is_some();
     let over = stats.objectives.0.iter().any(|state| state.is_done() || state.is_failed());
-    let Some(at) = player.single().ok().filter(|_| fell && over && !orders) else { return };
+    let Some(at) = player.single().ok().filter(|_| fell && over) else { return };
     let at = WorldMap::tile_coords(at.translation.x, at.translation.y);
     let monsters = tuning.realms.spec(hero.realm).monsters_at(stats.dragons_slain, stats.elapsed);
     let rules = &tuning.objectives.in_realm(hero.realm);
@@ -306,30 +295,6 @@ mod tests {
         app.update();
         assert_eq!(goals(&app).0[0].progress, 2, "a finished hunt takes no more");
         assert!(goals(&app).all_done());
-    }
-
-    /// A daily with orders (#370) plays exactly its orders, in order, as
-    /// the run's objectives; the same day draws the same numbers and
-    /// places for everyone.
-    #[test]
-    fn a_daily_with_orders_plays_them_as_its_objectives() {
-        use emberbound_domain::daily::ORDERS_FROM;
-        let daily_app = |day: u32| {
-            let mut app = crate::headless_gameplay();
-            app.world_mut().resource_mut::<DailyRun>().day = Some(day);
-            app.world_mut().resource_mut::<CommandQueue>().extend(crate::daily::commands(&Daily::of(day)));
-            for _ in 0..3 {
-                app.update();
-            }
-            app
-        };
-        for day in ORDERS_FROM..ORDERS_FROM + 4 {
-            let app = daily_app(day);
-            let kinds: Vec<ObjectiveKind> =
-                goals(&app).0.iter().map(|state| state.objective.kind()).collect();
-            assert_eq!(kinds, Daily::of(day).orders.unwrap(), "day {day}");
-            assert_eq!(goals(&app), goals(&daily_app(day)), "day {day} is the same for everyone");
-        }
     }
 
     #[test]

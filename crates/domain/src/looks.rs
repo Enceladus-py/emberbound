@@ -7,9 +7,8 @@
 //! holding the same weapons; it takes dyes too, and each skin remembers its
 //! own colour, so changing outfits never loses one. Looks never change how a run plays.
 //!
-//! Scales come from the daily challenge (the first run of each day, and
-//! more on every seventh day in a row, see [`daily_scales`]), and later from
-//! the platform's store, so every player can earn a look by playing.
+//! Scales come from the daily missions ([`crate::missions`]), and more on
+//! every seventh day in a row ([`streak_scales`]), and later from the platform's store, so every player can earn a look by playing.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -107,7 +106,7 @@ impl Skin {
         }
     }
 
-    /// What it costs in Dragon Scales: a few weeks of daily runs.
+    /// What it costs in Dragon Scales: a few weeks of daily missions.
     pub fn price(self) -> u64 {
         match self.tier() {
             SkinTier::Rare => 60,
@@ -145,22 +144,13 @@ impl Dye {
     }
 }
 
-/// Scales for the first daily run of a day.
-pub const DAILY_SCALES: u64 = 5;
-/// More Scales on every seventh day in a row.
+/// More Scales on every seventh day in a row with a daily mission done.
 pub const WEEKLY_STREAK_SCALES: u64 = 15;
-/// Scales for each of a day's orders done, once a day.
-pub const ORDER_SCALES: u64 = 2;
 
-/// The Scales a daily run earns: [`DAILY_SCALES`] for the day's first run
-/// (`first_today`), and [`WEEKLY_STREAK_SCALES`] more when that run makes a
-/// streak of a whole number of weeks.
-pub fn daily_scales(first_today: bool, streak: u32) -> u64 {
-    if !first_today {
-        return 0;
-    }
-    let weekly = if streak > 0 && streak.is_multiple_of(7) { WEEKLY_STREAK_SCALES } else { 0 };
-    DAILY_SCALES + weekly
+/// The Scales a streak of `streak` days pays on its last:
+/// [`WEEKLY_STREAK_SCALES`] when it makes a whole number of weeks.
+pub fn streak_scales(streak: u32) -> u64 {
+    if streak > 0 && streak.is_multiple_of(7) { WEEKLY_STREAK_SCALES } else { 0 }
 }
 
 /// Why a dye couldn't be bought or worn.
@@ -487,13 +477,10 @@ mod tests {
     }
 
     #[test]
-    fn the_daily_pays_scales_once_a_day_and_more_each_week() {
-        assert_eq!(daily_scales(false, 7), 0);
-        assert_eq!(daily_scales(true, 1), DAILY_SCALES);
-        assert_eq!(daily_scales(true, 7), DAILY_SCALES + WEEKLY_STREAK_SCALES);
-        assert_eq!(daily_scales(true, 14), DAILY_SCALES + WEEKLY_STREAK_SCALES);
-        // A week of dailies buys the cheapest dye.
-        let week: u64 = (1..=7).map(|day| daily_scales(true, day)).sum();
+    fn a_week_of_missions_buys_the_cheapest_dye() {
+        assert_eq!((1..=14).map(streak_scales).sum::<u64>(), 2 * WEEKLY_STREAK_SCALES);
+        let light = crate::missions::MissionTable::shipped().pay.0;
+        let week: u64 = (1..=7).map(|day| light + streak_scales(day)).sum();
         assert!(week >= Dye::Ember.price(), "{week}");
     }
 }
