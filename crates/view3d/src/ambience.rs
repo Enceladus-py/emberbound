@@ -236,8 +236,6 @@ pub(crate) fn set_up(
     let airs: &[Air] = match screen.get() {
         GameState::Hearth => &[Air::Embers],
         GameState::Undercity => &[],
-        // And the vale is where embers come from.
-        GameState::EmberVale => &[Air::Embers],
         _ => Air::of(GroundLook::of(hero.realm)),
     };
     for (kind, &air) in airs.iter().enumerate() {

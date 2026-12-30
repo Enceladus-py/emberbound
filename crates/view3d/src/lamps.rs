@@ -21,7 +21,7 @@ use std::collections::HashMap;
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::prelude::*;
 use emberbound_core::ground::tile_hash;
-use emberbound_core::{GameState, HeroState, MainCamera, Player, Terrain, TorchLight, TorchTint};
+use emberbound_core::{GameState, HeroState, MainCamera, Player, Terrain, TorchLight, TorchTint, Tuning};
 use emberbound_domain::world::{Tile, WorldMap};
 
 use crate::light::Mood;
@@ -117,10 +117,11 @@ pub(crate) fn set_up(
     mut commands: Commands,
     hero: Res<HeroState>,
     screen: Res<State<GameState>>,
+    tuning: Res<Tuning>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    let mood = Mood::on(*screen.get(), hero.realm);
+    let mood = Mood::on(*screen.get(), &hero, &tuning);
     commands.remove_resource::<Lamps>();
     // Flat on the ground: the annulus turned from upright to lying down,
     // and drawn out in depth as the ground is (see `to_3d`): a circle on
@@ -128,20 +129,24 @@ pub(crate) fn set_up(
     let squash = emberbound_core::ViewAngle::get().squash;
     let ring = Transform::from_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2))
         .with_scale(Vec3::new(1.0, squash / crate::SIN_PITCH, 1.0));
-    commands.spawn((
-        Mesh3d(meshes.add(Annulus::new(RING_INNER, RING_OUTER))),
-        MeshMaterial3d(materials.add(StandardMaterial {
-            base_color: RING,
-            unlit: true,
-            alpha_mode: AlphaMode::Blend,
-            ..default()
-        })),
-        ring,
-        NotShadowCaster,
-        NotShadowReceiver,
-        HeroRing,
-        DespawnOnExit(*screen.get()),
-    ));
+    // None in the ember vale: it says where the hero's feet are, and there a
+    // dragon flies high over it. Players flew the ring to the embers, and past them.
+    if *screen.get() != GameState::EmberVale {
+        commands.spawn((
+            Mesh3d(meshes.add(Annulus::new(RING_INNER, RING_OUTER))),
+            MeshMaterial3d(materials.add(StandardMaterial {
+                base_color: RING,
+                unlit: true,
+                alpha_mode: AlphaMode::Blend,
+                ..default()
+            })),
+            ring,
+            NotShadowCaster,
+            NotShadowReceiver,
+            HeroRing,
+            DespawnOnExit(*screen.get()),
+        ));
+    }
     // In a run it is lit once the night falls (#619), if not before. The camp
     // has its fire.
     if *screen.get() != GameState::Hearth {

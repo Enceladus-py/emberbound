@@ -9,7 +9,7 @@ use crate::ports::RandomSource;
 /// Edge length of a tile in world units.
 pub const TILE_SIZE: f32 = 16.0;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Tile {
     Grass,
     TallGrass,

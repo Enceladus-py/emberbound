@@ -440,8 +440,10 @@ pub enum Key {
     NpcName(NpcId),
     /// A part of the camp (#649), on its signpost and as the hero walks in.
     PlaceName(crate::hub::PlaceId),
-    /// The flight over the ember vale (#650): the vale's name.
-    ValeName,
+    /// The flight over the ember vale (#650): the name of the place a dragon
+    /// flies over, and what is its own there.
+    AreaName(DragonId),
+    AreaTwist(DragonId),
     /// `{0}` points so far, `{1}` seconds left.
     FlightScore,
     /// `{0}` embers caught in a row.
@@ -1190,7 +1192,6 @@ impl Key {
             Key::GearFound,
             Key::GearDuplicate,
             Key::HubTalk,
-            Key::ValeName,
             Key::FlightScore,
             Key::FlightChain,
             Key::FlightNext,
@@ -1327,6 +1328,8 @@ impl Key {
         keys.extend(DragonId::ALL.iter().flat_map(|&dragon| {
             [
                 Key::Companion(dragon),
+                Key::AreaName(dragon),
+                Key::AreaTwist(dragon),
                 Key::CompanionEpithet(dragon),
                 Key::BreathBlurb(dragon.breath()),
                 Key::CompanionVolley(dragon.breath()),
