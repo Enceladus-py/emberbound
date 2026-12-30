@@ -95,6 +95,11 @@ jobs:
 
           The two apps install side by side, each with a save of its own.
           END
-          gh release delete android-latest --cleanup-tag --yes 2>/dev/null || true
-          gh release create android-latest apks/alaz.apk apks/alaz-test.apk apks/alaz-play.aab --prerelease --latest=false \
-            --target "$GITHUB_SHA" --title "Android $VERSION-build.$BUILD" --notes-file notes.md
+          # GitHub sometimes answers with a 500; the old files stay until the new ones are up.
+          for wait in 15 30 60 120 0; do
+            if scripts/publish-apks.sh "Android $VERSION-build.$BUILD" notes.md \
+              apks/alaz.apk apks/alaz-test.apk apks/alaz-play.aab; then exit 0; fi
+            echo "::warning::Publishing failed (next try, if any, in ${wait}s)."
+            sleep "$wait"
+          done
+          exit 1

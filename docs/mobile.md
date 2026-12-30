@@ -41,7 +41,8 @@ Both hold the same library, built without the `unlocked` feature: `MainActivity`
 `.github/workflows/android.yml` builds both after every merge to `main` that touches more than docs and scenarios, and
 puts `alaz.apk`, `alaz-test.apk` and `alaz-play.aab` (the `game` edition for Google Play, below) on the
 [`android-latest` pre-release](https://github.com/Enceladus-py/emberbound/releases/tag/android-latest)
-(the link stays the same). When merges come faster than builds, only the last is built. They
+(the link stays the same). The old files stay up until the new ones are there (`scripts/publish-apks.sh`), and a failed
+upload is tried again. When merges come faster than builds, only the last is built. They
 are signed with the key in the repository secrets `ANDROID_KEYSTORE` (the `.jks` file in base64, its key named `alaz`)
 and `ANDROID_KEYSTORE_PASSWORD`. **Keep a copy of that key**: with another one, no phone takes an update, and
 uninstalling deletes the save.
