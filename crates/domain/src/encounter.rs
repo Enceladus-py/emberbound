@@ -214,6 +214,11 @@ impl Trials {
         1.0 + self.boss_health * trial as f32
     }
 
+    /// The same in percent on top, for the screens.
+    pub fn boss_health_percent_at(&self, trial: u32) -> u32 {
+        ((self.boss_health_at(trial) - 1.0) * 100.0).round() as u32
+    }
+
     /// How much more gold `trial` pays, in percent.
     pub fn gold_percent_at(&self, trial: u32) -> u64 {
         self.gold_percent.saturating_mul(u64::from(trial))

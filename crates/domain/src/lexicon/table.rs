@@ -343,6 +343,12 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         MenuDaily => ["Daily missions", "Günlük görevler"],
         TrialOff => ["No trial", "Sınavsız"],
         TrialLevel => ["Ember Trial {0}", "Köz Sınavı {0}"],
+        TrialHint => [
+            "Harder foes, more at once. Boss health +{0}%. The run pays +{1}% ¤",
+            "Daha zorlu, daha kalabalık düşmanlar. Boss canı +%{0}. Tur +%{1} ¤ öder",
+        ],
+        HudTrial => ["Trial {0}", "Sınav {0}"],
+        StatTrial => ["Ember Trial", "Köz Sınavı"],
         TrialLocked => ["Trials: clear it first", "Sınav: önce temizle"],
         DailyNextIn => ["All done! New ones in {0}h {1}m", "Hepsi tamam! Yenileri {0}sa {1}dk sonra"],
         DailyKeepStreak => ["Keep your {0}-day streak", "{0} günlük seriyi sürdür"],
@@ -534,6 +540,9 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         HubOpen => ["Go on", "Devam"],
         HubHintKeys => ["Move with WASD, talk with E or Enter", "WASD ile yürü, E ya da Enter ile konuş"],
         HubHintTouch => ["Tap someone to walk over and talk", "Konuşmak için birine dokun"],
+        SetOutAgain => ["Set out again", "Yine yola çık"],
+        SetOutAgainKey => ["R: set out again", "R: yine yola çık"],
+        ToCamp => ["To camp", "Kampa dön"],
         CreditsAuthor => ["Developed by Berat Dalsuna", "Geliştiren: Berat Dalsuna"],
         CreditsThanks => ["Special thanks", "Özel teşekkür"],
         SettingSimpleMenu => ["Simple menu", "Sade menü"],
@@ -922,6 +931,11 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         HudMoreBosses => ["{0} and {1} more", "{0} ve {1} tane daha"],
         // HUD size (#66).
         SettingHudSize => ["HUD size", "Arayüz boyutu"],
+        SettingTextSize => ["Small text", "Küçük yazılar"],
+        TextSize(size) => match size {
+            profile::TextSize::Normal => ["Normal", "Normal"],
+            profile::TextSize::Large => ["Larger", "Daha büyük"],
+        },
         HudSize(size) => match size {
             profile::HudSize::Small => ["Small", "Küçük"],
             profile::HudSize::Medium => ["Medium", "Orta"],

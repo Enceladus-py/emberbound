@@ -60,7 +60,7 @@ use emberbound_domain::hunt::Meal;
 use emberbound_domain::lexicon::Lang;
 use emberbound_domain::objective::ObjectiveKind;
 use emberbound_domain::potions::PotionId;
-use emberbound_domain::profile::{DragonId, GraphicsQuality, HeroId, Profile, RealmId};
+use emberbound_domain::profile::{DragonId, GraphicsQuality, HeroId, Profile, RealmId, TextSize};
 use emberbound_domain::realm::Realms;
 use emberbound_domain::roster::WeaponId;
 use emberbound_ui::{CampGuide, CampHero, Flyer, GuidePage, SettingsTab, Visitor};
@@ -80,6 +80,8 @@ enum Step {
     Shot(String),
     /// Hand the hero a slain boss's chest.
     Chest,
+    /// Let the player trade an objective, as a boss's fall does.
+    Trade,
     /// Forget every command still waiting: a leg whose hero fell leaves
     /// its grants and picks behind, which would play out in the next run.
     Clear,
@@ -97,6 +99,8 @@ enum Step {
     Touch,
     /// Pick a language, as in the settings.
     Speak(Lang),
+    /// Pick the size of the smallest text, as in the settings.
+    SmallText(TextSize),
     /// The next run is a new player's first: it opens with the tutorial.
     Newcomer,
     /// Everyone in camp was met before.
@@ -504,6 +508,17 @@ fn pause() -> Vec<Step> {
         Step::Wait(30),
         shot("card-tr"),
         Step::Speak(Lang::En),
+        // A boss's fall has left an objective to trade (#708).
+        Step::Send(vec![Command::Resume]),
+        Step::Wait(5),
+        Step::Trade,
+        Step::Send(vec![Command::Pause]),
+        Step::Wait(30),
+        shot("trade"),
+        Step::Pause(PauseScreen::Swap),
+        Step::Wait(30),
+        shot("trade-pick"),
+        Step::Pause(PauseScreen::Card),
         Step::Wait(10),
     ]
 }
@@ -1201,6 +1216,16 @@ fn turkish() -> Vec<Step> {
     steps
 }
 
+/// The menus and the end of a long run with the small text large (#713), in
+/// Turkish, whose words are often longer.
+fn large_text() -> Vec<Step> {
+    let mut steps = vec![Step::Speak(Lang::Tr), Step::SmallText(TextSize::Large)];
+    steps.extend(menus("-large"));
+    steps.extend(long_run_end("-large"));
+    steps.extend([Step::SmallText(TextSize::Normal), Step::Speak(Lang::En)]);
+    steps
+}
+
 /// A new player's first run on a touch screen, in English and Turkish: the
 /// dragon friend's offer, then its lessons, learned by walking, striking and
 /// dashing.
@@ -1336,6 +1361,7 @@ fn tour() -> Vec<Step> {
     steps.extend(pause());
     steps.extend(map());
     steps.extend(turkish());
+    steps.extend(large_text());
     // The last: it changes what the runs after it draw.
     steps.extend(goals());
     steps.extend(hunt());
@@ -1497,7 +1523,7 @@ fn run_tour(
     mut profile: ResMut<PlayerProfile>,
     (mut camp, mut visitor): (ResMut<CampHero>, ResMut<Visitor>),
     tuning: Res<Tuning>,
-    (time, diagnostics, run): (Res<Time<Real>>, Res<DiagnosticsStore>, Res<RunStats>),
+    (time, diagnostics, mut run): (Res<Time<Real>>, Res<DiagnosticsStore>, ResMut<RunStats>),
     casters: Query<(), (With<Mesh3d>, With<ChildOf>, Without<NotShadowCaster>)>,
     mut window: Single<&mut Window, With<bevy::window::PrimaryWindow>>,
     mut exit: MessageWriter<AppExit>,
@@ -1520,6 +1546,10 @@ fn run_tour(
         }
         Step::Chest => {
             hero.chests += 1;
+            true
+        }
+        Step::Trade => {
+            run.objective_swaps += 1;
             true
         }
         Step::Clear => {
@@ -1559,6 +1589,10 @@ fn run_tour(
         }
         Step::Speak(lang) => {
             profile.settings.language = lang;
+            true
+        }
+        Step::SmallText(size) => {
+            profile.settings.text_size = size;
             true
         }
         Step::Newcomer => {

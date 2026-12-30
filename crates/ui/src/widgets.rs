@@ -5,6 +5,7 @@ use bevy::prelude::*;
 use bevy::ui::UiSystems;
 use emberbound_core::{InputMode, Language, PlayerProfile, SpriteId, SpriteLibrary, ViewAngle};
 use emberbound_domain::lexicon::{Key, Lang, fill, text, upper};
+use emberbound_domain::profile::TextSize;
 use emberbound_pixelart::{COIN, EM_PIXELS, UiIcon};
 
 use crate::theme;
@@ -13,7 +14,11 @@ pub(crate) fn plugin(app: &mut App) {
     app.add_systems(Update, (animate_bars, pulse_text, animate_sprite_images, speak_to_device))
         // After every screen has written its lines for the frame, before
         // they are measured and laid out.
-        .add_systems(PostUpdate, (paint_coins, colour_coins).chain().before(UiSystems::Prepare))
+        .add_systems(
+            PostUpdate,
+            (paint_coins, colour_coins, size_small_text).chain().before(UiSystems::Prepare),
+        )
+        .add_systems(PostUpdate, crate::carousel::tighten_cards.before(UiSystems::Prepare))
         // Once the frame's layout is known: the shrink shows from the next.
         .add_systems(PostUpdate, fit_to_screen.after(UiSystems::Layout));
 }
@@ -339,6 +344,32 @@ pub struct CoinLine {
 #[derive(Component, Debug)]
 struct CoinRun {
     coin: bool,
+}
+
+/// Small text that keeps its size whatever the settings say: a page laid out
+/// for it to the letter.
+#[derive(Component, Debug, Clone, Copy)]
+pub(crate) struct FixedSize;
+
+/// Draws the smallest text of the screens at the size picked in the settings
+/// (#713), a line's spans (its coins among them) included. Whoever writes a label goes on asking for
+/// [`font::SMALL`](theme::font::SMALL).
+fn size_small_text(
+    profile: Option<Res<PlayerProfile>>,
+    mut texts: Query<&mut TextFont, (Or<(With<Text>, With<TextSpan>)>, Without<FixedSize>)>,
+) {
+    let size = profile.map_or(TextSize::Normal, |profile| profile.settings.text_size);
+    let (from, to) = match size {
+        TextSize::Normal => (theme::font::SMALL_GROWN, theme::font::SMALL),
+        TextSize::Large => (theme::font::SMALL, theme::font::SMALL_GROWN),
+    };
+    for mut font in &mut texts {
+        // Looked at without marking it changed, or every line would be laid
+        // out anew each frame.
+        if matches!(font.font_size, FontSize::Px(size) if size == from) {
+            font.font_size = FontSize::Px(to);
+        }
+    }
 }
 
 /// The colour a coin is drawn in on a line of `line`'s colour: always
@@ -757,6 +788,35 @@ mod sight_tests {
             ((-400.0, -90.0), Vec2::new(-ASIDE, -90.0)),
         ] {
             assert!((seen(x, y) - kept).length() < 0.01, "{x} {y}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod text_size_tests {
+    use super::*;
+    use crate::theme::font;
+
+    /// Larger small text (#713) grows the small lines, those with coins too,
+    /// leaves the others, and goes back.
+    #[test]
+    fn only_the_small_text_grows_and_it_goes_back() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .init_resource::<PlayerProfile>()
+            .add_systems(Update, (paint_coins, colour_coins, size_small_text).chain());
+        let [small, body] = [font::SMALL, font::BODY]
+            .map(|size| app.world_mut().spawn(label("A line", size, theme::MUTED)).id());
+        app.world_mut().spawn(label("+5 \u{a4}", font::SMALL, theme::MUTED));
+        for (picked, wanted) in [(TextSize::Large, font::SMALL_GROWN), (TextSize::Normal, font::SMALL)] {
+            app.world_mut().resource_mut::<PlayerProfile>().settings.text_size = picked;
+            app.update();
+            app.update();
+            let size = |at: Entity| app.world().get::<TextFont>(at).unwrap().font_size;
+            assert_eq!((size(small), size(body)), (FontSize::Px(wanted), FontSize::Px(font::BODY)));
+            let mut runs = app.world_mut().query_filtered::<&TextFont, With<CoinRun>>();
+            assert!(runs.iter(app.world()).count() > 0, "the coin line is cut in runs");
+            assert!(runs.iter(app.world()).all(|run| run.font_size == FontSize::Px(wanted)));
         }
     }
 }

@@ -18,7 +18,7 @@ use emberbound_core::{
 use emberbound_domain::lexicon::{Key, Lang};
 use emberbound_domain::privacy;
 use emberbound_domain::profile::{
-    Bus, GraphicsQuality, HudSize, Profile, QualitySetBy, Settings, StickSize, Volumes,
+    Bus, GraphicsQuality, HudSize, Profile, QualitySetBy, Settings, StickSize, TextSize, Volumes,
 };
 use emberbound_pixelart::SpriteId;
 
@@ -133,6 +133,8 @@ enum Row {
     Graphics,
     /// Small, Medium or Large (#66): how big the in-run HUD is drawn.
     HudSize,
+    /// Normal or Larger (#713): the smallest text, everywhere.
+    TextSize,
     Haptics,
     StickSize,
     LeftHanded,
@@ -165,7 +167,9 @@ impl Row {
             SettingsTab::Game => {
                 vec![Row::Language, Row::SimpleMenu, Row::Tutorial, Row::Analytics, Row::Reset]
             }
-            SettingsTab::Display => vec![Row::Graphics, Row::HudSize, Row::ScreenShake, Row::ShowFps],
+            SettingsTab::Display => {
+                vec![Row::Graphics, Row::HudSize, Row::TextSize, Row::ScreenShake, Row::ShowFps]
+            }
             SettingsTab::Sound => vec![
                 Row::Volume,
                 Row::BusVolume(Bus::Music),
@@ -193,6 +197,7 @@ impl Row {
             Row::ScreenShake => Key::SettingScreenShake,
             Row::Graphics => Key::SettingGraphics,
             Row::HudSize => Key::SettingHudSize,
+            Row::TextSize => Key::SettingTextSize,
             Row::Haptics => Key::SettingHaptics,
             Row::StickSize => Key::SettingStickSize,
             Row::LeftHanded => Key::SettingLeftHanded,
@@ -233,6 +238,7 @@ impl Row {
                 })
             }
             Row::HudSize => Some(say(lang, Key::HudSize(settings.hud_size))),
+            Row::TextSize => Some(say(lang, Key::TextSize(settings.text_size))),
             Row::Haptics => flag(settings.haptics),
             Row::StickSize => Some(say(lang, Key::StickSize(settings.stick_size))),
             Row::LeftHanded => flag(settings.left_handed),
@@ -273,6 +279,7 @@ fn adjusted(row: Row, settings: &mut Settings, step: i32) {
         Row::ScreenShake => settings.screen_shake = !settings.screen_shake,
         Row::Graphics => settings.choose_graphics(cycle(&GraphicsQuality::ALL, settings.graphics, step)),
         Row::HudSize => settings.hud_size = cycle(&HudSize::ALL, settings.hud_size, step),
+        Row::TextSize => settings.text_size = cycle(&TextSize::ALL, settings.text_size, step),
         Row::Haptics => settings.haptics = !settings.haptics,
         Row::StickSize => settings.stick_size = cycle(&StickSize::ALL, settings.stick_size, step),
         Row::LeftHanded => settings.left_handed = !settings.left_handed,

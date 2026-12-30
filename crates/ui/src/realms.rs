@@ -28,7 +28,7 @@ use emberbound_domain::realm::{Realms, TerrainMix};
 use emberbound_domain::world::Tile;
 
 use crate::calendar::year_line;
-use crate::carousel::{self, CARD_WIDTH, CardBody, CardDetail, Carousel};
+use crate::carousel::{self, CARD_WIDTH, CardBlurb, CardBody, CardDetail, Carousel};
 use crate::dragons::waiting;
 use crate::hearth::{HearthFire, MENU_DIM, backdrop};
 use crate::menu::{MenuFocus, MenuItem, MenuPressed, MenuRow, RowEntry, back_button};
@@ -47,7 +47,7 @@ pub(crate) fn plugin(app: &mut App) {
         })
         .add_systems(
             Update,
-            (choose, go_back, refresh, show_realm, carousel::slide_cards, depart)
+            (choose, go_back, refresh, explain_trial, show_realm, carousel::slide_cards, depart)
                 .chain()
                 .run_if(in_state(GameState::Realms)),
         );
@@ -58,9 +58,7 @@ const MAP_TILES: (i32, i32) = (48, 24);
 const MAP_SCALE: f32 = 5.0;
 /// The world seed each realm's little map is drawn from.
 const MAP_SEED: u64 = 7;
-/// Room kept for a blurb (two lines of small text), so cards never change
-/// height.
-const BLURB_HEIGHT: f32 = 2.0 * font::SMALL * LINE_HEIGHT;
+/// Room kept for the status line, so cards never change height.
 const STATUS_HEIGHT: f32 = font::BODY * LINE_HEIGHT;
 /// Bevy's default line height, as a share of the font size.
 const LINE_HEIGHT: f32 = 1.2;
@@ -374,7 +372,15 @@ fn open(
             Node { column_gap: px(14), align_items: AlignItems::Center, ..default() },
             children![(button(Part::Begin), RowEntry), button(Part::Trial)],
         ));
+        // With a trial picked, what it changes stands where the keys do.
         screen.spawn((
+            TrialHint,
+            label("", font::SMALL, theme::EMBER),
+            TextLayout::justify(Justify::Center),
+            Node { display: Display::None, min_height: px(font::SMALL * LINE_HEIGHT), ..default() },
+        ));
+        screen.spawn((
+            KeysHint,
             label("", font::SMALL, theme::MUTED),
             DeviceText { keyboard: Key::MenuKeys, touch: Some(Key::SwipeHint) },
             Node { min_height: px(font::SMALL * LINE_HEIGHT), ..default() },
@@ -469,7 +475,8 @@ fn card(
             (
                 label(say(lang, Key::RealmBlurb(realm)), font::SMALL, theme::MUTED),
                 TextLayout::justify(Justify::Center),
-                Node { max_width: px(CARD_WIDTH - 36.0), min_height: px(BLURB_HEIGHT), ..default() },
+                Node { max_width: px(CARD_WIDTH - 36.0), ..default() },
+                CardBlurb,
                 CardDetail,
             ),
             (label(say(lang, Key::ElderLabel), font::SMALL, theme::EMBER), CardDetail),
@@ -577,6 +584,43 @@ fn show_realm(on_show: Option<Res<OnShow>>, carousel: Option<ResMut<Carousel>>) 
         let index = realm_index(on_show.0);
         if carousel.on_show != index {
             carousel.on_show = index;
+        }
+    }
+}
+
+/// The line under the buttons that says what the picked trial changes (#712).
+#[derive(Component)]
+struct TrialHint;
+
+/// The line there without one: how to move about the screen.
+#[derive(Component)]
+struct KeysHint;
+
+fn explain_trial(
+    on_show: Option<Res<OnShow>>,
+    profile: Res<PlayerProfile>,
+    queue: Res<CommandQueue>,
+    tuning: Res<Tuning>,
+    language: Res<Language>,
+    mut hints: Query<(&mut Text, &mut Node), With<TrialHint>>,
+    mut keys: Query<&mut Node, (With<KeysHint>, Without<TrialHint>)>,
+) {
+    let Some(on_show) = on_show else { return };
+    let trials = &tuning.director.trials;
+    let trial = trial_waiting(&queue, &profile).min(profile.trials_open(on_show.0, trials.most));
+    let shown = |on: bool| if on { Display::Flex } else { Display::None };
+    for (mut text, mut node) in &mut hints {
+        if node.display != shown(trial > 0) {
+            node.display = shown(trial > 0);
+        }
+        if trial > 0 {
+            let (health, pay) = (trials.boss_health_percent_at(trial), trials.gold_percent_at(trial));
+            set_text(&mut text, say_with(language.0, Key::TrialHint, &[&health, &pay]));
+        }
+    }
+    for mut node in &mut keys {
+        if node.display != shown(trial == 0) {
+            node.display = shown(trial == 0);
         }
     }
 }

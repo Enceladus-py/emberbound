@@ -64,6 +64,30 @@ impl HudSize {
     }
 }
 
+/// How large the smallest text is drawn, menus and HUD alike (#713). Titles and
+/// body text keep their size, so the layouts hold.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum TextSize {
+    #[default]
+    Normal,
+    Large,
+}
+
+impl TextSize {
+    pub const ALL: [TextSize; 2] = [TextSize::Normal, TextSize::Large];
+
+    pub(super) fn slug(self) -> &'static str {
+        match self {
+            TextSize::Normal => "normal",
+            TextSize::Large => "large",
+        }
+    }
+
+    pub(super) fn from_slug(slug: &str) -> Option<TextSize> {
+        TextSize::ALL.into_iter().find(|size| size.slug() == slug)
+    }
+}
+
 /// How much the game draws around the fight (#70). Low is for slow phones:
 /// a coarser 3D picture, fewer particles and damage numbers, a gentler screen
 /// shake and calmer HUD touches. It only changes what is drawn, never how a run plays.
@@ -219,6 +243,9 @@ pub struct Settings {
     /// How large the in-run HUD is (#66). A save from before it loads as
     /// Medium.
     pub hud_size: HudSize,
+    /// How large the smallest text is (#713). A save from before it loads as
+    /// Normal.
+    pub text_size: TextSize,
 }
 
 impl Settings {
@@ -282,6 +309,7 @@ impl Default for Settings {
             graphics: GraphicsQuality::High,
             graphics_set_by: QualitySetBy::Default,
             hud_size: HudSize::Medium,
+            text_size: TextSize::Normal,
         }
     }
 }

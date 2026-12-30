@@ -12,6 +12,7 @@ use emberbound_domain::economy::Payout;
 use emberbound_domain::gear::{Found, Rarity};
 use emberbound_domain::lexicon::{Key, Lang, text, upper};
 use emberbound_domain::objective::RunObjectives;
+use emberbound_domain::profile::Profile;
 use emberbound_domain::records::BestRun;
 
 use crate::boon_strip::{BoonStrip, ICON_SIZE};
@@ -197,6 +198,20 @@ fn missions_banner(
     ));
 }
 
+/// The two ways on, the first of which Enter takes: another run, or the camp
+/// (the main menu, for who keeps the simple one). After a player's first run
+/// the camp comes first, so they see it (#711).
+fn ways(profile: &Profile) -> [(After, Key); 2] {
+    let again = (After::PlayAgain, Key::PlayAgain);
+    if profile.settings.simple_menu {
+        [again, (After::MainMenu, Key::MainMenu)]
+    } else if profile.stats.runs == 1 {
+        [(After::MainMenu, Key::ToCamp), again]
+    } else {
+        [again, (After::MainMenu, Key::ToCamp)]
+    }
+}
+
 fn spawn_game_over(
     mut commands: Commands,
     stats: Res<RunStats>,
@@ -226,6 +241,7 @@ fn spawn_game_over(
             profile.best_run,
             new_best.0,
             show_seed.0.then_some(seed.current),
+            ways(&profile),
             lang,
         ),
     ));
@@ -260,6 +276,7 @@ fn spawn_victory(
             profile.best_run,
             new_best.0,
             show_seed.0.then_some(seed.current),
+            ways(&profile),
             lang,
         ),
     ));
@@ -276,8 +293,10 @@ fn end_screen(
     best: Option<BestRun>,
     new_best: bool,
     seed: Option<u64>,
+    ways: [(After, Key); 2],
     lang: Lang,
 ) -> impl Bundle {
+    let [first, second] = ways;
     (
         screen_root(),
         children![(
@@ -332,16 +351,8 @@ fn end_screen(
                     EndButtons,
                     Node { column_gap: px(20), margin: UiRect::top(px(6)), ..default() },
                     children![
-                        (
-                            After::PlayAgain,
-                            BUTTON_ROW,
-                            button(0, say(lang, Key::PlayAgain), font::TITLE, 320.0)
-                        ),
-                        (
-                            After::MainMenu,
-                            BUTTON_ROW,
-                            button(1, say(lang, Key::MainMenu), font::TITLE, 320.0)
-                        ),
+                        (first.0, BUTTON_ROW, button(0, say(lang, first.1), font::TITLE, 320.0)),
+                        (second.0, BUTTON_ROW, button(1, say(lang, second.1), font::TITLE, 320.0)),
                     ],
                 ),
                 seed_line(seed, lang),
@@ -707,12 +718,15 @@ fn taken_boons() -> impl Bundle {
 /// by part, in small type so the screen still fits.
 /// `chain` is how many bosses the run's realm holds.
 fn summary(stats: &RunStats, hero: &HeroState, chain: u32, paid: Payout, lang: Lang) -> impl Bundle {
-    let rows = [
+    let mut rows = vec![
         (say(lang, Key::StatTime), clock(stats.elapsed)),
         (say(lang, Key::StatLevel), hero.progress.level().to_string()),
         (say(lang, Key::StatMonsters), stats.kills.to_string()),
         (say(lang, Key::StatDragons), format!("{}/{}", stats.dragons_slain, chain)),
     ];
+    if hero.trial > 0 {
+        rows.push((say(lang, Key::StatTrial), hero.trial.to_string()));
+    }
     (
         panel(Node {
             column_gap: px(28),
@@ -902,6 +916,18 @@ mod tests {
         let world = app.world();
         let first = world.get::<Children>(block).unwrap()[0];
         (world.get::<Text>(first).unwrap().0.clone(), display)
+    }
+
+    #[test]
+    fn the_camp_comes_first_after_the_first_run_only() {
+        let mut profile = Profile::default();
+        let first = |profile: &Profile| ways(profile)[0].0;
+        profile.stats.runs = 1;
+        assert_eq!(ways(&profile)[0], (After::MainMenu, Key::ToCamp));
+        profile.stats.runs = 2;
+        assert_eq!(first(&profile), After::PlayAgain);
+        (profile.stats.runs, profile.settings.simple_menu) = (1, true);
+        assert_eq!(ways(&profile), [(After::PlayAgain, Key::PlayAgain), (After::MainMenu, Key::MainMenu)]);
     }
 
     #[test]

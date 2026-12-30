@@ -33,7 +33,7 @@ use emberbound_domain::profile::{HeroId, Profile, TESTING_UNLOCK_ALL};
 use emberbound_domain::roster::{Roster, WeaponId};
 use emberbound_domain::strength;
 
-use crate::carousel::{self, CARD_WIDTH, CardBody, CardDetail, Carousel};
+use crate::carousel::{self, CARD_WIDTH, CardBlurb, CardBody, CardDetail, Carousel};
 use crate::equipment::EquipmentReturn;
 use crate::hearth::{HearthFire, MENU_DIM, backdrop};
 use crate::menu::{MenuFocus, MenuItem, MenuPressed, MenuRow, RowEntry, StepBy, back_button};
@@ -77,9 +77,8 @@ const IDLE_SECONDS: f32 = 2.4;
 const TILE_WIDTH: f32 = 160.0;
 const TILE_HEIGHT: f32 = 100.0;
 const ICON_SCALE: f32 = 3.0;
-/// Room kept for the signature's blurb (two lines of small text) and the
-/// status line (one line of body text), so the card's height never changes.
-const BLURB_HEIGHT: f32 = 2.0 * font::SMALL * LINE_HEIGHT;
+/// Room kept for the status line (one line of body text), so the card's
+/// height never changes.
 const STATUS_HEIGHT: f32 = font::BODY * LINE_HEIGHT;
 /// Bevy's default line height, as a share of the font size.
 const LINE_HEIGHT: f32 = 1.2;
@@ -561,7 +560,8 @@ fn card(
             (
                 label(say(lang, Key::SignatureBlurb(signature)), font::SMALL, theme::MUTED),
                 TextLayout::justify(Justify::Center),
-                Node { max_width: px(CARD_WIDTH - 36.0), min_height: px(BLURB_HEIGHT), ..default() },
+                Node { max_width: px(CARD_WIDTH - 36.0), ..default() },
+                CardBlurb,
                 CardDetail,
             ),
             (label(status, font::BODY, status_color), Node { min_height: px(STATUS_HEIGHT), ..default() }),
