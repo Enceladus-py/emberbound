@@ -23,7 +23,7 @@ dispatch2 = "0.3"
 objc2 = "0.5"
 objc2-foundation = { version = "0.2", features = ["NSArray", "NSDictionary", "NSError", "NSGeometry", "NSString", "NSThread", "NSURL"] }
 objc2-ui-kit = { version = "0.2", features = [
-    "UIActivity", "UIActivityViewController", "UIApplication", "UIFeedbackGenerator", "UIImpactFeedbackGenerator",
+    "UIActivity", "UIActivityViewController", "UIApplication", "UIColor", "UIFeedbackGenerator", "UIImpactFeedbackGenerator",
     "UIPopoverPresentationController", "UIPopoverSupport", "UIPresentationController", "UIResponder", "UIView",
     "UIViewController", "UIWindow", "block2",
 ] }

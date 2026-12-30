@@ -13,7 +13,7 @@ use objc2_foundation::{
     CGPoint, CGRect, CGSize, MainThreadMarker, NSArray, NSDictionary, NSError, NSString, NSURL,
 };
 use objc2_ui_kit::{
-    UIActivityViewController, UIApplication, UIImpactFeedbackGenerator, UIImpactFeedbackStyle,
+    UIActivityViewController, UIApplication, UIColor, UIImpactFeedbackGenerator, UIImpactFeedbackStyle,
     UIPopoverArrowDirection, UIView, UIViewAutoresizing, UIViewController,
 };
 
@@ -112,7 +112,9 @@ pub fn cover(page: String) {
             let web: Option<Retained<UIView>> = msg_send_id![web, initWithFrame: window.bounds()];
             let Some(web) = web else { return };
             web.setAutoresizingMask(UIViewAutoresizing::FlexibleWidth | UIViewAutoresizing::FlexibleHeight);
+            // Dark until the page is there: it takes a moment, and the game may be quicker.
             web.setOpaque(false);
+            web.setBackgroundColor(Some(&UIColor::blackColor()));
             let scroll: Retained<UIView> = msg_send_id![&web, scrollView];
             // `UIScrollViewContentInsetAdjustmentNever`: under the notch too.
             let _: () = msg_send![&scroll, setContentInsetAdjustmentBehavior: 2isize];
@@ -134,6 +136,15 @@ pub fn uncover(script: &str) {
     on_main(move |_| {
         COVER.with_borrow(|web| {
             let Some(web) = web else { return };
+            // SAFETY: on the main thread, where a `WKWebView` tells this.
+            if unsafe { msg_send![web, isLoading] } {
+                // The game was quicker than its loading screen: nothing to fade.
+                web.setHidden(true);
+                return;
+            }
+            // SAFETY: a colour that is always there.
+            let clear = unsafe { UIColor::clearColor() };
+            web.setBackgroundColor(Some(&clear));
             // SAFETY: on the main thread, with nothing to call back.
             let _: () = unsafe {
                 msg_send![
