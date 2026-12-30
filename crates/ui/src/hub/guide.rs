@@ -15,7 +15,7 @@ use emberbound_domain::hub::{NpcId, PlaceId};
 use emberbound_domain::lexicon::{Key, Lang};
 use emberbound_domain::profile::Profile;
 
-use crate::menu::{MenuFocus, MenuItem, MenuPressed, button};
+use crate::menu::{MenuFocus, MenuItem, MenuPressed, MenuRow, RowEntry, button};
 use crate::theme::{self, font};
 use crate::widgets::{label, say, say_with, text_shadow};
 
@@ -235,10 +235,10 @@ fn lay_out(
                     side.spawn(parchment(say(lang, Key::ShareStatsTitle), text, 0.0));
                     side.spawn(Node { column_gap: px(20), ..default() }).with_children(|row| {
                         let yes = button(110, say(lang, Key::ShareStatsYes), font::BODY, ANSWER_WIDTH);
-                        row.spawn((Turn::Share(true), yes));
+                        row.spawn((Turn::Share(true), MenuRow(0), yes));
                         let no = button(111, say(lang, Key::ShareStatsNo), font::BODY, ANSWER_WIDTH);
                         // Enter pressed in passing shares nothing.
-                        row.spawn((Turn::Share(false), Main, no));
+                        row.spawn((Turn::Share(false), Main, MenuRow(0), RowEntry, no));
                     });
                 });
             }

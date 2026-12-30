@@ -38,7 +38,7 @@ pub struct MenuItem {
     pub adjustable: bool,
 }
 
-/// An item was pressed: `step` is +1 for Enter, a click, a tap or right,
+/// An item was pressed: `step` is +1 for Enter (0 on an [`EnterGoesOn`]), a click, a tap or right,
 /// and -1 for left or a click or tap on an adjustable item's [`StepBack`].
 #[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MenuPressed {
@@ -62,9 +62,15 @@ pub struct StepBy(pub i32);
 pub struct MenuRow(pub u32);
 
 /// The item of a [`MenuRow`] that up/down enters the row at (its first
-/// without one).
+/// without one). Of several, the first in order.
 #[derive(Component, Debug, Clone, Copy)]
 pub struct RowEntry;
+
+/// An adjustable item whose choice is made by showing it (a carousel): Enter
+/// keeps it and goes on to the screen's [`RowEntry`], or the next item
+/// without one, rather than step past it.
+#[derive(Component, Debug, Clone, Copy)]
+pub struct EnterGoesOn;
 
 /// An item whose focus shows on another entity's border (a frame drawn over
 /// it) instead of its own border and fill, which are left alone.
@@ -99,8 +105,10 @@ fn keep_focus(items: Query<(Entity, &MenuItem)>, mut focus: ResMut<MenuFocus>) {
 fn navigate(
     intent: Res<MenuInput>,
     items: Query<(Entity, &MenuItem, Option<&MenuRow>, Has<RowEntry>)>,
+    goes_on: Query<(), With<EnterGoesOn>>,
     mut focus: ResMut<MenuFocus>,
     mut pressed: MessageWriter<MenuPressed>,
+    mut cues: MessageWriter<GameCue>,
 ) {
     let Some((current, item, row, _)) = focus.0.and_then(|entity| items.get(entity).ok()) else { return };
     let row = row.copied();
@@ -134,6 +142,12 @@ fn navigate(
         let here = mates.iter().position(|entity| *entity == current).unwrap_or(0) as i32;
         let next = (here + intent.navigate.x.signum()).clamp(0, mates.len() as i32 - 1);
         focus.0 = Some(mates[next as usize]);
+    } else if intent.confirm && goes_on.contains(current) {
+        pressed.write(MenuPressed { item: current, step: 0 });
+        // A press all the same, though it steps nothing.
+        cues.write(GameCue::UiTap);
+        let entry = order.iter().find(|(entity, ..)| items.get(*entity).is_ok_and(|(.., entry)| entry));
+        focus.0 = Some(entry.unwrap_or(&order[((at + 1) % len) as usize]).0);
     } else if intent.confirm {
         pressed.write(MenuPressed { item: current, step: 1 });
     }
@@ -527,6 +541,22 @@ mod tests {
         );
         assert_eq!(go(&mut app, |intent| intent.navigate.y = 1), Some(other), "entered at its first");
         assert_eq!(go(&mut app, |intent| intent.navigate.y = 1), Some(begin), "up enters at the entry too");
+    }
+
+    /// Enter on a hero's card picks that hero; it used to step to the next.
+    #[test]
+    fn enter_on_a_carousel_keeps_the_card_and_goes_on() {
+        let (mut app, [a, b, c]) = app();
+        app.world_mut().entity_mut(a).insert(EnterGoesOn);
+        app.world_mut().resource_mut::<MenuFocus>().0 = Some(a);
+        assert_eq!(press(&mut app, |intent| intent.confirm = true), vec![MenuPressed { item: a, step: 0 }]);
+        assert_eq!(focused(&app), Some(b), "on to the next item");
+        for (entry, why) in [(c, "to the button the screen leads to"), (b, "the first of two: Unlock")] {
+            app.world_mut().entity_mut(entry).insert(RowEntry);
+            app.world_mut().resource_mut::<MenuFocus>().0 = Some(a);
+            press(&mut app, |intent| intent.confirm = true);
+            assert_eq!(focused(&app), Some(entry), "{why}");
+        }
     }
 
     #[test]

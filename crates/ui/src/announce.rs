@@ -102,6 +102,7 @@ fn show_next(
         UiTransform::IDENTITY,
         children![(
             BannerPanel,
+            crate::hud::pointers::KeepClear,
             Pickable::IGNORE,
             Node {
                 max_width: percent(54),

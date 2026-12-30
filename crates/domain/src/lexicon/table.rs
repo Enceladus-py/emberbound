@@ -170,8 +170,8 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             boons::Aspect::Blade => ["Strike", "Vuruş"],
             boons::Aspect::Vigor => ["Vigor", "Dirilik"],
             boons::Aspect::Flight => ["Flight", "Çeviklik"],
-            // The companion's own aspect carries its name.
-            boons::Aspect::Cinder => entry(CompanionName),
+            // Whichever dragon flies along.
+            boons::Aspect::Cinder => ["Dragon", "Ejderha"],
             boons::Aspect::Embers => ["Embers", "Köz"],
         },
         BoonTitle(boon) => boon_title(boon),
@@ -568,6 +568,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         PayDragons => ["Bosses", "Bosslar"],
         PayObjectives => ["Objectives", "Görevler"],
         PayGrudge => ["Grudge settled", "Hesap görüldü"],
+        PayShare => ["Forge and trial", "Ocak ve sınav"],
         PayClear => ["Realm cleared", "Diyar temizlendi"],
         PaySpent => ["Goblin trader", "Goblin tüccar"],
         MerchantGreeting(0) => ["One, two, three... a bargain!", "Bir, iki, üç... kelepir!"],
@@ -715,7 +716,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             ["{0} has fallen and darkness rules the land", "{0} düştü, diyara artık karanlık hükmediyor"]
         }
         VictoryVerdict => ["The bosses are slain and the realm is free", "Bosslar öldü, diyar artık özgür"],
-        PlayAgain => ["Play again", "Yeniden oyna"],
+        PlayAgain => ["Play again", "Yine oyna"],
         MainMenu => ["Main menu", "Ana menü"],
         NewBest => ["New best!", "Yeni rekor!"],
         BestRun => [

@@ -8,7 +8,7 @@
 //! there is something to buy, and Next, focused from the start so a
 //! returning player goes on with Enter.
 //!
-//! Left/right (or Enter, a click or tap on a side card, or a swipe) steps
+//! Left/right (or a click or tap on a side card, or a swipe) steps
 //! the carousel; the cards slide to the next hero. Left/right on the weapon
 //! row, or a click or tap on a tile, picks a weapon. A hero and weapon the
 //! player owns and the roster can play become the selected loadout at once,
@@ -380,6 +380,7 @@ fn open(
         screen.spawn((
             Row::Weapon,
             MenuItem { order: Row::Weapon.order(), adjustable: true },
+            crate::menu::EnterGoesOn,
             Node { padding: px(6).all(), border: px(3).all(), column_gap: px(10), ..default() },
             BackgroundColor(theme::PANEL),
             BorderColor::all(theme::PANEL_BORDER),
@@ -783,7 +784,8 @@ fn refresh(
     match (browse.to_unlock(&shop), find(Row::Unlock), list.single()) {
         (Some(_), None, Ok(list)) => {
             let (text, color) = caption(Row::Unlock, *browse, &shop, lang);
-            let unlock = commands.spawn(button(Row::Unlock, text, color)).id();
+            // Before Next, which would put the owned loadout back.
+            let unlock = commands.spawn((button(Row::Unlock, text, color), RowEntry)).id();
             commands.entity(list).insert_children(0, &[unlock]);
         }
         (None, Some(unlock), _) => {

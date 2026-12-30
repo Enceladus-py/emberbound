@@ -693,9 +693,14 @@ fn pill(item: Item, order: u32, icon: impl Bundle, caption: String) -> impl Bund
 }
 
 /// Keeps the keyboard's focus on Talk: the walk keys are the menus' keys
-/// too, and must not move it to Settings or a far NPC, so Enter talks.
-fn keep_talk_focused(items: Query<(Entity, &Item)>, focus: Option<ResMut<crate::menu::MenuFocus>>) {
-    let Some(mut focus) = focus else { return };
+/// too, and must not move it to Settings or a far NPC, so Enter talks. A page
+/// of the guide open over the camp keeps its own.
+fn keep_talk_focused(
+    items: Query<(Entity, &Item)>,
+    guide: Res<CampGuide>,
+    focus: Option<ResMut<crate::menu::MenuFocus>>,
+) {
+    let Some(mut focus) = focus.filter(|_| guide.open.is_none()) else { return };
     let talk = items.iter().find(|(_, item)| **item == Item::Talk).map(|(entity, _)| entity);
     if talk.is_some() && focus.0 != talk {
         focus.0 = talk;

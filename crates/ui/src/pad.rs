@@ -174,11 +174,11 @@ fn place_pad(
         let (center, radius, (_, border_alpha), color) = match part {
             PadPart::StickBase => match pad.stick {
                 Some(stick) => (stick.origin, layout.stick_radius, (0.10, 0.45), theme::PARCHMENT),
-                None => (layout.stick_home, layout.stick_radius, (0.04, 0.18), theme::PARCHMENT),
+                None => (layout.stick_home, layout.stick_radius, (0.04, 0.4), theme::PARCHMENT),
             },
             PadPart::StickKnob => match pad.stick {
                 Some(stick) => (stick.knob, layout.stick_radius * 0.45, (0.35, 0.7), theme::PARCHMENT),
-                None => (layout.stick_home, layout.stick_radius * 0.45, (0.08, 0.2), theme::PARCHMENT),
+                None => (layout.stick_home, layout.stick_radius * 0.45, (0.08, 0.4), theme::PARCHMENT),
             },
             PadPart::Sword => match pad.aim {
                 Some(aim) => (aim.origin, layout.stick_radius, (0.14, 0.6), theme::EMBER),

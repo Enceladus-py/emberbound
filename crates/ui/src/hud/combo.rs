@@ -8,6 +8,7 @@
 use bevy::prelude::*;
 use emberbound_core::{GameState, RunStats};
 
+use crate::announce::Banner;
 use crate::theme::{self, font};
 use crate::widgets::{set_text, shadowed_label, text_shadow};
 
@@ -46,7 +47,11 @@ pub(super) fn combo() -> impl Bundle {
             ..default()
         },
         Pickable::IGNORE,
-        children![(Combo::default(), shadowed_label("", font::BODY, theme::PARCHMENT))],
+        children![(
+            Combo::default(),
+            super::pointers::KeepClear,
+            shadowed_label("", font::BODY, theme::PARCHMENT)
+        )],
     )
 }
 
@@ -73,6 +78,7 @@ pub(crate) fn combo_color(count: u32) -> Color {
 fn count_combo(
     time: Res<Time>,
     stats: Res<RunStats>,
+    banners: Query<(), With<Banner>>,
     mut combo: Single<(&mut Combo, &mut Text, &mut TextFont, &mut TextColor, &mut TextShadow)>,
 ) {
     let (state, text, text_font, color, shadow) = &mut *combo;
@@ -91,7 +97,8 @@ fn count_combo(
             state.count = 0;
         }
     }
-    if state.count < COMBO_SHOWN {
+    // A banner is told in the same place, and is gone in a moment.
+    if state.count < COMBO_SHOWN || !banners.is_empty() {
         set_text(text, String::new());
         return;
     }

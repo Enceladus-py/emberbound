@@ -478,6 +478,7 @@ fn show_board(
     tuning: Res<Tuning>,
     language: Res<Language>,
     flyer: Res<Flyer>,
+    profile: Res<PlayerProfile>,
     mut board: Query<&mut Visibility, (With<Board>, Without<Hint>)>,
     mut hint: Query<&mut Visibility, With<Hint>>,
     mut texts: Query<(&Line, &mut Text)>,
@@ -498,7 +499,8 @@ fn show_board(
             _ if !flight.begun() => say(lang, Key::AreaTwist(flight.dragon)),
             0 => say_with(lang, Key::FlightScore, &[&flight.points, &(flight.left.ceil() as u32)]),
             _ if flight.chain >= CHAIN_SHOWN => say_with(lang, Key::FlightChain, &[&flight.chain]),
-            _ => next_heart(&tuning.bond, flight.points, lang),
+            // Past the best flight, as a heart won once is won.
+            _ => next_heart(&tuning.bond, flight.points.max(profile.bond(flight.dragon).best), lang),
         };
         set_text(&mut text, line);
     }

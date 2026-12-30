@@ -48,7 +48,7 @@ pub(super) fn plugin(app: &mut App) {
 
 /// A part of the HUD no pointer may lie over.
 #[derive(Component)]
-pub(super) struct KeepClear;
+pub(crate) struct KeepClear;
 
 /// The layer the pointers lie on, over the whole screen.
 #[derive(Component)]
@@ -101,7 +101,7 @@ fn spawn(mut commands: Commands, library: Res<SpriteLibrary>, layers: Query<Enti
                     border_radius: BorderRadius::MAX,
                     ..centred(SIZE)
                 },
-                BackgroundColor(theme::NIGHT.with_alpha(0.55)),
+                BackgroundColor(theme::NIGHT.with_alpha(0.75)),
                 children![
                     (Icon(index), map_icon(&library, MapIcon::Relic, 3.2)),
                     (
@@ -124,7 +124,8 @@ fn spawn(mut commands: Commands, library: Res<SpriteLibrary>, layers: Query<Enti
                         children![(
                             Away(index),
                             label("", font::SMALL, theme::PARCHMENT),
-                            text_shadow(font::SMALL)
+                            text_shadow(font::SMALL),
+                            BackgroundColor(theme::NIGHT.with_alpha(0.65)),
                         )],
                     ),
                 ],
@@ -249,7 +250,7 @@ fn point(
     }
     let mut taken: Vec<Rect> = parts
         .iter()
-        .filter(|(node, _)| node.size() != Vec2::ZERO)
+        .filter(|(node, _)| node.size().min_element() > 0.0)
         .map(|(node, transform)| {
             let stretch = transform.to_scale_angle_translation().0.abs();
             Rect::from_center_size(transform.translation * per_design, node.size() * stretch * per_design)

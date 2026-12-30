@@ -442,11 +442,14 @@ fn show_try_on(
     }
     if let Ok(mut text) = line.single_mut() {
         let words = match trying.0 {
-            Some(dye) => format!(
-                "{}\n{}",
-                say_with(lang, Key::ShopTryingOn, &[&say(lang, Key::DyeName(dye))]),
-                say(lang, Key::SkinsPressAgain)
-            ),
+            Some(dye) => {
+                // What a second press does: buys it, or not yet.
+                let next = match dye.price().checked_sub(profile.scales) {
+                    None | Some(0) => say(lang, Key::SkinsPressAgain),
+                    Some(short) => say_with(lang, Key::ShopNeedScales, &[&short]),
+                };
+                format!("{}\n{next}", say_with(lang, Key::ShopTryingOn, &[&say(lang, Key::DyeName(dye))]))
+            }
             None => String::new(),
         };
         set_text(&mut text, words);

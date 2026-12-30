@@ -77,12 +77,12 @@ pub(crate) fn call(
     let meteor = GroundBlow { attack, radius, kind, fall: Timer::from_seconds(seconds, TimerMode::Once) };
     let mut transform = Transform::from_translation(at.extend(MARK_Z));
     if kind == Fall::Meteor {
-        let scale = 2.0 * radius / library.size(SpriteId::MeteorMark).x;
+        let scale = 2.0 * radius / library.size(SpriteId::OwnMark).x;
         transform.scale = Vec3::new(scale, scale, 1.0);
     }
     let mut entity = commands.spawn((transform, meteor, DespawnOnExit(GameState::InRun)));
     if kind == Fall::Meteor {
-        entity.insert(library.animated(SpriteId::MeteorMark, MARK_FPS));
+        entity.insert(library.animated(SpriteId::OwnMark, MARK_FPS));
     }
 }
 

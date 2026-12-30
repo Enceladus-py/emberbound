@@ -144,7 +144,7 @@ pub(crate) enum Class {
     /// Lies on the ground, glowing: slams, aim marks.
     Mark,
     /// Lies on the ground, bright but solid: where a boss is about to
-    /// charge. A glow only adds light, so on snow or sand its red would wash
+    /// charge, the hero's own meteors. A glow only adds light, so on snow or sand its red would wash
     /// out to near white (#521); this keeps its colour on any ground.
     Warning,
     /// Lies over the grass, bright but solid: the ring that shows where to
@@ -190,14 +190,14 @@ impl Class {
             | CampRack | CampCauldron | CampVats | CampLectern | CampRoost | CampGate | CampBoard
             | CampStairs | CampYurt | CampBottles | CampTorch | CampTorchLit | CampSign | CampStall
             | CampHay | StatuePlinth | StatueCloth | HallWall | HallGate => Self::Body,
-            SlingStone | Arrow | Bolt | Glaive | Knife | FlailBall | IceShard | FrostShard | MireDrop
-            | SandSpit => Self::Shot,
+            SlingStone | Arrow | Bolt | Glaive | Knife | FlailBall | ChainLink | IceShard | FrostShard
+            | MireDrop | SandSpit => Self::Shot,
             Firebolt | VenomSpit | AshFlame | FireOrb | Spore | CurseBolt => Self::Glowing,
             SlashArc | ComboArc | ThrustStreak | FlameCone | ShieldBash | SlashWave | HalberdSpin
             | BulwarkWard | Lightning | SunBeam | TombBeam | AshGale | ChainArc => Self::Sweep,
             GroundSlam | FlameNova | HammerQuake | MeteorMark | HydraScar | AimMark | AimPointer
             | LavaCrack | ImpPortal | LavaFlood | SafeRing | FrostRing => Self::Mark,
-            ChargeLane | Hoofprint => Self::Warning,
+            ChargeLane | OwnMark | Hoofprint => Self::Warning,
             WishRing => Self::Ring,
             FirePatch => Self::Flame,
             MossPatch | IcePatch | PoisonPuddle => Self::Stain,

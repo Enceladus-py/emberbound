@@ -474,8 +474,7 @@ pub enum Key {
     CreditsThanks,
     /// The setting that brings back the old grid menu.
     SettingSimpleMenu,
-    /// The old Forge's upgrades' names (#64); Greed's names the gold
-    /// share on the end screens.
+    /// The old Forge's upgrades' names (#64).
     ForgeUpgrade(ForgeUpgrade),
     /// A Forge tree node's name (#423).
     ForgeNodeName(ForgeNode),
@@ -517,13 +516,15 @@ pub enum Key {
     // The end screens' gold.
     /// Over the run's payout: `{0}` the gold in all.
     GoldEarned,
-    /// The parts of a run's payout (Greed's is the upgrade's name).
+    /// The parts of a run's payout.
     PayKills,
     PayMinutes,
     PayDragons,
     PayObjectives,
     PayClear,
     PayGrudge,
+    /// The shares the Forge and an Ember Trial pay on top.
+    PayShare,
     /// What the run spent at the goblin merchant.
     PaySpent,
 
@@ -1220,6 +1221,7 @@ impl Key {
             Key::PayObjectives,
             Key::PayClear,
             Key::PayGrudge,
+            Key::PayShare,
             Key::ReviveHeadline,
             Key::ReviveOffer,
             Key::ReviveFor,

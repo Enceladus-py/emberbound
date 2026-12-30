@@ -572,9 +572,12 @@ fn show_preview(
             colour.0 = tint;
         }
         if let Ok(mut text) = hint.single_mut() {
-            let unowned = look.is_some_and(|skin| !profile.wardrobe.owns_skin(skin));
-            let words = if unowned {
-                say(lang, Key::SkinsPressAgain)
+            let unowned = look.filter(|&skin| !profile.wardrobe.owns_skin(skin));
+            let words = if let Some(skin) = unowned {
+                match skin.price().checked_sub(profile.scales) {
+                    None | Some(0) => say(lang, Key::SkinsPressAgain),
+                    Some(short) => say_with(lang, Key::ShopNeedScales, &[&short]),
+                }
             } else if !playable(hero, &profile, *unlock_all) {
                 say_with(
                     lang,
