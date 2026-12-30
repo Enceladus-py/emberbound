@@ -28,7 +28,7 @@ use emberbound_domain::realm::{Realms, TerrainMix};
 use emberbound_domain::world::Tile;
 
 use crate::calendar::year_line;
-use crate::carousel::{self, CARD_WIDTH, CardBody, CardDetail, Carousel};
+use crate::carousel::{self, CARD_WIDTH, CardBlurb, CardBody, CardDetail, Carousel};
 use crate::dragons::waiting;
 use crate::hearth::{HearthFire, MENU_DIM, backdrop};
 use crate::menu::{MenuFocus, MenuItem, MenuPressed, MenuRow, RowEntry, back_button};
@@ -58,9 +58,7 @@ const MAP_TILES: (i32, i32) = (48, 24);
 const MAP_SCALE: f32 = 5.0;
 /// The world seed each realm's little map is drawn from.
 const MAP_SEED: u64 = 7;
-/// Room kept for a blurb (two lines of small text), so cards never change
-/// height.
-const BLURB_HEIGHT: f32 = 2.0 * font::SMALL * LINE_HEIGHT;
+/// Room kept for the status line, so cards never change height.
 const STATUS_HEIGHT: f32 = font::BODY * LINE_HEIGHT;
 /// Bevy's default line height, as a share of the font size.
 const LINE_HEIGHT: f32 = 1.2;
@@ -477,7 +475,8 @@ fn card(
             (
                 label(say(lang, Key::RealmBlurb(realm)), font::SMALL, theme::MUTED),
                 TextLayout::justify(Justify::Center),
-                Node { max_width: px(CARD_WIDTH - 36.0), min_height: px(BLURB_HEIGHT), ..default() },
+                Node { max_width: px(CARD_WIDTH - 36.0), ..default() },
+                CardBlurb,
                 CardDetail,
             ),
             (label(say(lang, Key::ElderLabel), font::SMALL, theme::EMBER), CardDetail),

@@ -27,7 +27,7 @@ use emberbound_domain::companion::{Element, GrowthStage};
 use emberbound_domain::lexicon::{Key, Lang};
 use emberbound_domain::profile::{DragonId, Loadout, Profile};
 
-use crate::carousel::{self, CARD_WIDTH, CardBody, CardDetail, Carousel};
+use crate::carousel::{self, CARD_WIDTH, CardBlurb, CardBody, CardDetail, Carousel};
 use crate::hearth::{HearthFire, MENU_DIM, backdrop};
 use crate::heroes::UnlockAll;
 use crate::menu::{MenuFocus, MenuItem, MenuPressed, MenuRow, RowEntry, back_button};
@@ -65,9 +65,7 @@ const PORTRAIT_SCALE: f32 = 9.0;
 const PORTRAIT_FPS: f32 = 5.0;
 /// Room for the hatchling above its name.
 const STAGE_HEIGHT: f32 = 120.0;
-/// Room kept for a blurb (two lines of small text), so cards never change
-/// height.
-const BLURB_HEIGHT: f32 = 2.0 * font::SMALL * LINE_HEIGHT;
+/// Room kept for the status line, so cards never change height.
 const STATUS_HEIGHT: f32 = font::BODY * LINE_HEIGHT;
 /// Bevy's default line height, as a share of the font size.
 const LINE_HEIGHT: f32 = 1.2;
@@ -335,7 +333,8 @@ fn card(
         (
             label(say(lang, key), font::SMALL, theme::MUTED),
             TextLayout::justify(Justify::Center),
-            Node { max_width: px(CARD_WIDTH - 36.0), min_height: px(BLURB_HEIGHT), ..default() },
+            Node { max_width: px(CARD_WIDTH - 36.0), ..default() },
+            CardBlurb,
         )
     };
     (

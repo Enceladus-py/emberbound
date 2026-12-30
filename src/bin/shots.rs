@@ -80,6 +80,8 @@ enum Step {
     Shot(String),
     /// Hand the hero a slain boss's chest.
     Chest,
+    /// Let the player trade an objective, as a boss's fall does.
+    Trade,
     /// Forget every command still waiting: a leg whose hero fell leaves
     /// its grants and picks behind, which would play out in the next run.
     Clear,
@@ -506,6 +508,17 @@ fn pause() -> Vec<Step> {
         Step::Wait(30),
         shot("card-tr"),
         Step::Speak(Lang::En),
+        // A boss's fall has left an objective to trade (#708).
+        Step::Send(vec![Command::Resume]),
+        Step::Wait(5),
+        Step::Trade,
+        Step::Send(vec![Command::Pause]),
+        Step::Wait(30),
+        shot("trade"),
+        Step::Pause(PauseScreen::Swap),
+        Step::Wait(30),
+        shot("trade-pick"),
+        Step::Pause(PauseScreen::Card),
         Step::Wait(10),
     ]
 }
@@ -1340,16 +1353,6 @@ fn tour() -> Vec<Step> {
                 Step::Wait(30),
                 Step::Shot("ground-fire".into()),
                 Step::Wait(30),
-                // The boss's fall left an objective to trade (#708).
-                Step::Send(vec![Command::Pause]),
-                Step::Wait(30),
-                Step::Shot("pause-trade".into()),
-                Step::Pause(PauseScreen::Swap),
-                Step::Wait(30),
-                Step::Shot("pause-trade-pick".into()),
-                Step::Pause(PauseScreen::Card),
-                Step::Send(vec![Command::Resume]),
-                Step::Wait(10),
             ]);
         }
     }
@@ -1520,7 +1523,7 @@ fn run_tour(
     mut profile: ResMut<PlayerProfile>,
     (mut camp, mut visitor): (ResMut<CampHero>, ResMut<Visitor>),
     tuning: Res<Tuning>,
-    (time, diagnostics, run): (Res<Time<Real>>, Res<DiagnosticsStore>, Res<RunStats>),
+    (time, diagnostics, mut run): (Res<Time<Real>>, Res<DiagnosticsStore>, ResMut<RunStats>),
     casters: Query<(), (With<Mesh3d>, With<ChildOf>, Without<NotShadowCaster>)>,
     mut window: Single<&mut Window, With<bevy::window::PrimaryWindow>>,
     mut exit: MessageWriter<AppExit>,
@@ -1543,6 +1546,10 @@ fn run_tour(
         }
         Step::Chest => {
             hero.chests += 1;
+            true
+        }
+        Step::Trade => {
+            run.objective_swaps += 1;
             true
         }
         Step::Clear => {

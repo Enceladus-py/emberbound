@@ -161,10 +161,22 @@ pub fn spawn(
 const LINE_GAP: f32 = 6.0;
 const TIGHT_GAP: f32 = 2.0;
 
-/// Keeps the lines of every card [`LINE_GAP`] or [`TIGHT_GAP`] apart.
+/// A blurb on a card: room for two lines of small text is kept for it, so cards
+/// never change height ([`tighten_cards`]).
+#[derive(Component)]
+pub struct CardBlurb;
+
+/// Room for a [`CardBlurb`]'s two lines, at Bevy's default line height.
+fn blurb_height(large: bool) -> Val {
+    px(2.0 * 1.2 * if large { theme::font::SMALL_GROWN } else { theme::font::SMALL })
+}
+
+/// Keeps the lines of every card [`LINE_GAP`] or [`TIGHT_GAP`] apart, and as
+/// much room for its blurbs as their text needs.
 pub(crate) fn tighten_cards(
     profile: Option<Res<PlayerProfile>>,
     bodies: Query<&Children, With<CardBody>>,
+    blurbs: Query<Entity, With<CardBlurb>>,
     mut nodes: Query<&mut Node>,
 ) {
     let large = profile.is_some_and(|profile| profile.settings.text_size == TextSize::Large);
@@ -174,6 +186,14 @@ pub(crate) fn tighten_cards(
             && node.row_gap != gap
         {
             node.row_gap = gap;
+        }
+    }
+    let room = blurb_height(large);
+    for blurb in &blurbs {
+        if let Ok(mut node) = nodes.get_mut(blurb)
+            && node.min_height != room
+        {
+            node.min_height = room;
         }
     }
 }
@@ -242,6 +262,21 @@ mod tests {
     fn only_the_card_on_show_shows_its_details() {
         assert!(shows_details(0.0) && shows_details(-0.3));
         assert!(!shows_details(1.0) && !shows_details(-0.8));
+    }
+
+    #[test]
+    fn a_blurb_keeps_room_for_two_lines_at_either_text_size() {
+        let mut app = App::new();
+        app.init_resource::<PlayerProfile>().add_systems(Update, tighten_cards);
+        let blurb = app.world_mut().spawn((CardBlurb, Node::default())).id();
+        for (picked, size) in
+            [(TextSize::Large, theme::font::SMALL_GROWN), (TextSize::Normal, theme::font::SMALL)]
+        {
+            app.world_mut().resource_mut::<PlayerProfile>().settings.text_size = picked;
+            app.update();
+            let Val::Px(room) = app.world().get::<Node>(blurb).unwrap().min_height else { panic!("no room") };
+            assert!(room >= 2.0 * size, "{picked:?}: {room}");
+        }
     }
 
     #[test]
