@@ -633,14 +633,3 @@ fn weapon_pattern_numbers_are_checked() {
     let typo = SHIPPED_ROSTER.replacen("landing_margin:", "landing_margn:", 1);
     assert!(Roster::from_ron(&typo).is_err());
 }
-
-/// The hero card's Attack bar: a fast weapon with small blows is not shown as
-/// a weak one, and all of a fan's shots count.
-#[test]
-fn damage_per_second_counts_pace_and_shots() {
-    let weapons = Roster::shipped().weapons;
-    let of = |weapon| weapons[&weapon].damage_per_second();
-    assert!(of(WeaponId::FlameTome) > of(WeaponId::MeteorRod));
-    let knives = weapons[&WeaponId::ThrowingKnives];
-    assert!((of(WeaponId::ThrowingKnives) - 3.0 * knives.attack.damage / knives.cooldown).abs() < 1e-3);
-}

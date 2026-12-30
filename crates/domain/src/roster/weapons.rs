@@ -286,13 +286,6 @@ pub struct WeaponSpec {
 }
 
 impl WeaponSpec {
-    /// The damage the weapon's own blows deal a second to one foe that every
-    /// shot of a fan strikes, crits left out: how quick weapons with small
-    /// blows compare with slow ones with big blows.
-    pub fn damage_per_second(&self) -> f32 {
-        self.attack.damage * self.shots.max(1) as f32 / self.cooldown.max(f32::EPSILON)
-    }
-
     /// How many times as often the dragon attacks with this weapon held: 1
     /// unless it is a companion weapon (the Dragon Whistle).
     pub fn dragon_haste_factor(&self) -> f32 {

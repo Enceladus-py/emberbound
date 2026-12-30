@@ -31,6 +31,7 @@ use emberbound_domain::command::Command;
 use emberbound_domain::lexicon::{Key, Lang};
 use emberbound_domain::profile::{HeroId, Profile, TESTING_UNLOCK_ALL};
 use emberbound_domain::roster::{Roster, WeaponId};
+use emberbound_domain::strength;
 
 use crate::carousel::{self, CARD_WIDTH, CardBody, CardDetail, Carousel};
 use crate::equipment::EquipmentReturn;
@@ -85,7 +86,7 @@ const LINE_HEIGHT: f32 = 1.2;
 /// What a full stat bar stands for.
 const FULL_HEALTH: f32 = 200.0;
 const FULL_SPEED: f32 = 120.0;
-/// Damage a second of the weapon in hand.
+/// Damage a second of the weapon in hand (`strength::of_weapon`).
 const FULL_ATTACK: f32 = 60.0;
 
 /// Set when Equipment is pressed, so the screen reopens with focus there
@@ -469,7 +470,14 @@ fn caption(row: Row, browse: Browse, shop: &Shop, lang: Lang) -> (String, Color)
 
 /// What a hero's card shows: the hero, name, stats, signature and standing.
 /// `shown` is the hero with the weapon they hold on it.
-fn card(shown: Browse, lively: bool, library: &SpriteLibrary, shop: &Shop, lang: Lang) -> impl Bundle {
+fn card(
+    shown: Browse,
+    lively: bool,
+    attack: Option<f32>,
+    library: &SpriteLibrary,
+    shop: &Shop,
+    lang: Lang,
+) -> impl Bundle {
     let hero = shown.hero;
     let standing = shop.hero(hero);
     // Heroes the roster cannot play yet are only a silhouette; locked ones
@@ -488,7 +496,6 @@ fn card(shown: Browse, lively: bool, library: &SpriteLibrary, shop: &Shop, lang:
         timer: Timer::from_seconds(FIRST_STRIKE_SECONDS, TimerMode::Once),
     };
     let spec = shop.roster.heroes.get(&hero).copied();
-    let attack = shop.roster.weapons.get(&shown.weapon).map(|weapon| weapon.damage_per_second());
     let stat = |key: Key, value: Option<f32>, full: f32, color: Color| {
         stat_bar(say(lang, key), value.map_or(0.0, |value| value / full), color)
     };
@@ -814,7 +821,9 @@ fn refresh(
         *drawn = key;
         let mut body = commands.entity(body);
         body.despawn_related::<Children>();
-        body.with_child(card(shown, lively, &library, &shop, lang));
+        let known = shop.weapon(shown.weapon) != Standing::ComingSoon;
+        let attack = known.then(|| strength::of_weapon(&tuning, hero, shown.weapon));
+        body.with_child(card(shown, lively, attack, &library, &shop, lang));
     }
 
     let armory = browse.hero.armory();
