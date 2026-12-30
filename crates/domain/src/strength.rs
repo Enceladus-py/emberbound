@@ -6,7 +6,10 @@
 
 use crate::companion::{Growth, GrowthStage};
 use crate::hunt::Power;
+use crate::profile::HeroId;
 use crate::progression::HeroStats;
+use crate::roster::WeaponId;
+use crate::tuning::Tables;
 
 /// The hero's own blows, a second.
 pub fn of_hero(stats: &HeroStats) -> f32 {
@@ -23,12 +26,41 @@ pub fn of_dragon(stats: &HeroStats, growth: &Growth, stage: GrowthStage, power: 
         / stats.companion_cooldown.max(f32::EPSILON)
 }
 
+/// What `weapon` brings `hero` at the start of a run, a second, against one
+/// foe that all of it strikes: every shot of a fan, a glaive on both its ways
+/// and, for a weapon that only hastens the dragon, the breath it adds. The
+/// hero card's Attack bar.
+pub fn of_weapon(tables: &Tables, hero: HeroId, weapon: WeaponId) -> f32 {
+    let stats = tables.hero_stats(hero, weapon);
+    let (_, spec) = tables.roster.specs(hero, weapon);
+    if spec.dragon_haste > 0.0 {
+        let growth = &tables.companions.growth;
+        let more = spec.dragon_haste_factor() - 1.0;
+        return of_dragon(&stats, growth, growth.stage_for(hero, 1), &Power::default(), more);
+    }
+    let ways = if weapon.returns() { 2.0 } else { 1.0 };
+    of_hero(&stats) * spec.shots.max(1) as f32 * ways
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::profile::HeroId;
-    use crate::roster::WeaponId;
-    use crate::tuning::Tables;
+
+    #[test]
+    fn a_weapon_is_weighed_by_all_it_strikes() {
+        let tables = Tables::shipped();
+        let of = |weapon: WeaponId| of_weapon(&tables, weapon.hero(), weapon);
+        assert!(of(WeaponId::FlameTome) > of(WeaponId::MeteorRod), "small blows, but many");
+        assert!(of(WeaponId::Glaive) > of(WeaponId::Longbow), "out and back");
+        assert!(of(WeaponId::ThrowingKnives) > of(WeaponId::Longbow), "three knives");
+        assert!(of(WeaponId::DragonWhistle) > 5.0, "her dragon's: {}", of(WeaponId::DragonWhistle));
+        for hero in HeroId::ALL {
+            for weapon in hero.armory() {
+                // A full bar on the hero card is 60 (`ui::heroes`).
+                assert!((5.0..=60.0).contains(&of(weapon)), "{weapon:?}: {}", of(weapon));
+            }
+        }
+    }
 
     #[test]
     fn a_dragon_grown_and_fed_strikes_many_times_harder() {

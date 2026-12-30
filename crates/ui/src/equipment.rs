@@ -1088,7 +1088,7 @@ mod tests {
         app.world_mut().resource_mut::<Language>().0 = Lang::Tr;
         press(&mut app, Item::Slot(Slot::Bracers));
         assert_eq!(texts(&mut app, SlotTitle), "BİLEKLİK");
-        assert_eq!(details(&mut app)[..3], ["DEMİR BİLEKLİK", "SIRADAN BİLEKLİK", "+0,5 ZIRH"]);
+        assert_eq!(details(&mut app)[..3], ["DEMİR BİLEKLİK", "SIRADAN BİLEKLİK", "+1 ZIRH"]);
         assert_eq!(caption(&mut app), "KUŞAN");
     }
 
