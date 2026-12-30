@@ -94,8 +94,9 @@ fn choose(
     time: Res<Time<Real>>,
     mut arming: ResMut<Arming>,
 ) {
-    let mut next = intent.back.then_some(GameState::MainMenu);
     let now = time.elapsed();
+    // Escape too, which pauses a fight.
+    let mut next = (intent.back && now >= arming.at).then_some(GameState::MainMenu);
     if now < arming.at && !pressed.is_empty() {
         pressed.clear();
         arming.at = (now + Duration::from_secs_f32(CALM_SECONDS)).min(arming.latest).max(arming.at);

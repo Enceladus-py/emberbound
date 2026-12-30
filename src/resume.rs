@@ -539,15 +539,31 @@ mod tests {
         let device = Device::default();
         let mut app = open(&device);
         start(&mut app, 5);
-        for frame in 0..2500 {
-            play(&mut app, frame..frame + 1);
-            if frame % 30 == 0 && at(&app).1 == Some(RunPhase::Fighting) {
-                app.world_mut().resource_mut::<CommandQueue>().push_back(Command::Heal);
+        let (mut steps, mut kept, mut kept_in_the_fight) = (0, 0, 0);
+        for frame in 0..4000 {
+            let phase = at(&app).1;
+            let mut queue = app.world_mut().resource_mut::<CommandQueue>();
+            if queue.is_empty() {
+                match phase {
+                    Some(RunPhase::ChoosingBoon) => queue.push_back(Command::ChooseBoon { index: 0 }),
+                    Some(RunPhase::Fighting) if frame % 10 == 0 => queue.push_back(Command::Heal),
+                    _ => {}
+                }
             }
-            let steps = app.world().resource::<RunRecording>().steps();
-            let kept = device.run().map_or(0, |run| run.replay.steps);
+            app.update();
+            steps = app.world().resource::<RunRecording>().steps();
+            let now = device.run().map_or(0, |run| run.replay.steps);
+            if now > kept && at(&app).1 == Some(RunPhase::Fighting) {
+                kept_in_the_fight += 1;
+            }
+            kept = now;
             assert!(steps - kept <= KEEP_EVERY, "at {steps} steps only {kept} are kept");
+            if steps > 2 * KEEP_EVERY + 60 {
+                break;
+            }
         }
+        assert!(steps > 2 * KEEP_EVERY, "it played on: {steps}");
+        assert!(kept_in_the_fight > 0, "kept with nothing to stop the fight");
         drop(app);
         assert!(wait(&mut open(&device)), "it goes on from there");
     }

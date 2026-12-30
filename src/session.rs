@@ -136,9 +136,14 @@ impl DeathScreen<'_, '_> {
     }
 
     /// The run ends as it would have without the offer: its end screen
-    /// follows with the next step. A realm cleared stays won.
+    /// follows with the next step. A realm cleared stays won, and an end
+    /// already decided (a fall just before the last boss's) stays as it was.
     pub(crate) fn give_up(&mut self) {
-        let outcome = if self.stats.cleared { GameState::Victory } else { GameState::GameOver };
+        let outcome = match &self.aftermath.0 {
+            Some((_, decided)) => *decided,
+            None if self.stats.cleared => GameState::Victory,
+            None => GameState::GameOver,
+        };
         self.aftermath.0 = Some((Timer::from_seconds(0.0, TimerMode::Once), outcome));
     }
 
@@ -1270,6 +1275,18 @@ mod tests {
             let best = app.world().resource::<PlayerProfile>().realm(realm).best_time;
             assert_eq!(best.is_some(), cleared, "only a clear is noted");
         }
+
+        // The hero fell first: a boss falling after them wins nothing.
+        let mut app = app();
+        die(&mut app, ActorKind::Hero);
+        app.update();
+        app.world_mut().resource_mut::<RunStats>().cleared = true;
+        set_phase(&mut app, RunPhase::Paused);
+        app.world_mut().resource_mut::<CommandQueue>().push_back(Command::LeaveRun);
+        for _ in 0..4 {
+            app.update();
+        }
+        assert_eq!(*app.world().resource::<State<GameState>>().get(), GameState::GameOver);
     }
 
     #[test]
