@@ -3,11 +3,18 @@
 //! UIKit is only for the main thread, where the game's systems may not be:
 //! each call here is left for that thread's next turn.
 
-use objc2::rc::Retained;
-use objc2_foundation::{CGPoint, CGRect, CGSize, MainThreadMarker, NSArray, NSDictionary, NSString, NSURL};
+use std::cell::RefCell;
+use std::time::Duration;
+
+use objc2::rc::{Allocated, Retained};
+use objc2::runtime::{AnyClass, AnyObject};
+use objc2::{msg_send, msg_send_id};
+use objc2_foundation::{
+    CGPoint, CGRect, CGSize, MainThreadMarker, NSArray, NSDictionary, NSError, NSString, NSURL,
+};
 use objc2_ui_kit::{
     UIActivityViewController, UIApplication, UIImpactFeedbackGenerator, UIImpactFeedbackStyle,
-    UIPopoverArrowDirection, UIViewController,
+    UIPopoverArrowDirection, UIView, UIViewAutoresizing, UIViewController,
 };
 
 fn on_main(work: impl FnOnce(MainThreadMarker) + Send + 'static) {
@@ -78,4 +85,73 @@ pub fn share(text: &str) {
 #[allow(deprecated)]
 fn game_screen(main: MainThreadMarker) -> Option<Retained<UIViewController>> {
     UIApplication::sharedApplication(main).windows().first()?.rootViewController()
+}
+
+// There is no binding for it that goes with winit's version of the others.
+#[link(name = "WebKit", kind = "framework")]
+unsafe extern "C" {}
+
+/// How long the page over the game has to fade once it is told.
+const FADE: Duration = Duration::from_millis(1500);
+
+thread_local! {
+    /// The page over the game. Only the main thread's is ever used.
+    static COVER: RefCell<Option<Retained<UIView>>> = const { RefCell::new(None) };
+}
+
+/// Shows a web page over the whole game, until [`uncover`].
+pub fn cover(page: String) {
+    on_main(move |main| {
+        #[allow(deprecated)] // As in `game_screen`.
+        let windows = UIApplication::sharedApplication(main).windows();
+        let Some(window) = windows.first() else { return };
+        let Some(class) = AnyClass::get("WKWebView") else { return };
+        // SAFETY: on the main thread, and as `WKWebView`, a `UIView`, and its scroll view declare these.
+        unsafe {
+            let web: Allocated<UIView> = msg_send_id![class, alloc];
+            let web: Option<Retained<UIView>> = msg_send_id![web, initWithFrame: window.bounds()];
+            let Some(web) = web else { return };
+            web.setAutoresizingMask(UIViewAutoresizing::FlexibleWidth | UIViewAutoresizing::FlexibleHeight);
+            web.setOpaque(false);
+            let scroll: Retained<UIView> = msg_send_id![&web, scrollView];
+            // `UIScrollViewContentInsetAdjustmentNever`: under the notch too.
+            let _: () = msg_send![&scroll, setContentInsetAdjustmentBehavior: 2isize];
+            let _: Option<Retained<AnyObject>> = msg_send_id![
+                &web,
+                loadHTMLString: &*NSString::from_str(&page),
+                baseURL: None::<&NSURL>
+            ];
+            window.addSubview(&web);
+            COVER.set(Some(web));
+        }
+    });
+}
+
+/// Runs `script` in the page [`cover`] shows, gives it a moment to fade and
+/// takes it away.
+pub fn uncover(script: &str) {
+    let script = script.to_owned();
+    on_main(move |_| {
+        COVER.with_borrow(|web| {
+            let Some(web) = web else { return };
+            // SAFETY: on the main thread, with nothing to call back.
+            let _: () = unsafe {
+                msg_send![
+                    web,
+                    evaluateJavaScript: &*NSString::from_str(&script),
+                    completionHandler: None::<&block2::Block<dyn Fn(*mut AnyObject, *mut NSError)>>
+                ]
+            };
+        });
+    });
+    let Ok(then) = dispatch2::DispatchTime::try_from(FADE) else { return };
+    let taken = dispatch2::DispatchQueue::main().after(then, || {
+        if let Some(web) = COVER.take() {
+            // SAFETY: on the main thread, whose cover this is.
+            unsafe { web.removeFromSuperview() };
+        }
+    });
+    if taken.is_err() {
+        bevy::log::warn!("the loading screen could not be taken away");
+    }
 }

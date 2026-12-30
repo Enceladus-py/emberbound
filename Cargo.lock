@@ -2531,6 +2531,7 @@ name = "emberbound_core"
 version = "0.9.0"
 dependencies = [
  "bevy",
+ "block2 0.5.1",
  "dispatch2",
  "emberbound_domain",
  "emberbound_pixelart",

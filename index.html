@@ -168,7 +168,8 @@
         const stamped = Number(loading.dataset.wasmBytes) || 0;
         // The share of the bar the download fills; starting up fills the rest.
         const DOWNLOAD = 0.9;
-        let target = 0, shown = 0, arrived = false, ready = false, failed = false;
+        // The iOS app shows this page too (src/loading.rs), with the game already there.
+        let target = 0, shown = 0, arrived = "app" in loading.dataset, ready = false, failed = false;
         const fetched = window.fetch.bind(window);
         window.fetch = async (...args) => {
           const url = String(args[0]?.url ?? args[0]);
