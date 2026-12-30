@@ -1022,7 +1022,7 @@ fn mission(deed: Deed) -> [&'static str; 2] {
         ObjectivesIn => ["{1}: complete {0} objectives", "{1}: {0} hedef tamamla"],
         Lairs => ["Feed your dragon at {0} lairs", "Ejderini {0} inde doyur"],
         Rides => ["Ride your dragon {0} times", "Ejderine {0} kez bin"],
-        Wishes => ["Tie ribbons to the wishing tree: {0}", "Dilek ağacına çaput bağla: {0}"],
+        Wishes => ["Wishing tree ribbons: {0}", "Dilek ağacına {0} çaput bağla"],
         Merchant => ["Spend ¤{0} at the goblin merchant", "Goblin tüccarda ¤{0} harca"],
         Grudge => ["Settle your grudge", "Seni deviren düşmanla hesaplaş"],
         Shade => ["Beat the shade of your fallen hero", "Düşen kahramanının gölgesini yen"],

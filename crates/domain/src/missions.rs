@@ -551,7 +551,6 @@ impl MissionTable {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::profile::RealmProgress;
 
     /// A player with `runs` runs who has met every foe but opened nothing.
     fn player(runs: u32) -> Profile {
@@ -618,7 +617,7 @@ mod tests {
         // Once the next realm is open, it is asked for; the third still not.
         profile.realm_progress.insert(
             RealmId::ALL[0],
-            RealmProgress { objectives_done: 50, best_time: Some(600.0), trials: 0 },
+            crate::profile::RealmProgress { objectives_done: 50, best_time: Some(600.0), trials: 0 },
         );
         let named: Vec<Subject> = mission(&profile).into_iter().map(|mission| mission.about).collect();
         assert!(named.contains(&Subject::Realm(RealmId::ALL[1])));

@@ -5,7 +5,7 @@
 use bevy::prelude::*;
 use emberbound_core::SpriteLibrary;
 use emberbound_domain::daily::Tally;
-use emberbound_domain::lexicon::{Key, Lang};
+use emberbound_domain::lexicon::{Key, Lang, upper};
 use emberbound_domain::missions::Mission;
 use emberbound_pixelart::UiIcon;
 
@@ -42,7 +42,7 @@ pub(crate) fn rows(missions: &[Mission], lang: Lang, library: &SpriteLibrary) ->
                 children![
                     // A long one wraps rather than pushing its numbers out.
                     (
-                        words(mission.line(lang), name),
+                        words(upper(lang, &mission.line(lang)), name),
                         TextLayout::justify(Justify::Left),
                         Node { flex_shrink: 1.0, ..default() }
                     ),

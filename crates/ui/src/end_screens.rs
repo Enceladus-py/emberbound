@@ -992,15 +992,15 @@ mod tests {
     fn the_end_screen_tells_the_missions_the_run_finished() {
         use emberbound_domain::daily::Tally;
         for (done, words) in
-            [(0, None), (1, Some("Daily mission done!")), (2, Some("2 daily missions done!"))]
+            [(0, None), (1, Some("DAILY MISSION DONE!")), (2, Some("2 DAILY MISSIONS DONE!"))]
         {
             let mut app = app(Vec::new());
             app.world_mut().resource_mut::<Today>().run = Tally { done, scales: 6 };
             app.world_mut().run_system_once(missions_banner).unwrap();
             let mut texts = app.world_mut().query::<&Text>();
             let texts: Vec<&str> = texts.iter(app.world()).map(|text| text.0.as_str()).collect();
-            assert_eq!(texts.iter().find(|text| text.contains("mission")).copied(), words);
-            assert_eq!(texts.contains(&"+6 Dragon Scales"), done > 0);
+            assert_eq!(texts.iter().find(|text| text.contains("MISSION")).copied(), words, "{texts:?}");
+            assert_eq!(texts.contains(&"+6 DRAGON SCALES"), done > 0);
         }
     }
 

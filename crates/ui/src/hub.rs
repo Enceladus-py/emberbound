@@ -1504,7 +1504,7 @@ pub(super) mod tests {
         assert_eq!(card(&mut app), Visibility::Hidden, "passing by shows nothing");
         press(&mut app, Item::Talk);
         assert_eq!(card(&mut app), Visibility::Inherited);
-        assert!(says(&mut app, "40 perfect dodges") && says(&mut app, "0/40"));
+        assert!(says(&mut app, "40 PERFECT DODGES") && says(&mut app, "0/40"));
         // Past midnight, the new day's are up.
         post(&mut app, 6, Deed::Slay);
         assert_eq!(card(&mut app), Visibility::Inherited);
