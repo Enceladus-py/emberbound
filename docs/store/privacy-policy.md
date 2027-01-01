@@ -7,8 +7,13 @@ alazdragonbond@gmail.com.
 ## In short
 
 The game has no accounts, no ads and no purchases. It does not ask who you are or where you are. It can send
-anonymous play stats, only if you say yes, and it can show your best run in the day's ranking, only if you join. Otherwise
-the apps send nothing about you or your play over the internet.
+anonymous play stats, only if you say yes, and it can show your best run in the day's ranking, only if you join. Opening
+that ranking asks our server for it, and tells it how many realms you have open. Otherwise the apps send nothing about you
+or your play over the internet.
+
+## Where the browser version comes from
+
+The browser version is hosted on GitHub Pages, which may log visitors' internet addresses under GitHub's own policy.
 
 ## What stays on your device
 
@@ -50,22 +55,21 @@ objectives it had, how many realms you have open, a name the game makes up for y
 there so that you can better or take off your own result. We keep the points, the realm, the length, the number of open
 realms, the name and the key.
 
-Everyone who opens the ranking can see the name, the points and the realm of the best ten. The name stays the same from
+Everyone who opens the ranking can see the name, the points, the realm and the length of the run of the best ten. The name stays the same from
 day to day until you change it, so others may recognise it; nothing says who is behind it. *Leave* deletes the day's result
-at once. All results are deleted about two days later by themselves.
+at once, or, without a connection, as soon as the game reaches the server again. So does *Reset progress*. All results are deleted about two days later by themselves.
 
 Opening the ranking, whether you are in it or not, asks our server for it: the game sends the day and how many realms you
-have open. The same server as for the play stats, run by Cloudflare, receives and stores all this; what is said above about
+have open and, only while you are in it, the day's key, to find your place. The same server as for the play stats, run by Cloudflare, receives and stores all this; what is said above about
 your internet address, encryption and the server's own backups holds here too.
-
-The browser version is hosted on GitHub Pages, which may log visitors' internet addresses under GitHub's own policy.
 
 ## Your choice and your rights
 
 We handle the play stats and your results in the ranking, and your internet address while they are on their way, only with
 your consent (under the GDPR, Article 6(1)(a); under the Turkish law on personal data, KVKK No. 6698, your explicit
 consent). You take it back by turning *Share play stats* off or pressing *Leave* in the ranking, which stops any more from
-being sent. The game plays the same either way.
+being sent. What opening the ranking sends is used only to show you the list you opened; if you never open it, nothing is
+sent for it. The game plays the same either way.
 
 The law may give you the right to ask what data we hold about you, to have it corrected, deleted or handed over, and to
 object to its use. Write to the address at the top. As nothing in the stats says whose they are, we cannot find or delete

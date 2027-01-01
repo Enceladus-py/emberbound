@@ -8,7 +8,12 @@ istekler için: alazdragonbond@gmail.com.
 
 Oyunda hesap, reklam ve satın alma yoktur. Oyun kim olduğunu ya da nerede olduğunu sormaz. Yalnızca sen evet
 dersen anonim oyun istatistikleri gönderebilir, yalnızca sen katılırsan en iyi turunu günün sıralamasında gösterebilir.
-Bunun dışında uygulamalar internete seninle ya da oyununla ilgili hiçbir şey göndermez.
+Sıralamayı açmak onu sunucumuzdan ister ve kaç diyar açtığını bildirir. Bunun dışında uygulamalar internete seninle ya da oyununla ilgili hiçbir şey göndermez.
+
+## Tarayıcı sürümü nereden gelir
+
+Tarayıcı sürümü GitHub Pages üzerinde barındırılır; GitHub, ziyaretçilerin internet adreslerini kendi politikası
+uyarınca kaydedebilir.
 
 ## Cihazında kalanlar
 
@@ -49,22 +54,22 @@ içerdiğini, kaç diyar açtığını, oyunun senin için ürettiği bir adı (
 yenisini ürettirebilirsin ama kendin yazamazsın) ve rastgele bir anahtarı. Anahtar her gün yeniden üretilir ve yalnızca
 kendi sonucunu yükseltebilmen ya da silebilmen içindir. Puanı, diyarı, süreyi, açık diyar sayısını, adı ve anahtarı saklarız.
 
-Sıralamayı açan herkes ilk on kişinin adını, puanını ve diyarını görebilir. Ad, sen değiştirene kadar günden güne aynı
-kalır, bu yüzden başkaları onu tanıyabilir; arkasında kimin olduğunu gösteren bir şey yoktur. *Çık* o günün sonucunu hemen
-siler. Bütün sonuçlar yaklaşık iki gün sonra kendiliğinden silinir.
+Sıralamayı açan herkes ilk on kişinin adını, puanını, diyarını ve turunun süresini görebilir. Ad, sen değiştirene kadar günden güne aynı
+kalır, bu yüzden başkaları onu tanıyabilir; arkasında kimin olduğunu gösteren bir şey yoktur. *Çık* o günün sonucunu hemen,
+bağlantı yoksa oyun sunucuya yeniden ulaşır ulaşmaz siler. *İlerlemeyi sıfırla* da öyle yapar. Bütün sonuçlar yaklaşık iki gün sonra kendiliğinden silinir.
 
-Sıralamayı açmak, içinde olsan da olmasan da, onu sunucumuzdan ister: oyun günü ve kaç diyar açtığını gönderir. Bunların
+Sıralamayı açmak, içinde olsan da olmasan da, onu sunucumuzdan ister: oyun, günü ve kaç diyar açtığını, yalnızca sen
+sıralamadayken de yerini bulmak için o günün anahtarını gönderir. Bunların
 hepsini istatistiklerle aynı, Cloudflare'in çalıştırdığı sunucu alır ve saklar; internet adresin, şifreleme ve sunucunun
 yedekleri için yukarıda yazanlar burada da geçerlidir.
-
-Tarayıcı sürümü GitHub Pages üzerinde barındırılır; GitHub, ziyaretçilerin internet adreslerini kendi politikası
-uyarınca kaydedebilir.
 
 ## Seçimin ve hakların
 
 Oyun istatistiklerini ve sıralamadaki sonuçlarını, yoldayken de internet adresini, yalnızca açık rızanla işleriz (6698
 sayılı KVKK'ya göre açık rıza; GDPR'a göre Madde 6(1)(a)). *İstatistikleri paylaş* ayarını kapatarak ya da sıralamada *Çık*
-düğmesine basarak rızanı geri alırsın; bundan sonra hiçbir şey gönderilmez. Oyun iki durumda da aynıdır.
+düğmesine basarak rızanı geri alırsın; bundan sonra hiçbir şey gönderilmez.
+Sıralamayı açınca gönderilenler yalnızca açtığın listeyi sana göstermek için kullanılır; hiç açmazsan onun için hiçbir şey
+gönderilmez. Oyun iki durumda da aynıdır.
 
 Yasalar sana, hakkında hangi verileri tuttuğumuzu sorma, bunların düzeltilmesini, silinmesini ya da sana verilmesini
 isteme ve kullanılmalarına itiraz etme hakkı verebilir. Bunun için en üstteki adrese yaz. İstatistiklerde kime ait

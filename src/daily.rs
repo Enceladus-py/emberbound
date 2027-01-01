@@ -31,7 +31,7 @@ impl Plugin for DailyPlugin {
 }
 
 /// Seconds since 1970-01-01 UTC, by the device's clock.
-fn now() -> u64 {
+pub(crate) fn now() -> u64 {
     #[cfg(target_arch = "wasm32")]
     {
         (web_sys::js_sys::Date::now() / 1000.0) as u64

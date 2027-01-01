@@ -30,8 +30,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicReference;
 
 import javax.net.ssl.HttpsURLConnection;
 
@@ -61,8 +59,12 @@ public class MainActivity extends GameActivity {
     /** Asks the day's ranking, apart from the stats so that neither waits for
      * the other; which ask is the last; and its answer. */
     private final ExecutorService ranking = Executors.newSingleThreadExecutor();
-    private final AtomicInteger rankingTurn = new AtomicInteger();
-    private final AtomicReference<String> rankingAnswer = new AtomicReference<>();
+    private int rankingTurn;
+    private String rankingAnswer;
+
+    /** How long the ranking may take to be reached, and then to answer, in ms:
+     * together less than the game waits, so that one ask never holds the next. */
+    private static final int RANKING_PATIENCE = 5_000;
 
     /** The longest answer read, in bytes: a ranking is well under one. */
     private static final int MOST_ANSWER = 16_384;
@@ -212,19 +214,28 @@ public class MainActivity extends GameActivity {
         int end = addressAndRequest.indexOf('\n');
         String address = addressAndRequest.substring(0, end);
         byte[] request = addressAndRequest.substring(end + 1).getBytes(StandardCharsets.UTF_8);
-        int turn = rankingTurn.incrementAndGet();
-        rankingAnswer.set(null);
+        int turn;
+        synchronized (ranking) {
+            turn = ++rankingTurn;
+            rankingAnswer = null;
+        }
         ranking.execute(() -> {
             String answer = post(address, request);
-            // One asked again meanwhile waits for its own.
-            if (turn == rankingTurn.get()) rankingAnswer.set(answer);
+            synchronized (ranking) {
+                // One asked again meanwhile waits for its own.
+                if (turn == rankingTurn) rankingAnswer = answer;
+            }
         });
     }
 
     /** The answer to the last {@link #askRanking}, once: empty if none was to be
      * had, null while it is on its way. */
     public String rankingAnswer() {
-        return rankingAnswer.getAndSet(null);
+        synchronized (ranking) {
+            String answer = rankingAnswer;
+            rankingAnswer = null;
+            return answer;
+        }
     }
 
     /** What `address` answers to `body`, or nothing if it refuses, can't be
@@ -233,8 +244,8 @@ public class MainActivity extends GameActivity {
         HttpsURLConnection connection = null;
         try {
             connection = (HttpsURLConnection) new URL(address).openConnection();
-            connection.setConnectTimeout(STATS_PATIENCE);
-            connection.setReadTimeout(STATS_PATIENCE);
+            connection.setConnectTimeout(RANKING_PATIENCE);
+            connection.setReadTimeout(RANKING_PATIENCE);
             connection.setRequestMethod("POST");
             connection.setRequestProperty("Content-Type", "text/plain;charset=UTF-8");
             // The system's own names the phone's model.

@@ -295,6 +295,15 @@ pub enum Request {
 }
 
 impl Request {
+    /// The day and the league it is about.
+    pub fn about(&self) -> (u32, u8) {
+        match self {
+            Request::Look { day, league, .. }
+            | Request::Send { day, league, .. }
+            | Request::Leave { day, league, .. } => (*day, *league),
+        }
+    }
+
     /// The JSON the server reads.
     pub fn to_json(&self) -> String {
         let (kind, day, league, key) = match self {
@@ -346,13 +355,27 @@ pub struct RankRecord {
     pub best: Option<Score>,
     /// The server has that best, under that name and in this league.
     pub sent: Option<u8>,
+    /// The day and the key of a result the player wants off the ranking and the
+    /// server has not taken off yet, as far as is known.
+    pub leaving: Option<(u32, String)>,
 }
+
+/// How long after midnight a run begun the day before may still be sent, in
+/// seconds: an hour less than the server takes one, for clocks that differ.
+const LATE_SECONDS: u32 = 2 * 3600;
+const DAY_SECONDS: u32 = 86_400;
 
 impl RankRecord {
     /// Counts a finished run of `day`. Returns whether it is the day's best.
     pub fn record(&mut self, day: u32, score: Score) -> bool {
         if self.day != Some(day) {
-            *self = RankRecord { joined: self.joined, name: self.name, day: Some(day), ..Default::default() };
+            *self = RankRecord {
+                joined: self.joined,
+                name: self.name,
+                leaving: self.leaving.take(),
+                day: Some(day),
+                ..Default::default()
+            };
         }
         let better = score.points > 0 && self.best.is_none_or(|best| score.beats(&best));
         if better {
@@ -385,37 +408,77 @@ impl RankRecord {
         self.sent = None;
     }
 
-    /// What to ask about `day` among the players with `league` realms open: the
-    /// result goes along if the player joined and the server does not have it
-    /// there. `dice` are rolled for a name or a key that is missing.
-    pub fn ask(&mut self, day: u32, league: u8, mut dice: impl FnMut() -> u64) -> Request {
-        match self.best_on(day) {
-            Some(score) if self.joined && self.sent != Some(league) => {
-                let name = self.named(dice());
-                let key = self.key.get_or_insert_with(|| key_of(dice(), dice())).clone();
-                Request::Send { day, league, key, name, score }
-            }
-            _ => Request::Look { day, league, key: self.key.clone().filter(|_| self.day == Some(day)) },
+    /// The result to send, and its day: the player joined and the server does
+    /// not have it in this league. Yesterday's too while the server still takes
+    /// it, for a run that ended past midnight.
+    fn to_send(&self, day: u32, seconds_left: u32, league: u8) -> Option<(u32, Score)> {
+        let of = self.day.filter(|_| self.joined && self.sent != Some(league))?;
+        let late = day.checked_sub(1) == Some(of) && DAY_SECONDS.saturating_sub(seconds_left) < LATE_SECONDS;
+        Some((of, self.best.filter(|_| of == day || late)?))
+    }
+
+    /// The result to take off: the server drops older ones by itself.
+    fn to_take_off(&self, day: u32) -> Option<&(u32, String)> {
+        self.leaving.as_ref().filter(|(of, _)| *of >= day.saturating_sub(1))
+    }
+
+    /// Whether the server is yet to hear of something, `seconds_left` before the
+    /// end of `day`.
+    pub fn waits(&self, day: u32, seconds_left: u32, league: u8) -> bool {
+        self.to_take_off(day).is_some() || self.to_send(day, seconds_left, league).is_some()
+    }
+
+    /// What to ask next, `seconds_left` before the end of `day`, among the
+    /// players with `league` realms open: first what [waits](RankRecord::waits),
+    /// one at a time, else how the day stands. `dice` are rolled for a name or a
+    /// key that is missing.
+    pub fn ask(&mut self, day: u32, seconds_left: u32, league: u8, mut dice: impl FnMut() -> u64) -> Request {
+        if let Some((day, key)) = self.to_take_off(day).cloned() {
+            return Request::Leave { day, league, key };
         }
+        if let Some((day, score)) = self.to_send(day, seconds_left, league) {
+            let name = self.named(dice());
+            let key = self.key.get_or_insert_with(|| key_of(dice(), dice())).clone();
+            return Request::Send { day, league, key, name, score };
+        }
+        Request::Look { day, league, key: self.key.clone().filter(|_| self.joined && self.day == Some(day)) }
     }
 
     /// The server answered `request`: it has what was sent, unless that changed
-    /// meanwhile.
+    /// meanwhile, or took off what it was to.
     pub fn answered(&mut self, request: &Request) {
-        if let Request::Send { day, league, key, name, score } = request
-            && (self.best_on(*day), self.name, self.key.as_ref()) == (Some(*score), Some(*name), Some(key))
-        {
-            self.sent = Some(*league);
+        match request {
+            Request::Send { day, league, key, name, score }
+                if (self.best_on(*day), self.name, self.key.as_ref())
+                    == (Some(*score), Some(*name), Some(key)) =>
+            {
+                self.sent = Some(*league);
+            }
+            Request::Leave { key, .. } if self.leaving.as_ref().is_some_and(|(_, of)| of == key) => {
+                self.leaving = None;
+            }
+            _ => {}
         }
     }
 
-    /// Leaves: nothing more is sent, and what the server has of `day` is to be
-    /// taken off. Another day's goes by itself, soon.
-    pub fn leave(&mut self, day: u32, league: u8) -> Option<Request> {
+    /// Leaves: nothing more is sent, and what the server may have is to be taken
+    /// off. Joining again goes by a new key.
+    pub fn leave(&mut self) {
         self.joined = false;
         self.sent = None;
-        let key = self.key.clone().filter(|_| self.day == Some(day))?;
-        Some(Request::Leave { day, league, key })
+        // With an older one still to take off no key has been sent since: that
+        // goes first.
+        if let Some(mine) = self.day.zip(self.key.take()) {
+            self.leaving = Some(mine);
+        }
+    }
+
+    /// What is left of it when the player erases their progress: what the
+    /// server is to take off.
+    pub fn erased(&self) -> RankRecord {
+        let mut gone = self.clone();
+        gone.leave();
+        RankRecord { leaving: gone.leaving, ..Default::default() }
     }
 
     /// `key=value` lines for the profile, read back by [`RankRecord::read`].
@@ -433,6 +496,7 @@ impl RankRecord {
             lines.extend(self.best.iter().map(|best| format!("ranking.best={}", best.write())));
             lines.extend(self.sent.iter().map(|league| format!("ranking.sent={league}")));
         }
+        lines.extend(self.leaving.iter().map(|(day, key)| format!("ranking.leaving={day},{key}")));
         lines
     }
 
@@ -446,6 +510,12 @@ impl RankRecord {
             "key" => self.key = is_key(value).then(|| value.to_owned()),
             "best" => self.best = Score::read(value),
             "sent" => self.sent = value.parse().ok(),
+            "leaving" => {
+                self.leaving = value
+                    .split_once(',')
+                    .filter(|(_, key)| is_key(key))
+                    .and_then(|(day, key)| Some((day.parse().ok()?, key.to_owned())));
+            }
             _ => return false,
         }
         true
@@ -462,6 +532,9 @@ mod tests {
         let realm = RealmId::Frostfang;
         Score { points, kills: 212, bosses: 1, objectives: 2, realm, share: 110, light: 10, seconds }
     }
+
+    /// Seconds left of a day at its noon.
+    const NOON: u32 = DAY_SECONDS / 2;
 
     /// Dice that always roll on.
     fn dice() -> impl FnMut() -> u64 {
@@ -598,17 +671,17 @@ mod tests {
         let mut record = RankRecord::default();
         let mut dice = dice();
         assert!(record.record(365, score(90, 200)));
-        assert_eq!(record.ask(365, 2, &mut dice), Request::Look { day: 365, league: 2, key: None });
+        assert_eq!(record.ask(365, NOON, 2, &mut dice), Request::Look { day: 365, league: 2, key: None });
         record.join();
-        let sent = record.ask(365, 2, &mut dice);
+        let sent = record.ask(365, NOON, 2, &mut dice);
         let Request::Send { ref key, name, score: best, .. } = sent else { panic!("{sent:?}") };
         assert_eq!((best, Some(name), Some(key)), (score(90, 200), record.name, record.key.as_ref()));
         assert!(is_key(key));
-        assert_eq!(record.ask(365, 2, &mut dice), sent, "asked again until the server has it");
+        assert_eq!(record.ask(365, NOON, 2, &mut dice), sent, "asked again until the server has it");
         record.answered(&sent);
         let look = Request::Look { day: 365, league: 2, key: Some(key.clone()) };
-        assert_eq!(record.ask(365, 2, &mut dice), look);
-        let moved = record.ask(365, 3, &mut dice);
+        assert_eq!(record.ask(365, NOON, 2, &mut dice), look);
+        let moved = record.ask(365, NOON, 3, &mut dice);
         assert!(matches!(moved, Request::Send { league: 3, .. }), "a realm opened: {moved:?}");
     }
 
@@ -616,10 +689,13 @@ mod tests {
     fn a_better_run_while_the_answer_was_on_its_way_is_still_to_send() {
         let mut record = RankRecord { joined: true, ..Default::default() };
         record.record(365, score(90, 200));
-        let sent = record.ask(365, 1, dice());
+        let sent = record.ask(365, NOON, 1, dice());
         record.record(365, score(95, 200));
         record.answered(&sent);
-        assert!(matches!(record.ask(365, 1, dice()), Request::Send { score: Score { points: 95, .. }, .. }));
+        assert!(matches!(
+            record.ask(365, NOON, 1, dice()),
+            Request::Send { score: Score { points: 95, .. }, .. }
+        ));
     }
 
     #[test]
@@ -627,7 +703,7 @@ mod tests {
         let mut record = RankRecord { joined: true, ..Default::default() };
         let mut dice = dice();
         record.record(365, score(200, 400));
-        let first = record.ask(365, 1, &mut dice);
+        let first = record.ask(365, NOON, 1, &mut dice);
         record.answered(&first);
         assert!(!record.record(365, score(150, 300)));
         assert_eq!(record.sent, Some(1), "the server has the better one");
@@ -637,10 +713,10 @@ mod tests {
         let name = record.name;
         assert!(record.record(366, score(9, 9)), "a new day starts over");
         assert_eq!((record.best_on(365), record.name), (None, name));
-        let today = record.ask(366, 1, &mut dice);
+        let today = record.ask(366, NOON, 1, &mut dice);
         assert!(!first.to_json().contains(record.key.as_ref().unwrap()));
         record.answered(&today);
-        assert_eq!(record.ask(367, 1, &mut dice), Request::Look { day: 367, league: 1, key: None });
+        assert_eq!(record.ask(367, NOON, 1, &mut dice), Request::Look { day: 367, league: 1, key: None });
         assert!(!record.record(367, score(0, 3)), "a run that did nothing is no result");
     }
 
@@ -648,14 +724,71 @@ mod tests {
     fn leaving_takes_the_days_result_off_and_sends_no_more() {
         let mut record = RankRecord::default();
         record.join();
-        assert_eq!(record.leave(365, 1), None, "nothing was sent");
+        record.leave();
+        assert!(record.leaving.is_none(), "nothing was sent");
         record.join();
         record.record(365, score(200, 400));
-        record.ask(365, 1, dice());
+        let sent = record.ask(365, NOON, 1, dice());
         let key = record.key.clone().unwrap();
-        assert_eq!(record.leave(365, 1), Some(Request::Leave { day: 365, league: 1, key }));
-        assert!(matches!(record.ask(365, 1, dice()), Request::Look { .. }));
+        record.leave();
+        // Sent or not by now, it is to go, and until the server says so.
+        record.answered(&sent);
+        let off = Request::Leave { day: 365, league: 1, key };
+        for _ in 0..2 {
+            assert!(record.waits(365, NOON, 1));
+            assert_eq!(record.ask(365, NOON, 1, dice()), off);
+        }
+        record.answered(&off);
+        assert!(!record.waits(365, NOON, 1));
+        let look = Request::Look { day: 365, league: 1, key: None };
+        assert_eq!(record.ask(365, NOON, 1, dice()), look, "nothing says who asks");
         assert!(record.best_on(365).is_some(), "the result stays on the device");
+    }
+
+    #[test]
+    fn who_joins_again_before_the_old_result_is_off_sends_it_anew_after() {
+        let mut dice = dice();
+        let mut record = RankRecord { joined: true, ..Default::default() };
+        record.record(365, score(200, 400));
+        record.ask(365, NOON, 1, &mut dice);
+        let old = record.key.clone();
+        record.leave();
+        record.join();
+        record.leave();
+        record.join();
+        let off = record.ask(365, NOON, 1, &mut dice);
+        assert!(matches!(&off, Request::Leave { key, .. } if Some(key) == old.as_ref()), "{off:?}");
+        record.answered(&off);
+        let sent = record.ask(365, NOON, 1, &mut dice);
+        assert!(matches!(&sent, Request::Send { key, .. } if Some(key) != old.as_ref()), "{sent:?}");
+    }
+
+    #[test]
+    fn what_is_to_go_outlives_the_day_and_the_players_progress() {
+        let mut record = RankRecord { joined: true, ..Default::default() };
+        record.record(365, score(200, 400));
+        record.ask(365, NOON, 1, dice());
+        let key = record.key.clone().unwrap();
+        let mut erased = record.erased();
+        assert_eq!(erased, RankRecord { leaving: Some((365, key.clone())), ..Default::default() });
+        erased.record(366, score(5, 5));
+        assert!(erased.waits(366, NOON, 1));
+        assert!(!erased.waits(367, NOON, 1), "the server drops it by itself");
+        assert_eq!(erased.ask(366, NOON, 1, dice()), Request::Leave { day: 365, league: 1, key });
+    }
+
+    #[test]
+    fn a_run_that_ends_past_midnight_is_still_sent_for_its_day() {
+        let mut record = RankRecord { joined: true, ..Default::default() };
+        record.record(365, score(200, 400));
+        let just_past = DAY_SECONDS - 300;
+        let sent = record.ask(366, just_past, 1, dice());
+        assert!(matches!(sent, Request::Send { day: 365, .. }), "{sent:?}");
+        assert!(!record.waits(366, NOON, 1), "too late by noon");
+        assert!(matches!(record.ask(366, NOON, 1, dice()), Request::Look { day: 366, .. }));
+        record.answered(&sent);
+        assert!(!record.waits(366, just_past, 1));
+        assert_eq!(record.ask(366, just_past, 1, dice()), Request::Look { day: 366, league: 1, key: None });
     }
 
     #[test]
@@ -673,9 +806,10 @@ mod tests {
         assert!(record.to_lines().is_empty());
         record.join();
         record.record(365, score(640, 431));
-        record.ask(365, 2, dice());
+        record.ask(365, NOON, 2, dice());
         for sent in [None, Some(2)] {
             record.sent = sent;
+            record.leaving = sent.map(|_| (364, key_of(3, 4)));
             let mut read = RankRecord::default();
             for line in record.to_lines() {
                 let (key, value) = line.split_once('=').unwrap();

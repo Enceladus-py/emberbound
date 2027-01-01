@@ -20,6 +20,8 @@ pub struct Ranking {
 pub enum RankingAsk {
     /// See how it stands.
     Look,
+    /// Tell the server what it is yet to hear, if there is anything.
+    CatchUp,
     /// Be in it: their best of each day is sent from now on.
     Join,
     /// Show under another name.

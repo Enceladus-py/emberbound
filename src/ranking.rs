@@ -5,8 +5,10 @@
 //! address for those has no ranking either.
 //!
 //! Nobody's result is sent before they join. One request is on its way at a
-//! time; one that is not answered is let go, and the result stays in the
-//! profile to go with the next. Presentation only: nothing here reaches a run.
+//! time, and what was asked meanwhile goes after it, so that a result can't
+//! arrive behind the word to take it off. One that is not answered is let go,
+//! and what it was to say stays in the profile to go with the next. Presentation
+//! only: nothing here reaches a run.
 
 use std::time::Duration;
 
@@ -32,8 +34,9 @@ impl Plugin for RankingPlugin {
         app.init_resource::<Ranking>()
             .init_resource::<OnItsWay>()
             .add_message::<RankingAsk>()
-            .add_systems(OnEnter(GameState::GameOver), send_best)
-            .add_systems(OnEnter(GameState::Victory), send_best)
+            .add_systems(OnEnter(GameState::MainMenu), catch_up)
+            .add_systems(OnEnter(GameState::GameOver), catch_up)
+            .add_systems(OnEnter(GameState::Victory), catch_up)
             .add_systems(Update, (take_asks, hear).chain().run_if(not(emberbound_core::catching_up)));
     }
 }
@@ -51,7 +54,11 @@ pub struct RankingLine(pub Box<dyn Line>);
 
 /// What was asked last and not answered yet, and when it is given up.
 #[derive(Resource, Default)]
-struct OnItsWay(Option<(Request, Duration)>);
+struct OnItsWay {
+    request: Option<(Request, Duration)>,
+    /// The player asked for something meanwhile.
+    again: bool,
+}
 
 /// The ranking's address at the stats receiver's, if the build has one.
 #[cfg_attr(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")), allow(dead_code))]
@@ -67,14 +74,11 @@ fn roll() -> u64 {
     high.rotate_left(32) ^ low
 }
 
-fn send_best(
-    today: Res<Today>,
-    profile: Res<PlayerProfile>,
-    resuming: Option<Res<CatchingUp>>,
-    mut asks: MessageWriter<RankingAsk>,
-) {
-    if resuming.is_none() && profile.ranking.joined && today.score.is_some_and(|(_, best)| best) {
-        asks.write(RankingAsk::Look);
+/// Sends what waits to be sent: a run's result, or what an earlier try did not
+/// bring over.
+fn catch_up(resuming: Option<Res<CatchingUp>>, mut asks: MessageWriter<RankingAsk>) {
+    if resuming.is_none() {
+        asks.write(RankingAsk::CatchUp);
     }
 }
 
@@ -88,53 +92,77 @@ fn take_asks(
     mut line: Option<ResMut<RankingLine>>,
     mut on_its_way: ResMut<OnItsWay>,
 ) {
-    let Some(&ask) = asks.read().last() else { return };
-    let league = league(&profile, tuning.realms.objectives_to_unlock);
-    let record = &mut profile.ranking;
-    // So that the screen can say what joining would show.
-    record.named(roll());
-    let mut request = None;
-    match ask {
-        RankingAsk::Look => {}
-        RankingAsk::Join => record.join(),
-        RankingAsk::Rename => record.rename(roll()),
-        RankingAsk::Leave => request = record.leave(today.day, league),
+    if on_its_way.request.is_none() && !on_its_way.again && asks.is_empty() {
+        return;
     }
-    let request = request.unwrap_or_else(|| record.ask(today.day, league, roll));
+    let league = league(&profile, tuning.realms.objectives_to_unlock);
+    for &ask in asks.read() {
+        if ask == RankingAsk::CatchUp && !profile.ranking.waits(today.day, today.seconds_left, league) {
+            continue;
+        }
+        on_its_way.again = true;
+        let record = &mut profile.ranking;
+        // So that the screen can say what joining would show.
+        record.named(roll());
+        match ask {
+            RankingAsk::Look | RankingAsk::CatchUp => {}
+            RankingAsk::Join => record.join(),
+            RankingAsk::Rename => record.rename(roll()),
+            RankingAsk::Leave => record.leave(),
+        }
+    }
+    if on_its_way.request.is_some() || !std::mem::take(&mut on_its_way.again) {
+        return;
+    }
     let Some(line) = line.as_mut() else {
         ranking.unreachable = true;
         return;
     };
+    let request = profile.ranking.ask(today.day, today.seconds_left, league, roll);
     line.0.post(request.to_json());
-    on_its_way.0 = Some((request, time.elapsed() + PATIENCE));
+    on_its_way.request = Some((request, time.elapsed() + PATIENCE));
     (ranking.asking, ranking.unreachable) = (true, false);
 }
 
 fn hear(
     time: Res<Time<Real>>,
+    today: Res<Today>,
+    tuning: Res<Tuning>,
     mut profile: ResMut<PlayerProfile>,
     mut ranking: ResMut<Ranking>,
     line: Option<ResMut<RankingLine>>,
     mut on_its_way: ResMut<OnItsWay>,
 ) {
     let Some(mut line) = line else { return };
-    let Some((request, until)) = on_its_way.0.as_ref() else { return };
+    let Some((request, until)) = on_its_way.request.as_ref() else { return };
     let answer = match line.0.answer() {
-        Some(answer) => answer.ok().and_then(|text| Standings::read(&text)),
+        // One about another day or league answers something else.
+        Some(answer) => answer
+            .ok()
+            .and_then(|text| Standings::read(&text))
+            .filter(|told| (told.day, told.league) == request.about()),
         None if time.elapsed() >= *until => None,
         None => return,
     };
-    if answer.is_some() {
+    let look = matches!(request, Request::Look { .. });
+    let of_today = request.about().0 == today.day;
+    let heard = answer.is_some();
+    if heard {
         profile.ranking.answered(request);
     } else {
         info!("The day's ranking did not answer");
     }
+    on_its_way.request = None;
+    // The word of a result may leave another to say, and the day to be seen.
+    if heard && !look {
+        let league = league(&profile, tuning.realms.objectives_to_unlock);
+        on_its_way.again |= !of_today || profile.ranking.waits(today.day, today.seconds_left, league);
+    }
     *ranking = Ranking {
-        unreachable: answer.is_none(),
-        standings: answer.or_else(|| ranking.standings.take()),
-        asking: false,
+        unreachable: !heard,
+        standings: answer.filter(|_| of_today).or_else(|| ranking.standings.take()),
+        asking: on_its_way.again,
     };
-    on_its_way.0 = None;
 }
 
 /// This device's way to the server; none on a computer's own build.
@@ -317,12 +345,28 @@ mod tests {
             std::mem::take(&mut self.0.lock().unwrap().0)
         }
 
+        /// The one request since the last look, answered as it should be.
+        fn answers(&self, app: &mut App) -> String {
+            let asked = self.asked();
+            assert_eq!(asked.len(), 1, "{asked:?}");
+            self.says(Ok(&empty(&asked[0])));
+            app.update();
+            asked.into_iter().next().unwrap()
+        }
+
         fn says(&self, answer: Result<&str, ()>) {
             self.0.lock().unwrap().1 = Some(answer.map(str::to_owned));
         }
     }
 
-    const ANSWER: &str = "day 0\nleague 1\nplayers 0\n";
+    /// An empty ranking, as the one just asked for.
+    fn empty(request: &str) -> String {
+        let of = |field: &str| {
+            let after = request.split_once(&format!("\"{field}\":")).unwrap().1;
+            after.chars().take_while(char::is_ascii_digit).collect::<String>()
+        };
+        format!("day {}\nleague {}\nplayers 0\n", of("day"), of("league"))
+    }
 
     fn app(server: &Server) -> App {
         let mut app = crate::headless_gameplay();
@@ -363,6 +407,21 @@ mod tests {
         app.world().resource::<PlayerProfile>().ranking.best_on(app.world().resource::<Today>().day)
     }
 
+    fn joined(server: &Server) -> App {
+        let mut app = app(server);
+        play_a_run(&mut app);
+        ask(&mut app, RankingAsk::Join);
+        app
+    }
+
+    fn record(app: &mut App) -> Mut<'_, emberbound_domain::ranking::RankRecord> {
+        app.world_mut().resource_mut::<PlayerProfile>().map_unchanged(|profile| &mut profile.ranking)
+    }
+
+    fn is(request: &str, kind: &str) -> bool {
+        request.contains(&format!("\"ask\":\"{kind}\""))
+    }
+
     #[test]
     fn a_run_sends_nothing_of_who_did_not_join() {
         let server = Server::default();
@@ -371,57 +430,94 @@ mod tests {
         assert!(best(&app).is_some());
         assert!(server.asked().is_empty(), "nobody asked to be in it");
         ask(&mut app, RankingAsk::Look);
-        let asked = server.asked();
-        assert!(asked.len() == 1 && asked[0].contains(r#""ask":"look""#), "{asked:?}");
-        assert!(!asked[0].contains("points") && !asked[0].contains("key") && !asked[0].contains("name"));
+        let asked = server.answers(&mut app);
+        assert!(is(&asked, "look"), "{asked}");
+        assert!(!asked.contains("points") && !asked.contains("key") && !asked.contains("name"));
     }
 
     #[test]
     fn who_joins_has_their_best_sent_at_once_and_after_better_runs() {
         let server = Server::default();
-        let mut app = app(&server);
-        play_a_run(&mut app);
-        ask(&mut app, RankingAsk::Join);
-        let asked = server.asked();
-        assert!(asked[0].contains(r#""ask":"send""#) && asked[0].contains(r#""points":"#), "{asked:?}");
+        let mut app = joined(&server);
         assert!(ranking(&app).asking);
-        server.says(Ok(ANSWER));
-        app.update();
+        let asked = server.answers(&mut app);
+        assert!(is(&asked, "send") && asked.contains(r#""points":"#), "{asked}");
         assert!(!ranking(&app).asking && ranking(&app).standings.is_some());
         ask(&mut app, RankingAsk::Look);
-        assert!(server.asked()[0].contains(r#""ask":"look""#), "the server has it");
+        assert!(is(&server.answers(&mut app), "look"), "the server has it");
         // A worse run is not sent, a better one is.
-        app.world_mut().resource_mut::<PlayerProfile>().ranking.best.as_mut().unwrap().points = 50_000;
+        record(&mut app).best.as_mut().unwrap().points = 50_000;
         play_a_run(&mut app);
         assert!(server.asked().is_empty());
-        app.world_mut().resource_mut::<PlayerProfile>().ranking.best.as_mut().unwrap().points = 1;
+        record(&mut app).best.as_mut().unwrap().points = 1;
         play_a_run(&mut app);
-        assert!(server.asked()[0].contains(r#""ask":"send""#));
-        ask(&mut app, RankingAsk::Leave);
-        assert!(server.asked()[0].contains(r#""ask":"leave""#));
-        assert!(!app.world().resource::<PlayerProfile>().ranking.joined);
+        assert!(is(&server.answers(&mut app), "send"));
+        assert!(server.asked().is_empty());
     }
 
     #[test]
     fn no_answer_says_so_and_the_result_goes_with_the_next_ask() {
         let server = Server::default();
-        let mut app = app(&server);
-        play_a_run(&mut app);
-        for refusal in [Err(()), Ok("not found"), Ok("<html>log in</html>")] {
-            ask(&mut app, RankingAsk::Join);
+        let mut app = joined(&server);
+        for refusal in [Err(()), Ok("not found"), Ok("day 1\nleague 9\nplayers 1\n")] {
+            assert!(is(&server.asked()[0], "send"), "still to send");
             server.says(refusal);
             app.update();
             assert!(ranking(&app).unreachable && !ranking(&app).asking);
-            assert!(server.asked()[0].contains(r#""ask":"send""#), "still to send");
+            assert!(ranking(&app).standings.is_none());
+            // The end of any run tries again, as does the main menu.
+            ask(&mut app, RankingAsk::CatchUp);
         }
-        server.says(Ok(ANSWER));
-        ask(&mut app, RankingAsk::Look);
+        server.answers(&mut app);
         assert!(!ranking(&app).unreachable);
+        ask(&mut app, RankingAsk::CatchUp);
+        assert!(server.asked().is_empty(), "nothing is left to say");
         // Kept on the screen through a bad moment of the network.
         ask(&mut app, RankingAsk::Look);
         server.says(Err(()));
         app.update();
         assert!(ranking(&app).unreachable && ranking(&app).standings.is_some());
+    }
+
+    #[test]
+    fn leaving_waits_for_what_is_on_its_way_and_is_said_until_it_is_heard() {
+        let server = Server::default();
+        let mut app = joined(&server);
+        ask(&mut app, RankingAsk::Leave);
+        assert!(!record(&mut app).joined, "at once, on the screen");
+        assert!(is(&server.answers(&mut app), "send"), "the word to go does not pass it");
+        app.update();
+        assert!(is(&server.asked()[0], "leave"));
+        server.says(Err(()));
+        app.update();
+        ask(&mut app, RankingAsk::CatchUp);
+        assert!(is(&server.answers(&mut app), "leave"));
+        app.update();
+        assert!(server.asked().is_empty());
+        ask(&mut app, RankingAsk::Look);
+        assert!(!server.answers(&mut app).contains("key"));
+    }
+
+    #[test]
+    fn a_run_that_ended_past_midnight_is_sent_and_then_the_new_day_shown() {
+        let server = Server::default();
+        let mut app = app(&server);
+        play_a_run(&mut app);
+        // Five minutes into the day after, whatever the clock says now.
+        app.add_systems(PreUpdate, |mut today: ResMut<Today>| {
+            today.now = crate::daily::now();
+            today.seconds_left = 86_100;
+        });
+        let today = app.world().resource::<Today>().day;
+        record(&mut app).day = Some(today - 1);
+        ask(&mut app, RankingAsk::Join);
+        let first = server.answers(&mut app);
+        assert!(is(&first, "send") && first.contains(&format!("\"day\":{},", today - 1)), "{first}");
+        assert!(ranking(&app).standings.is_none(), "yesterday's is not today's");
+        app.update();
+        let then = server.answers(&mut app);
+        assert!(is(&then, "look") && then.contains(&format!("\"day\":{today},")), "{then}");
+        assert!(ranking(&app).standings.is_some());
     }
 
     #[test]

@@ -5,13 +5,15 @@
 //! player stands among them. The app asks the server ([`RankingAsk`]) and keeps
 //! what it heard in [`Ranking`]. Back returns to the main menu.
 
+use std::time::Duration;
+
 use bevy::prelude::*;
 use emberbound_core::{
     ChangeScreen, GameState, Language, MenuInput, PlayerProfile, Ranking, RankingAsk, SpriteLibrary, Today,
     Tuning,
 };
 use emberbound_domain::lexicon::{Key, Lang, fill, rank_name, text, upper};
-use emberbound_domain::ranking::{RankRecord, RankingRules, Row, Score, league};
+use emberbound_domain::ranking::{RankName, RankRecord, RankingRules, Row, Score, league};
 
 use crate::hearth::{HearthFire, MENU_DIM, backdrop};
 use crate::menu::{MenuPressed, MenuRow, back_button, button, primary_button_sized};
@@ -32,17 +34,35 @@ enum Item {
     Back,
 }
 
-/// Holds both panels, filled anew whenever something on them changes.
+/// Holds both panels, each filled anew when something on it changes.
 #[derive(Component)]
 struct Board;
 
-const OWN_WIDTH: f32 = 420.0;
+/// The player's own panel, and the list.
+#[derive(Component)]
+struct OwnPanel;
+#[derive(Component)]
+struct ListPanel;
+
+/// What each panel last showed, and the day.
+#[derive(Default)]
+struct Shown {
+    own: Option<(bool, Option<RankName>, Option<Score>)>,
+    list: Option<(Ranking, u8)>,
+    day: u32,
+}
+
+/// How long after joining the press to leave is not taken, and the other way
+/// round: the two stand in one place, and a double tap is not a change of mind.
+const SECOND_THOUGHT: Duration = Duration::from_millis(600);
+
+const OWN_WIDTH: f32 = 474.0;
 const LIST_WIDTH: f32 = 680.0;
 const PANEL_HEIGHT: f32 = 540.0;
 /// The widths of a row's rank, realm and points; the name has the rest.
-const RANK_WIDTH: f32 = 64.0;
-const REALM_WIDTH: f32 = 150.0;
-const POINTS_WIDTH: f32 = 110.0;
+const RANK_WIDTH: f32 = 52.0;
+const REALM_WIDTH: f32 = 192.0;
+const POINTS_WIDTH: f32 = 100.0;
 
 fn ask(mut asks: MessageWriter<RankingAsk>) {
     asks.write(RankingAsk::Look);
@@ -75,55 +95,68 @@ fn spawn_screen(
                 TextShadow { color: theme::FLAME, ..text_shadow(font::TITLE) },
                 title_beside_back(),
             ),
-            (Board, Node { column_gap: px(20), margin: UiRect::top(px(48)), ..default() }),
+            (
+                Board,
+                Node { column_gap: px(20), margin: UiRect::top(px(48)), ..default() },
+                children![(OwnPanel, panel(column(OWN_WIDTH))), (ListPanel, panel(column(LIST_WIDTH)))]
+            ),
             (Item::Back, back_button(1000, say(lang, Key::Back), &library)),
             (label("", font::SMALL, theme::MUTED), DeviceText { keyboard: Key::MenuKeys, touch: None }),
         ],
     ));
 }
 
-/// Lays both panels out, and again when the answer, the player's own best or
-/// the day changes.
+/// Fills both panels, and each again when what it shows changes: the answer, the
+/// player's own best, the language. A new day is asked about as it comes.
 #[allow(clippy::too_many_arguments)]
 fn fill_board(
     mut commands: Commands,
-    boards: Query<(Entity, Ref<Board>)>,
+    boards: Query<Ref<Board>>,
+    own: Query<Entity, With<OwnPanel>>,
+    list: Query<Entity, With<ListPanel>>,
     ranking: Res<Ranking>,
     profile: Res<PlayerProfile>,
     tuning: Res<Tuning>,
     today: Res<Today>,
     language: Res<Language>,
-    mut shown: Local<Option<(Ranking, RankRecord, u32)>>,
+    mut asks: MessageWriter<RankingAsk>,
+    mut shown: Local<Shown>,
 ) {
-    let Ok((board, marker)) = boards.single() else { return };
-    let now = (&*ranking, &profile.ranking, today.day);
-    let same = shown.as_ref().is_some_and(|(ranking, record, day)| (ranking, record, *day) == now);
-    if same && !marker.is_added() && !language.is_changed() {
-        return;
-    }
-    *shown = Some((ranking.clone(), profile.ranking.clone(), today.day));
+    let (Ok(board), Ok(own), Ok(list)) = (boards.single(), own.single(), list.single()) else { return };
     let lang = language.0;
     let league = league(&profile, tuning.realms.objectives_to_unlock);
-    commands.entity(board).despawn_related::<Children>();
-    let own = commands.spawn((own_panel(), ChildOf(board))).id();
-    commands.entity(own).with_children(|own| {
-        own.spawn(heading(say(lang, Key::RankingBest), theme::EMBER));
-        match profile.ranking.best_on(today.day) {
-            Some(best) => {
-                for (what, worth, color) in reckoning(&best, &tuning.ranking, lang) {
-                    own.spawn(pair(what, worth, font::SMALL, color));
-                }
-                let points = fill(lang, Key::RankingPoints, &[&best.points]);
-                own.spawn(heading(upper(lang, &points), theme::XP));
-            }
-            None => _ = own.spawn(wrapped(say(lang, Key::RankingNone), theme::PARCHMENT)),
+    if board.is_added() || language.is_changed() || shown.day != today.day {
+        if !board.is_added() && shown.day != today.day {
+            asks.write(RankingAsk::Look);
         }
-        own.spawn(wrapped(say(lang, Key::RankingHint), theme::MUTED));
-        own.spawn(Node { flex_grow: 1.0, ..default() });
-        membership(own, &profile.ranking, lang);
-    });
-    let list = commands.spawn((list_panel(), ChildOf(board))).id();
-    commands.entity(list).with_children(|list| {
+        *shown = Shown { day: today.day, ..default() };
+    }
+    let best = profile.ranking.best_on(today.day);
+    let of_own = Some((profile.ranking.joined, profile.ranking.name, best));
+    if shown.own != of_own {
+        shown.own = of_own;
+        commands.entity(own).despawn_related::<Children>().with_children(|own| {
+            own.spawn(heading(say(lang, Key::RankingBest), theme::EMBER));
+            match best {
+                Some(best) => {
+                    for (what, worth, color) in reckoning(&best, &tuning.ranking, lang) {
+                        own.spawn(pair(what, worth, font::SMALL, color));
+                    }
+                    let points = fill(lang, Key::RankingPoints, &[&best.points]);
+                    own.spawn(heading(upper(lang, &points), theme::XP));
+                }
+                None => _ = own.spawn(wrapped(say(lang, Key::RankingNone), theme::PARCHMENT)),
+            }
+            own.spawn(wrapped(say(lang, Key::RankingHint), theme::MUTED));
+            own.spawn(Node { flex_grow: 1.0, ..default() });
+            membership(own, &profile.ranking, lang);
+        });
+    }
+    if shown.list.as_ref().is_some_and(|(told, of)| (told, *of) == (&*ranking, league)) {
+        return;
+    }
+    shown.list = Some((ranking.clone(), league));
+    commands.entity(list).despawn_related::<Children>().with_children(|list| {
         // An answer about another day or league is not this one.
         let standings =
             ranking.standings.as_ref().filter(|told| (told.day, told.league) == (today.day, league));
@@ -167,14 +200,6 @@ fn column(width: f32) -> Node {
         row_gap: px(8),
         ..default()
     }
-}
-
-fn own_panel() -> impl Bundle {
-    panel(column(OWN_WIDTH))
-}
-
-fn list_panel() -> impl Bundle {
-    panel(column(LIST_WIDTH))
 }
 
 fn heading(words: String, color: Color) -> impl Bundle {
@@ -279,12 +304,23 @@ pub(crate) fn end_line(score: Option<(Score, bool)>, lang: Lang) -> Option<Strin
 fn choose(
     mut pressed: MessageReader<MenuPressed>,
     items: Query<&Item>,
+    time: Res<Time<Real>>,
+    mut last: Local<Option<(RankingAsk, Duration)>>,
     mut asks: MessageWriter<RankingAsk>,
     mut screens: MessageWriter<ChangeScreen>,
 ) {
     for press in pressed.read() {
         match items.get(press.item) {
-            Ok(Item::Ask(ask)) => _ = asks.write(*ask),
+            Ok(&Item::Ask(ask)) => {
+                let undoes = last.is_some_and(|(before, at)| {
+                    let pair = [(RankingAsk::Join, RankingAsk::Leave), (RankingAsk::Leave, RankingAsk::Join)];
+                    pair.contains(&(before, ask)) && time.elapsed() < at + SECOND_THOUGHT
+                });
+                if !undoes {
+                    *last = Some((ask, time.elapsed()));
+                    asks.write(ask);
+                }
+            }
             Ok(Item::Back) => _ = screens.write(ChangeScreen(GameState::MainMenu)),
             Err(_) => {}
         }
@@ -302,7 +338,7 @@ mod tests {
     use bevy::state::app::StatesPlugin;
     use emberbound_core::CorePlugin;
     use emberbound_domain::profile::RealmId;
-    use emberbound_domain::ranking::{RankName, Standings};
+    use emberbound_domain::ranking::Standings;
 
     use super::*;
 
@@ -392,9 +428,22 @@ mod tests {
         app.world_mut().resource_mut::<PlayerProfile>().ranking.join();
         app.update();
         assert!(says(&mut app, "YOU ARE ") && !says(&mut app, "JOIN"));
+        press(&mut app, Item::Ask(RankingAsk::Leave));
+        assert_eq!(asked(&mut app), [], "a double tap does not leave again");
         press(&mut app, Item::Ask(RankingAsk::Rename));
         press(&mut app, Item::Ask(RankingAsk::Leave));
         assert_eq!(asked(&mut app), [RankingAsk::Rename, RankingAsk::Leave]);
+    }
+
+    #[test]
+    fn an_answer_leaves_the_players_own_buttons_be() {
+        let mut app = app(|record| record.join());
+        let mut items = app.world_mut().query_filtered::<Entity, With<Item>>();
+        let before: Vec<Entity> = items.iter(app.world()).collect();
+        tell(&mut app, vec![row(1, 9_000)], None);
+        app.world_mut().resource_mut::<PlayerProfile>().ranking.sent = Some(1);
+        app.update();
+        assert_eq!(items.iter(app.world()).collect::<Vec<_>>(), before, "the focus stays where it is");
     }
 
     #[test]
@@ -418,6 +467,7 @@ mod tests {
         app.world_mut().resource_mut::<Today>().day = DAY + 1;
         app.update();
         assert!(!says(&mut app, "9000"));
+        assert_eq!(asked(&mut app), [RankingAsk::Look, RankingAsk::Look], "the new day is asked about");
     }
 
     #[test]
