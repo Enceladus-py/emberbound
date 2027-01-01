@@ -4,6 +4,10 @@
 //! the play stats' (`tools/stats-worker`, `/v1/daily`), so a build without an
 //! address for those has no ranking either.
 //!
+//! The day after, at the main menu or the next of those, it also asks what
+//! place a day that is over ended in. What that pays waits in the profile until
+//! the player takes it, on the camp's card or the ranking's screen (`ui`).
+//!
 //! Nobody's result is sent before they join. One request is on its way at a
 //! time, and what was asked meanwhile goes after it, so that a result can't
 //! arrive behind the word to take it off. One that is not answered is let go,
@@ -116,6 +120,9 @@ fn take_asks(
         return;
     }
     let league = league(&profile, tuning.realms.objectives_to_unlock);
+    if profile.bypass_change_detection().ranking.turn(today.day, today.seconds_left) {
+        profile.set_changed();
+    }
     for &ask in asks.read() {
         if ask == RankingAsk::CatchUp && !profile.ranking.waits(today.day, today.seconds_left, league) {
             continue;
@@ -176,7 +183,7 @@ fn hear(
     let answer = text
         .and_then(|text| Standings::read(&text))
         .filter(|told| (told.day, told.league) == request.about())
-        .inspect(|_| profile.ranking.answered(request));
+        .inspect(|told| profile.ranking.answered(request, told, &tuning.ranking.prizes));
     let of_today = request.about().0 == today.day;
     on_its_way.request = None;
     if answer.is_some() {

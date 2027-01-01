@@ -60,7 +60,7 @@ pub(crate) fn plugin(app: &mut App) {
         .add_systems(OnEnter(GameState::Hearth), spawn_camp.in_set(RunSetup::Reset))
         .add_systems(
             Update,
-            (choose, walk, place, turn_card, show_bubble, turn_token, name_place)
+            (choose, walk, place, turn_card, show_bubble, turn_token, name_place, count_wallet)
                 .chain()
                 .run_if(in_state(GameState::Hearth)),
         )
@@ -542,6 +542,7 @@ fn spawn_camp(
                 crate::notch::Edge::Right(24.0),
                 Node { position_type: PositionType::Absolute, top: px(20), right: px(24), ..default() },
                 children![(
+                    Wallet,
                     label(say_with(lang, Key::GoldAmount, &[&profile.gold]), font::TITLE, theme::XP),
                     text_shadow(font::TITLE),
                 )],
@@ -568,6 +569,24 @@ fn spawn_camp(
                 )],
             ));
         });
+}
+
+/// The gold in the corner.
+#[derive(Component)]
+struct Wallet;
+
+/// Keeps it up with a prize taken here.
+fn count_wallet(
+    profile: Res<PlayerProfile>,
+    language: Res<Language>,
+    mut labels: Query<&mut Text, With<Wallet>>,
+) {
+    if !profile.is_changed() {
+        return;
+    }
+    for mut text in &mut labels {
+        set_text(&mut text, say_with(language.0, Key::GoldAmount, &[&profile.gold]));
+    }
 }
 
 /// The Talk button's token, nobody near yet.

@@ -1,30 +1,33 @@
 //! The newcomers' guide, over the camp: the opening story the first time the
 //! camp opens and the introduction of each of its people the first time they
 //! are talked to, both spoken in scenes ([`super::scene`]), and the guide's
-//! pages, from the button beside Settings. While one is open the hero stands
+//! pages, from the button beside Settings. The prize of a day's ranking is
+//! handed over on one too, as soon as the server has told the place. While one is open the hero stands
 //! still. The rules and
 //! what a player has seen are `emberbound_domain::guide`, the words the
 //! lexicon's.
 
 use bevy::prelude::*;
 use emberbound_core::{
-    CanSendStats, GameCue, GameState, Language, MenuInput, PlayerProfile, SpriteLibrary, Tuning,
+    CanSendStats, GameCue, GameState, Language, MenuInput, PlayerProfile, SpriteLibrary, Today, Tuning,
 };
 use emberbound_domain::guide::{STORY_PAGES, Topic};
 use emberbound_domain::hub::{NpcId, PlaceId};
 use emberbound_domain::lexicon::{Key, Lang};
 use emberbound_domain::profile::Profile;
+use emberbound_domain::ranking::Finish;
+use emberbound_pixelart::UiIcon;
 
 use crate::menu::{MenuFocus, MenuItem, MenuPressed, MenuRow, RowEntry, button};
 use crate::theme::{self, font};
-use crate::widgets::{label, say, say_with, text_shadow};
+use crate::widgets::{label, say, say_with, text_shadow, ui_icon};
 
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<CampGuide>()
         .add_systems(
             Update,
             (
-                turn.before(super::choose),
+                (bring_prize, turn).chain().before(super::choose),
                 (lay_out, super::scene::speak, show_marks).chain().after(super::walk),
             )
                 .run_if(in_state(GameState::Hearth)),
@@ -52,6 +55,8 @@ pub enum GuidePage {
     Topic(Topic),
     /// The question whether to share play stats, asked once after a run.
     Share,
+    /// The gold that waits for a place in a day's ranking.
+    Prize,
 }
 
 /// The question about play stats, if it is still to be asked and this build
@@ -138,6 +143,13 @@ fn show_marks(tuning: Res<Tuning>, profile: Res<PlayerProfile>, mut marks: Query
     }
 }
 
+/// Lays out the prize that waits, once nothing else is open.
+fn bring_prize(profile: Res<PlayerProfile>, mut guide: ResMut<CampGuide>) {
+    if guide.open.is_none() && profile.ranking.prize().is_some() {
+        guide.show(Some(GuidePage::Prize));
+    }
+}
+
 /// Turns the pages: by their buttons, E, or the back input, which closes.
 fn turn(
     mut pressed: MessageReader<MenuPressed>,
@@ -147,6 +159,7 @@ fn turn(
     mut guide: ResMut<CampGuide>,
     mut profile: ResMut<PlayerProfile>,
     can_send: Option<Res<CanSendStats>>,
+    mut cues: MessageWriter<GameCue>,
 ) {
     let busy = guide.open.is_some();
     if guide.busy != busy {
@@ -157,7 +170,7 @@ fn turn(
     if intent.back {
         turned = Some(Turn::Close);
     } else if keys.is_some_and(|keys| keys.just_pressed(KeyCode::KeyE))
-        && !matches!(page, GuidePage::Topic(_) | GuidePage::Share)
+        && !matches!(page, GuidePage::Topic(_) | GuidePage::Share | GuidePage::Prize)
     {
         turned = Some(Turn::On);
     }
@@ -180,7 +193,9 @@ fn turn(
             // Going back is a no.
             GuidePage::Share => profile.settings.choose_analytics(turned == Turn::Share(true)),
             GuidePage::Meet(npc) => _ = profile.guide.meet(npc),
-            _ => {}
+            // Going back takes it too.
+            GuidePage::Prize => crate::ranking::take_prize(&mut profile, &mut cues),
+            GuidePage::Topic(_) | GuidePage::Story(_) => {}
         }
     }
     guide.show(next);
@@ -193,6 +208,7 @@ fn lay_out(
     profile: Res<PlayerProfile>,
     language: Res<Language>,
     library: Res<SpriteLibrary>,
+    today: Res<Today>,
     sheets: Query<(Entity, &Sheet)>,
     mut cues: MessageWriter<GameCue>,
 ) {
@@ -242,6 +258,21 @@ fn lay_out(
                     });
                 });
             }
+            GuidePage::Prize => {
+                let Some(prize) = profile.ranking.prize() else { return };
+                root.spawn(column()).with_children(|side| {
+                    if prize.rank == 1 {
+                        side.spawn(ui_icon(&library, UiIcon::Crown, PRIZE_CROWN, theme::XP));
+                    }
+                    side.spawn(parchment(
+                        say(lang, Key::PrizeTitle),
+                        prize_words(&prize, today.day, lang),
+                        0.0,
+                    ));
+                    let take = say_with(lang, Key::PrizeTake, &[&prize.gold]);
+                    side.spawn((Turn::Close, Main, button(110, take, font::BODY, ANSWER_WIDTH)));
+                });
+            }
             GuidePage::Topic(topic) => {
                 let runs = profile.camp_runs();
                 root.spawn(Node { row_gap: px(6), ..column() }).with_children(|tabs| {
@@ -268,6 +299,24 @@ fn lay_out(
                 });
             }
         });
+}
+
+/// How many times its art's size the first's crown is over the card.
+const PRIZE_CROWN: f32 = 5.0;
+
+/// What the card of `prize` says on `day`.
+fn prize_words(prize: &Finish, day: u32, lang: Lang) -> String {
+    let Finish { rank, players, .. } = prize;
+    let mut words = match (rank, players) {
+        (1, ..=1) => say(lang, Key::PrizeAlone),
+        (1, _) => say_with(lang, Key::PrizeFirst, &[players]),
+        _ => say_with(lang, Key::PrizePlace, &[rank, players]),
+    };
+    if prize.crowns(day) {
+        words += "\n";
+        words += &say(lang, Key::PrizeCrown);
+    }
+    words
 }
 
 fn column() -> Node {
@@ -382,6 +431,41 @@ mod tests {
             app.update();
         }
         assert_eq!(open(&app), None, "not again");
+    }
+
+    #[test]
+    fn a_prize_is_handed_over_once_and_wakes_over_the_open_camp() {
+        let mut app = app();
+        let wallet = |app: &mut App| {
+            let mut labels = app.world_mut().query_filtered::<&Text, With<super::super::Wallet>>();
+            labels.single(app.world()).unwrap().0.clone()
+        };
+        let gold = app.world().resource::<PlayerProfile>().gold;
+        assert_eq!(open(&app), None);
+        // The server answers a while after the camp has opened.
+        let day = app.world().resource::<Today>().day + 9;
+        app.world_mut().resource_mut::<Today>().day = day;
+        let first = Finish { day: day - 1, rank: 1, players: 1, gold: 100, taken: false };
+        let older = Finish { day: day - 2, rank: 4, players: 24, gold: 200, taken: false };
+        app.world_mut().resource_mut::<PlayerProfile>().ranking.finishes = vec![older, first];
+        app.update();
+        assert_eq!(open(&app), Some(GuidePage::Prize));
+        turn(&mut app, Turn::Close);
+        assert_eq!(app.world().resource::<PlayerProfile>().gold, gold + 200);
+        app.update();
+        assert_eq!(open(&app), Some(GuidePage::Prize), "then the next one");
+        let mut sheets = app.world_mut().query::<&Sheet>();
+        assert_eq!(sheets.iter(app.world()).count(), 1);
+        turn(&mut app, Turn::Close);
+        app.update();
+        assert_eq!(open(&app), None);
+        assert_eq!(app.world().resource::<PlayerProfile>().gold, gold + 300);
+        assert!(wallet(&mut app).contains(&(gold + 300).to_string()), "the wallet on the screen too");
+
+        let words = prize_words(&first, day, Lang::En);
+        assert!(words.contains("FIRST") && words.contains("CROWN"), "{words}");
+        assert!(!prize_words(&first, day + 1, Lang::En).contains("CROWN"), "a day late");
+        assert!(prize_words(&older, day, Lang::Tr).contains("24 OYUNCU ARASINDA 4. OLDUN"));
     }
 
     #[test]
