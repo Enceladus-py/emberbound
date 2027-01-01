@@ -396,6 +396,15 @@ pub fn key_of(high: u64, low: u64) -> String {
     format!("{high:016x}{low:016x}")
 }
 
+/// Leagues, as `2.3`.
+fn write_leagues(leagues: &[u8]) -> String {
+    leagues.iter().map(u8::to_string).collect::<Vec<_>>().join(".")
+}
+
+fn read_leagues(text: &str) -> Vec<u8> {
+    text.split('.').filter_map(|league| league.parse().ok()).collect()
+}
+
 /// A day and a key, as `day,key`.
 fn read_keyed(text: &str) -> Option<(u32, String)> {
     let (day, key) = text.split_once(',').filter(|(_, key)| is_key(key))?;
@@ -410,27 +419,24 @@ fn is_key(text: &str) -> bool {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Owed {
     pub day: u32,
-    pub league: u8,
     pub key: String,
-    /// The league the server has it in if it never heard of `league`: a realm
-    /// was opened, and the word of it was lost.
-    pub or: Option<u8>,
+    /// The leagues the server may have it in ([`RankRecord::tried`]), the last
+    /// the likeliest.
+    pub leagues: Vec<u8>,
 }
 
 impl Owed {
     fn write(&self) -> String {
-        let Owed { day, league, key, or } = self;
-        format!("{day},{league},{key},{}", or.unwrap_or(0))
+        format!("{},{},{}", self.day, self.key, write_leagues(&self.leagues))
     }
 
     fn read(text: &str) -> Option<Owed> {
         let parts: Vec<&str> = text.split(',').collect();
-        let [day, league, key, or] = parts[..] else { return None };
+        let [day, key, leagues] = parts[..] else { return None };
         Some(Owed {
             day: day.parse().ok()?,
-            league: league.parse().ok()?,
             key: Some(key).filter(|key| is_key(key))?.to_owned(),
-            or: or.parse().ok().filter(|league| *league > 0),
+            leagues: Some(read_leagues(leagues)).filter(|leagues| !leagues.is_empty())?,
         })
     }
 }
@@ -476,10 +482,9 @@ pub struct RankRecord {
     pub day: Option<u32>,
     pub key: Option<String>,
     pub best: Option<Score>,
-    /// The league a result of that day was last sent in, heard or not.
-    pub asked: Option<u8>,
-    /// The league the server last said it has one in.
-    pub heard: Option<u8>,
+    /// The leagues results of that day were sent in since the server last
+    /// answered one, and that one's: it has the result in one of them.
+    pub tried: Vec<u8>,
     /// The server has that best, under that name and in this league.
     pub sent: Option<u8>,
     /// The days and the keys of results the player wants off the ranking and
@@ -488,10 +493,10 @@ pub struct RankRecord {
     /// The results of days that are over, until the server has said what place
     /// they came in.
     pub owed: Vec<Owed>,
-    /// The days and the keys of those it has said so of and still has, for who
-    /// leaves.
+    /// The days and the keys of those it was asked about and may still have, for
+    /// who leaves.
     pub told: Vec<(u32, String)>,
-    /// The places it said: those not paid yet, and the last one.
+    /// The places it said: those not paid yet, and those of the last days.
     pub finishes: Vec<Finish>,
 }
 
@@ -522,18 +527,10 @@ impl RankRecord {
 
     /// Ends the day last played: what was sent of it is owed a place.
     fn close(&mut self) {
-        let heard = self.heard.take();
-        let sent = self.day.take().zip(self.asked.take()).zip(self.key.take());
         (self.best, self.sent) = (None, None);
-        let Some(((day, league), key)) = sent else { return };
-        // A clock set back and forth plays a day twice: it pays once.
-        let twice =
-            self.owed.iter().any(|owed| owed.day == day) || self.told.iter().any(|(of, _)| *of == day);
-        if twice {
-            self.told.push((day, key));
-        } else {
-            self.owed.push(Owed { day, league, key, or: heard.filter(|heard| *heard != league) });
-        }
+        let leagues = std::mem::take(&mut self.tried);
+        let sent = self.day.take().zip(self.key.take()).filter(|_| !leagues.is_empty());
+        self.owed.extend(sent.map(|(day, key)| Owed { day, key, leagues }));
     }
 
     /// Whether a result of the day `of` may still be sent on `day`.
@@ -548,11 +545,14 @@ impl RankRecord {
         if over {
             self.close();
         }
-        let count = |record: &Self| record.owed.len() + record.leaving.len() + record.told.len();
+        let count = |record: &Self| {
+            record.owed.len() + record.leaving.len() + record.told.len() + record.finishes.len()
+        };
         let before = count(self);
         self.owed.retain(|owed| owed.day + KEPT_DAYS >= day);
         self.leaving.retain(|(of, _)| of + KEPT_DAYS >= day);
         self.told.retain(|(of, _)| of + KEPT_DAYS >= day);
+        self.finishes.retain(|finish| !finish.taken || finish.day + KEPT_DAYS >= day);
         over || before != count(self)
     }
 
@@ -618,10 +618,14 @@ impl RankRecord {
         if let Some((day, score)) = self.to_send(day, seconds_left, league) {
             let name = self.named(dice());
             let key = self.key.get_or_insert_with(|| key_of(dice(), dice())).clone();
-            self.asked = Some(league);
+            if self.tried.last() != Some(&league) {
+                self.tried.push(league);
+            }
             return Request::Send { day, league, key, name, score };
         }
-        if let Some(Owed { day, league, key, .. }) = self.to_claim(day, seconds_left).cloned() {
+        if let Some(Owed { day, key, leagues }) = self.to_claim(day, seconds_left).cloned()
+            && let Some(&league) = leagues.last()
+        {
             return Request::Claim { day, league, key };
         }
         self.look(day, league)
@@ -638,8 +642,9 @@ impl RankRecord {
     pub fn answered(&mut self, request: &Request, told: &Standings, prizes: &Prizes) {
         if let Request::Send { league, key, .. } = request
             && self.key.as_ref() == Some(key)
+            && self.tried.last() == Some(league)
         {
-            self.heard = Some(*league);
+            self.tried = vec![*league];
         }
         match request {
             Request::Send { day, league, key, name, score }
@@ -652,15 +657,17 @@ impl RankRecord {
             // Each is asked for until it is answered, and paid once.
             Request::Claim { day, key, .. } => {
                 let Some(at) = self.owed.iter().position(|owed| owed.key == *key) else { return };
-                if let (None, Some(or)) = (told.you, self.owed[at].or.take()) {
-                    self.owed[at].league = or;
+                let leagues = &mut self.owed[at].leagues;
+                leagues.pop();
+                if told.you.is_none() && !leagues.is_empty() {
                     return;
                 }
                 self.owed.remove(at);
-                if let Some(you) = told.you {
-                    self.told.push((*day, key.clone()));
+                self.told.push((*day, key.clone()));
+                // A clock set back and forth plays a day twice: it pays once.
+                let paid = self.finishes.iter().any(|finish| finish.day == *day);
+                if let Some(you) = told.you.filter(|_| !paid) {
                     let gold = prizes.of(you.rank, told.players);
-                    self.finishes.retain(|finish| !finish.taken);
                     self.finishes.push(Finish {
                         day: *day,
                         rank: you.rank,
@@ -689,11 +696,7 @@ impl RankRecord {
     pub(crate) fn take_prize(&mut self) -> Option<Finish> {
         let at = self.finishes.iter().position(|finish| !finish.taken)?;
         self.finishes[at].taken = true;
-        let taken = self.finishes[at];
-        // Of those taken only the last is told.
-        let last = self.finishes.iter().map(|finish| finish.day).max();
-        self.finishes.retain(|finish| !finish.taken || Some(finish.day) == last);
-        Some(taken)
+        Some(self.finishes[at])
     }
 
     /// Leaves: nothing more is sent, and what the server may have is to be taken
@@ -701,7 +704,8 @@ impl RankRecord {
     /// Joining again goes by a new key.
     pub fn leave(&mut self) {
         self.joined = false;
-        (self.asked, self.heard, self.sent) = (None, None, None);
+        self.sent = None;
+        self.tried.clear();
         self.leaving.append(&mut self.told);
         self.leaving.extend(self.owed.drain(..).map(|owed| (owed.day, owed.key)));
         self.leaving.extend(self.day.zip(self.key.take()));
@@ -728,9 +732,10 @@ impl RankRecord {
             lines.push(format!("ranking.day={day}"));
             lines.extend(self.key.iter().map(|key| format!("ranking.key={key}")));
             lines.extend(self.best.iter().map(|best| format!("ranking.best={}", best.write())));
-            lines.extend(self.asked.iter().map(|league| format!("ranking.asked={league}")));
+            if !self.tried.is_empty() {
+                lines.push(format!("ranking.tried={}", write_leagues(&self.tried)));
+            }
             lines.extend(self.sent.iter().map(|league| format!("ranking.sent={league}")));
-            lines.extend(self.heard.iter().map(|league| format!("ranking.heard={league}")));
         }
         lines.extend(self.leaving.iter().map(|(day, key)| format!("ranking.leaving={day},{key}")));
         // Lists in a line each: a build that doesn't know them keeps one line.
@@ -754,14 +759,18 @@ impl RankRecord {
             "day" => self.day = value.parse().ok(),
             "key" => self.key = is_key(value).then(|| value.to_owned()),
             "best" => self.best = Score::read(value),
-            "asked" => self.asked = value.parse().ok(),
-            "sent" => {
-                self.sent = value.parse().ok();
-                // Builds before the prizes kept neither of these.
-                self.asked = self.asked.or(self.sent);
-                self.heard = self.sent;
+            // Builds before the prizes know only `sent`, and keep a `tried` they
+            // don't know as it was.
+            "tried" | "sent" => {
+                if field == "sent" {
+                    self.sent = value.parse().ok();
+                } else {
+                    self.tried = read_leagues(value);
+                }
+                if let Some(sent) = self.sent.filter(|sent| !self.tried.contains(sent)) {
+                    self.tried.push(sent);
+                }
             }
-            "heard" => self.heard = self.sent.or(value.parse().ok()),
             "leaving" => self.leaving.extend(read_keyed(value)),
             "owed" => self.owed = value.split(';').filter_map(Owed::read).collect(),
             "told" => self.told = value.split(';').filter_map(read_keyed).collect(),
@@ -1085,9 +1094,9 @@ mod tests {
         for sent in [None, Some(2)] {
             record.sent = sent;
             record.leaving = sent.iter().flat_map(|_| [(364, key_of(3, 4)), (363, key_of(5, 6))]).collect();
-            let owed = |day: u32| Owed { day, league: 3, key: key_of(7, day.into()), or: sent };
+            let owed = |day: u32| Owed { day, key: key_of(7, day.into()), leagues: vec![3, 2] };
             record.owed = sent.iter().flat_map(|_| [owed(363), owed(364)]).collect();
-            record.heard = Some(sent.unwrap_or(1));
+            record.tried = vec![1, 2];
             record.told = sent.iter().flat_map(|_| [(362, key_of(8, 9)), (361, key_of(8, 8))]).collect();
             let finish = Finish { day: 362, rank: 3, players: 24, gold: 250, taken: false };
             record.finishes =
@@ -1103,7 +1112,7 @@ mod tests {
         assert!(record.read("key", "no key") && record.key.is_none());
         let mut record = RankRecord::default();
         for (field, broken) in
-            [("owed", "1,2"), ("owed", "1,2,3,4"), ("finishes", "1,2"), ("leaving", "4"), ("told", "5")]
+            [("owed", "1,2"), ("owed", "1,2,3"), ("finishes", "1,2"), ("leaving", "4"), ("told", "5")]
         {
             assert!(record.read(field, broken));
         }
@@ -1115,7 +1124,7 @@ mod tests {
             assert!(old.read(field, value));
         }
         assert!(old.turn(366, NOON));
-        assert_eq!(old.owed, [Owed { day: 365, league: 4, key: key_of(1, 2), or: None }]);
+        assert_eq!(old.owed, [Owed { day: 365, key: key_of(1, 2), leagues: vec![4] }]);
     }
 
     /// Seconds left of a day a minute before and after the one before it stands.
@@ -1205,7 +1214,7 @@ mod tests {
         let days = |record: &RankRecord| record.finishes.iter().map(|f| (f.day, f.taken)).collect::<Vec<_>>();
         assert_eq!(days(&record), [(365, false), (366, true)], "past the tenth nothing waits");
         record.take_prize().unwrap();
-        assert_eq!(days(&record), [(366, true)]);
+        assert_eq!(days(&record), [(365, true), (366, true)]);
         assert!(matches!(record.ask(367, NOON, 2, &mut dice), Request::Look { day: 367, .. }));
         // Nobody came back for the third day in time.
         assert!(record.turn(370, NOON));
@@ -1216,17 +1225,20 @@ mod tests {
     fn a_realm_opened_unheard_does_not_cost_the_prize() {
         let mut dice = dice();
         let mut record = ranked(&mut dice);
-        // The day's last run opens a third realm; the word of it is lost.
-        record.record(365, score(900, 400));
-        assert!(matches!(record.ask(365, NOON, 3, &mut dice), Request::Send { league: 3, .. }));
+        // The day's last runs open a third and a fourth realm; no word of it is
+        // answered.
+        for league in [3, 4] {
+            record.record(365, score(900 * u32::from(league), 400));
+            assert!(matches!(record.ask(365, NOON, league, &mut dice), Request::Send { .. }));
+        }
         assert!(record.turn(366, NOON));
-        for league in [3, 2] {
+        for league in [4, 3, 2] {
             let claim = record.ask(366, NOON, 3, &mut dice);
             assert!(matches!(claim, Request::Claim { league: of, .. } if of == league), "{claim:?}");
-            if league == 3 {
-                heard(&mut record, &claim);
-            } else {
+            if league == 2 {
                 placed(&mut record, &claim, 1, 1);
+            } else {
+                heard(&mut record, &claim);
             }
         }
         assert!(record.prize().is_some() && !record.waits(366, NOON, 3));
@@ -1241,8 +1253,22 @@ mod tests {
             let sent = record.ask(day, NOON, 2, &mut dice);
             heard(&mut record, &sent);
         }
-        let of_day = record.owed.iter().filter(|owed| owed.day == 365).count();
-        assert_eq!((of_day, record.told.len()), (1, 1), "the other is only to take off");
+        record.turn(367, NOON);
+        // The server never took the first try of 366: the clock was ahead.
+        let mut claims = Vec::new();
+        while record.waits(367, NOON, 2) {
+            let claim = record.ask(367, NOON, 2, &mut dice);
+            claims.push(claim.about().0);
+            if claims.len() == 2 {
+                heard(&mut record, &claim);
+            } else {
+                placed(&mut record, &claim, 1, 3);
+            }
+        }
+        assert_eq!(claims, [365, 366, 365, 366]);
+        let paid: Vec<u32> = record.finishes.iter().map(|finish| finish.day).collect();
+        assert_eq!(paid, [365, 366]);
+        assert_eq!(record.told.len(), 4, "all of them to take off for who leaves");
     }
 
     #[test]

@@ -63,10 +63,10 @@ struct Shown {
 const SECOND_THOUGHT: Duration = Duration::from_millis(600);
 
 const OWN_WIDTH: f32 = 474.0;
-const LIST_WIDTH: f32 = 728.0;
+const LIST_WIDTH: f32 = 740.0;
 const PANEL_HEIGHT: f32 = 540.0;
 /// The widths of a row's rank, realm, points and prize; the name has the rest.
-const RANK_WIDTH: f32 = 40.0;
+const RANK_WIDTH: f32 = 52.0;
 const REALM_WIDTH: f32 = 190.0;
 const POINTS_WIDTH: f32 = 76.0;
 const PRIZE_WIDTH: f32 = 68.0;
@@ -163,7 +163,8 @@ fn fill_board(
                 own.spawn(wrapped(say(lang, Key::RankingHint), theme::MUTED));
             }
             own.spawn(Node { flex_grow: 1.0, ..default() });
-            let told = profile.ranking.joined || prize.is_some();
+            // Beside an older day's prize its place would read as that one's.
+            let told = prize.map_or(profile.ranking.joined, |prize| prize.day + 1 == today.day);
             if let Some(finish) = yesterday.filter(|_| told) {
                 let place = say_with(lang, Key::RankingYesterday, &[&finish.rank, &finish.players]);
                 own.spawn(wrapped(place, theme::XP));
