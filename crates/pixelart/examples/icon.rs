@@ -12,34 +12,35 @@ mod png;
 
 use std::path::Path;
 
-/// Where the Android app draws it, a grid of whole pixels a side, back first.
+/// Where the Android app draws it, back first, on a grid whose units are half
+/// a pixel of the picture.
 const LAYERS: [&str; 2] = [
     include_str!("../../../mobile/android/app/src/main/res/drawable/ic_launcher_background.xml"),
     include_str!("../../../mobile/android/app/src/main/res/drawable/ic_launcher_foreground.xml"),
 ];
-const GRID: usize = 96;
+const GRID: usize = 192;
 
 /// File, pixels a side, how much of the drawing a side of it shows, and the
-/// drawing's point in its middle. The middle 64 of the grid are what a
+/// drawing's point in its middle. The middle 128 of the grid are what a
 /// phone's launcher shows; the browser's tab, being tiny, gets Tamrin's
 /// helm alone.
 type Icon = (&'static str, usize, usize, (usize, usize));
-const MIDDLE: (usize, usize) = (48, 48);
+const MIDDLE: (usize, usize) = (96, 96);
 const WEB: [Icon; 4] = [
     // Android and desktop browsers ask for these two to install the game.
-    ("icon-192.png", 192, 64, MIDDLE),
-    ("icon-512.png", 512, 64, MIDDLE),
+    ("icon-192.png", 192, 128, MIDDLE),
+    ("icon-512.png", 512, 128, MIDDLE),
     // An iPhone's home screen.
-    ("apple-touch-icon.png", 180, 64, MIDDLE),
-    ("favicon.png", 64, 20, (37, 39)),
+    ("apple-touch-icon.png", 180, 128, MIDDLE),
+    ("favicon.png", 64, 40, (74, 78)),
 ];
 /// The iOS app's, named as `mobile/ios/Info.plist` and iOS look for them: an
 /// iPhone's at two densities, an iPad's and a large iPad's.
 const IOS: [Icon; 4] = [
-    ("AppIcon60x60@2x.png", 120, 64, MIDDLE),
-    ("AppIcon60x60@3x.png", 180, 64, MIDDLE),
-    ("AppIcon76x76@2x~ipad.png", 152, 64, MIDDLE),
-    ("AppIcon83.5x83.5@2x~ipad.png", 167, 64, MIDDLE),
+    ("AppIcon60x60@2x.png", 120, 128, MIDDLE),
+    ("AppIcon60x60@3x.png", 180, 128, MIDDLE),
+    ("AppIcon76x76@2x~ipad.png", 152, 128, MIDDLE),
+    ("AppIcon83.5x83.5@2x~ipad.png", 167, 128, MIDDLE),
 ];
 
 use png::Rgb;
@@ -71,9 +72,9 @@ fn main() {
     println!("drew the icons");
 }
 
-/// Which of `span` pixels of the drawing lie under pixel `at` of `side`, and
+/// Which of `span` units of the drawing lie under pixel `at` of `side`, and
 /// how much of it each covers, in parts that add up to `span`: one alone where
-/// the sizes divide, else a little of each, so none is drawn wider than another.
+/// the sizes divide, else a little of each, so nothing is drawn wider than its like.
 fn shares(at: usize, side: usize, span: usize) -> Vec<(usize, usize)> {
     let (from, to) = (at * span, (at + 1) * span);
     (from / side..to.div_ceil(side)).map(|i| (i, to.min((i + 1) * side) - from.max(i * side))).collect()
@@ -116,7 +117,7 @@ struct Edge {
 }
 
 /// The upright edges of a path of whole-pixel steps: `M`, `H`, `V`, `h`, `v`
-/// and `z` are all the icon uses.
+/// and `z` are all it may use.
 fn upright_edges(data: &str) -> Vec<Edge> {
     let mut edges = Vec::new();
     let (mut at, mut start) = ((0, 0), (0, 0));
