@@ -45,6 +45,7 @@ enum Choice {
     Records,
     Settings,
     Shop,
+    Ranking,
 }
 
 /// Kivo, asleep by the fire.
@@ -164,11 +165,26 @@ fn spawn_menu(
                     ),
                     // The day's missions.
                     daily_panel(lib, &profile, &daily, lang),
+                    // The day's ranking, with the best of the day.
+                    (
+                        Choice::Ranking,
+                        side_card(
+                            5,
+                            UiIcon::Records,
+                            say(lang, Key::Ranking),
+                            match profile.ranking.best_on(daily.day) {
+                                Some(best) => say_with(lang, Key::RankingPoints, &[&best.points]),
+                                None => say(lang, Key::RankingNone),
+                            },
+                            theme::XP,
+                            lib,
+                        )
+                    ),
                     // Looks for Scales.
                     (
                         Choice::Shop,
                         side_card(
-                            5,
+                            6,
                             UiIcon::Shop,
                             say(lang, Key::MenuShop),
                             say_with(lang, Key::ScalesAmount, &[&profile.scales]),
@@ -394,6 +410,7 @@ fn choose(
             Ok(Choice::Settings) => {
                 screens.write(ChangeScreen(GameState::Settings));
             }
+            Ok(Choice::Ranking) => _ = screens.write(ChangeScreen(GameState::Ranking)),
             Ok(Choice::Shop) => {
                 screens.write(ChangeScreen(GameState::Shop));
             }
@@ -501,7 +518,15 @@ mod tests {
         order.sort_by_key(|(order, _)| *order);
         assert_eq!(
             order.into_iter().map(|(_, choice)| choice).collect::<Vec<_>>(),
-            [Choice::Play, Choice::Forge, Choice::Equipment, Choice::Records, Choice::Settings, Choice::Shop,]
+            [
+                Choice::Play,
+                Choice::Forge,
+                Choice::Equipment,
+                Choice::Records,
+                Choice::Settings,
+                Choice::Ranking,
+                Choice::Shop,
+            ]
         );
 
         assert!(input(&mut app, |intent| intent.navigate.y = -1).is_empty(), "down moves the focus");

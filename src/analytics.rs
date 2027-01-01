@@ -136,7 +136,7 @@ pub const STATS_URL: &str = match option_env!("EMBERBOUND_STATS_URL") {
 };
 
 /// The stats receiver's address, if the build has one that is plain https.
-fn stats_url(built_with: &str) -> Option<&str> {
+pub(crate) fn stats_url(built_with: &str) -> Option<&str> {
     let url = built_with.trim();
     (url.starts_with("https://") && !url.contains(char::is_whitespace)).then_some(url)
 }

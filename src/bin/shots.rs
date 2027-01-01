@@ -37,6 +37,8 @@
 //! that has been played ([`Step::Played`]), so the runs carry a full belt,
 //! gear and a Forge build: what only a used profile spawns is seen too.
 
+use std::time::{SystemTime, UNIX_EPOCH};
+
 use bevy::diagnostic::DiagnosticsStore;
 use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::light::NotShadowCaster;
@@ -44,6 +46,7 @@ use bevy::prelude::*;
 use bevy::render::diagnostic::RenderDiagnosticsPlugin;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 use bevy::window::{PresentMode, WindowResolution};
+use emberbound::ranking::{Line, RankingLine};
 use emberbound::{GameplayPlugins, KeyValueStore, PresentationPlugins, ProfileStore};
 use emberbound_core::{
     CommandQueue, GameState, HeroState, InputMode, PauseScreen, PlayerProfile, RunGear, RunPhase, RunStats,
@@ -52,6 +55,7 @@ use emberbound_core::{
 use emberbound_domain::bestiary::{BossKind, Foe, MonsterKind};
 use emberbound_domain::boons::Boon;
 use emberbound_domain::command::{Command, Intent};
+use emberbound_domain::daily::day_of;
 use emberbound_domain::forge::{ForgeBuild, ForgeBuilds, ForgeNode};
 use emberbound_domain::gear::{Found, GearId, Rarity};
 use emberbound_domain::guide::{STORY_PAGES, Topic};
@@ -61,6 +65,7 @@ use emberbound_domain::lexicon::Lang;
 use emberbound_domain::objective::ObjectiveKind;
 use emberbound_domain::potions::PotionId;
 use emberbound_domain::profile::{DragonId, GraphicsQuality, HeroId, Profile, RealmId, TextSize};
+use emberbound_domain::ranking::{RankName, Score};
 use emberbound_domain::realm::Realms;
 use emberbound_domain::roster::WeaponId;
 use emberbound_ui::{CampGuide, CampHero, Flyer, GuidePage, SettingsTab, Visitor};
@@ -1160,6 +1165,31 @@ fn settings(suffix: &str) -> Vec<Step> {
     steps
 }
 
+fn today() -> u32 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| day_of(since.as_secs()))
+}
+
+/// A server with a day's ranking to show, the same every time.
+struct FullRanking;
+
+impl Line for FullRanking {
+    fn post(&mut self, _: String) {}
+
+    fn answer(&mut self) -> Option<Result<String, ()>> {
+        let mut answer = format!(
+            "day {}\nleague {}\nplayers 128\nyou 17 3.5.42 1240 frostfang 431\n",
+            today(),
+            RealmId::ALL.len()
+        );
+        for rank in 1..=10_u64 {
+            let name = RankName::from_roll(rank * 977).to_text();
+            let realm = RealmId::ALL[(rank % RealmId::ALL.len() as u64) as usize].slug();
+            answer += &format!("row {rank} {name} {} {realm} 900\n", 9_800 - rank * 731);
+        }
+        Some(Ok(answer))
+    }
+}
+
 /// Every menu screen, its name followed by `suffix`.
 fn menus(suffix: &str) -> Vec<Step> {
     let screens = [
@@ -1170,6 +1200,7 @@ fn menus(suffix: &str) -> Vec<Step> {
         (GameState::Forge, "forge"),
         (GameState::Records, "records"),
         (GameState::Achievements, "achievements"),
+        (GameState::Ranking, "ranking"),
         (GameState::Scrolls, "scrolls"),
         (GameState::Undercity, "undercity"),
         (GameState::EmberVale, "vale"),
@@ -1468,6 +1499,17 @@ impl KeyValueStore for NoSave {
 /// The tour starts past the first-run tutorial, so the fights show the fight,
 /// and in English wherever it runs (`EMBERBOUND_LANG` for another language).
 fn skip_tutorial(mut profile: ResMut<PlayerProfile>) {
+    let score = Score {
+        points: 1_240,
+        kills: 312,
+        bosses: 2,
+        objectives: 3,
+        realm: RealmId::Frostfang,
+        share: 105,
+        light: 41,
+        seconds: 431,
+    };
+    profile.ranking.record(today(), score);
     profile.tutorial_done = true;
     profile.guide = emberbound_domain::guide::Guide::known();
     profile.settings.follow_device(None);
@@ -1850,6 +1892,7 @@ fn main() {
         }))
         .insert_resource(ClearColor(Color::srgb_u8(0x12, 0x10, 0x1a)))
         .insert_resource(ProfileStore(Box::new(NoSave)))
+        .insert_resource(RankingLine(Box::new(FullRanking)))
         .add_plugins(GameplayPlugins)
         .add_plugins(PresentationPlugins)
         .add_plugins(RenderDiagnosticsPlugin)

@@ -40,6 +40,7 @@ mod objectives;
 mod pad;
 mod pause;
 mod potions;
+mod ranking;
 mod realms;
 mod records;
 mod resuming;
@@ -112,6 +113,6 @@ impl Plugin for UiPlugin {
             shop::plugin,
             skins::plugin,
         ))
-        .add_plugins((potions::plugin, hub::plugin, resuming::plugin));
+        .add_plugins((potions::plugin, hub::plugin, ranking::plugin, resuming::plugin));
     }
 }

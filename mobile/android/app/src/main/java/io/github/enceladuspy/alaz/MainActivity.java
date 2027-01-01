@@ -20,8 +20,10 @@ import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.google.androidgamesdk.GameActivity;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -53,6 +55,19 @@ public class MainActivity extends GameActivity {
 
     /** Sends play stats, one batch after another, off the game's threads. */
     private final ExecutorService stats = Executors.newSingleThreadExecutor();
+
+    /** Asks the day's ranking, apart from the stats so that neither waits for
+     * the other; which ask is the last; and its answer. */
+    private final ExecutorService ranking = Executors.newSingleThreadExecutor();
+    private int rankingTurn;
+    private String rankingAnswer;
+
+    /** How long the ranking may take to be reached, and then to answer, in ms:
+     * together less than the game waits, so that one ask never holds the next. */
+    private static final int RANKING_PATIENCE = 5_000;
+
+    /** The longest answer read, in bytes: a ranking is well under one. */
+    private static final int MOST_ANSWER = 16_384;
 
     /** The loading screen, over the game until it draws. */
     private LoadingScreen loading;
@@ -190,6 +205,74 @@ public class MainActivity extends GameActivity {
                 if (connection != null) connection.disconnect();
             }
         });
+    }
+
+    /** Asks the day's ranking: called by the game (src/ranking.rs) with the
+     * address, a line break and the request. {@link #rankingAnswer} has the
+     * answer once it is there. */
+    public void askRanking(String addressAndRequest) {
+        int end = addressAndRequest.indexOf('\n');
+        String address = addressAndRequest.substring(0, end);
+        byte[] request = addressAndRequest.substring(end + 1).getBytes(StandardCharsets.UTF_8);
+        int turn;
+        synchronized (ranking) {
+            turn = ++rankingTurn;
+            rankingAnswer = null;
+        }
+        ranking.execute(() -> {
+            String answer = post(address, request);
+            synchronized (ranking) {
+                // One asked again meanwhile waits for its own.
+                if (turn == rankingTurn) rankingAnswer = answer;
+            }
+        });
+    }
+
+    /** The answer to the last {@link #askRanking}, once: empty if none was to be
+     * had, null while it is on its way. */
+    public String rankingAnswer() {
+        synchronized (ranking) {
+            String answer = rankingAnswer;
+            rankingAnswer = null;
+            return answer;
+        }
+    }
+
+    /** What `address` answers to `body`, or nothing if it can't be reached or
+     * says more than a ranking holds. */
+    private static String post(String address, byte[] body) {
+        HttpsURLConnection connection = null;
+        try {
+            connection = (HttpsURLConnection) new URL(address).openConnection();
+            connection.setConnectTimeout(RANKING_PATIENCE);
+            connection.setReadTimeout(RANKING_PATIENCE);
+            connection.setRequestMethod("POST");
+            connection.setRequestProperty("Content-Type", "text/plain;charset=UTF-8");
+            // The system's own names the phone's model.
+            connection.setRequestProperty("User-Agent", "Alaz");
+            connection.setDoOutput(true);
+            connection.setFixedLengthStreamingMode(body.length);
+            try (OutputStream out = connection.getOutputStream()) {
+                out.write(body);
+            }
+            // A refusal says why, in words that are no ranking.
+            boolean taken = connection.getResponseCode() < 400;
+            try (InputStream in = taken ? connection.getInputStream() : connection.getErrorStream()) {
+                if (in == null) return "";
+                ByteArrayOutputStream text = new ByteArrayOutputStream();
+                byte[] piece = new byte[1024];
+                for (int read; (read = in.read(piece)) > 0; ) {
+                    text.write(piece, 0, read);
+                    if (text.size() > MOST_ANSWER) return "";
+                }
+                return new String(text.toByteArray(), StandardCharsets.UTF_8);
+            }
+        } catch (IOException | RuntimeException error) {
+            Log.w("Alaz", "the ranking did not answer", error);
+            return "";
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
     }
 
     /** Ends the process with its activity. The game's event loop never ends by

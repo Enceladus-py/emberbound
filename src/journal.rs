@@ -209,7 +209,7 @@ mod tests {
     #[test]
     fn a_run_keeps_a_journal_with_a_cell_for_each_column() {
         let bot = Bot { policy: Policy::Aggressive, boons: BoonPolicy::First };
-        let run = play(&bot, None, None, &[], &[], 3, &Tables::shipped(), 60 * 40, false);
+        let run = play(&bot, None, None, &[], &[], 3, &Tables::shipped(), 60 * 40, false, 0);
         let note = &run.journal;
         assert!(note.looks > 10 && note.crowd > 0, "{note:?}");
         assert!(note.hurt.values().sum::<f32>() > 0.0, "a bot that never steps back is hit: {note:?}");

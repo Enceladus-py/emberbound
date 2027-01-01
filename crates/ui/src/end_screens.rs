@@ -5,8 +5,8 @@ use std::time::Duration;
 
 use bevy::prelude::*;
 use emberbound_core::{
-    ChangeScreen, GameState, HeroState, Language, MenuInput, NewBest, PlayerProfile, RunAchievements,
-    RunGear, RunScrolls, RunSeed, RunStats, SpriteLibrary, Today, Tuning,
+    ChangeScreen, GameState, HeroState, Language, MenuInput, NewBest, PlayerProfile, Ranking,
+    RunAchievements, RunGear, RunScrolls, RunSeed, RunStats, SpriteLibrary, Today, Tuning,
 };
 use emberbound_domain::economy::Payout;
 use emberbound_domain::gear::{Found, Rarity};
@@ -25,6 +25,7 @@ use crate::widgets::{
 
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<RunGear>()
+        .init_resource::<Ranking>()
         .init_resource::<ShowSeed>()
         .init_resource::<Arming>()
         .add_systems(OnEnter(GameState::GameOver), (arm, spawn_game_over))
@@ -33,7 +34,7 @@ pub(crate) fn plugin(app: &mut App) {
         .add_systems(OnEnter(GameState::Victory), (share_button, missions_banner).after(spawn_victory))
         .add_systems(
             Update,
-            (choose, list_run_achievements, list_run_gear, reveal_gear, count_up).run_if(
+            (choose, list_run_achievements, list_run_gear, reveal_gear, count_up, tell_place).run_if(
                 |state: Res<State<GameState>>| {
                     matches!(state.get(), GameState::GameOver | GameState::Victory)
                 },
@@ -220,7 +221,7 @@ fn spawn_game_over(
     profile: Res<PlayerProfile>,
     new_best: Res<NewBest>,
     seed: Res<RunSeed>,
-    show_seed: Res<ShowSeed>,
+    (show_seed, today): (Res<ShowSeed>, Res<Today>),
     language: Res<Language>,
 ) {
     let lang = language.0;
@@ -242,6 +243,7 @@ fn spawn_game_over(
             new_best.0,
             show_seed.0.then_some(seed.current),
             ways(&profile),
+            crate::ranking::end_line(today.score, lang),
             lang,
         ),
     ));
@@ -255,7 +257,7 @@ fn spawn_victory(
     profile: Res<PlayerProfile>,
     new_best: Res<NewBest>,
     seed: Res<RunSeed>,
-    show_seed: Res<ShowSeed>,
+    (show_seed, today): (Res<ShowSeed>, Res<Today>),
     language: Res<Language>,
 ) {
     let lang = language.0;
@@ -277,6 +279,7 @@ fn spawn_victory(
             new_best.0,
             show_seed.0.then_some(seed.current),
             ways(&profile),
+            crate::ranking::end_line(today.score, lang),
             lang,
         ),
     ));
@@ -294,6 +297,7 @@ fn end_screen(
     new_best: bool,
     seed: Option<u64>,
     ways: [(After, Key); 2],
+    ranked: Option<String>,
     lang: Lang,
 ) -> impl Bundle {
     let [first, second] = ways;
@@ -307,6 +311,7 @@ fn end_screen(
                     TextShadow { color: accent.darker(0.35), ..text_shadow(font::HEADLINE) },
                 ),
                 centered_label(verdict, font::BODY, theme::MUTED),
+                ranked_line(ranked),
                 // Side by side, so a phone held sideways has the height for
                 // the buttons (#375): what the run did on the left, what it
                 // won on the right. A narrow window shrinks the whole screen.
@@ -359,6 +364,44 @@ fn end_screen(
             ],
         )],
     )
+}
+
+/// What the run was worth in the day's ranking, and, once the server has
+/// answered who joined, where they stand.
+#[derive(Component)]
+struct RankedLine;
+
+fn ranked_line(line: Option<String>) -> impl Bundle {
+    let display = if line.is_some() { Display::Flex } else { Display::None };
+    (
+        Node { display, ..default() },
+        children![(RankedLine, centered_label(line.unwrap_or_default(), font::BODY, theme::XP))],
+    )
+}
+
+/// Adds the player's place once it is heard. The answer that was there when
+/// the run ended is an older one's.
+fn tell_place(
+    ranking: Res<Ranking>,
+    today: Res<Today>,
+    language: Res<Language>,
+    profile: Res<PlayerProfile>,
+    mut lines: Query<&mut Text, With<RankedLine>>,
+) {
+    let sent = profile.ranking.joined && profile.ranking.sent.is_some() && !ranking.asking;
+    let best = today.score.is_some_and(|(_, best)| best);
+    let Some(line) = crate::ranking::end_line(today.score, language.0).filter(|_| sent && best) else {
+        return;
+    };
+    let Some(told) = ranking.standings.as_ref() else { return };
+    if let Some(you) = told.you {
+        for mut text in &mut lines {
+            set_text(
+                &mut text,
+                format!("{line}  {}", say_with(language.0, Key::RankingPlace, &[&you.rank, &told.players])),
+            );
+        }
+    }
 }
 
 /// Whether the end screens name the run's seed: with `?debug`, so a bug report

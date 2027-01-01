@@ -10,7 +10,7 @@
 //! Chronicler the records, the Dragon keeper the dragons, and the realm gate
 //! the hero screen, where a run begins; the spark bowl leads to the ember vale
 //! (`crate::vale`) while its embers are gathered. The daily board shows the day's
-//! missions on a card, which a second Talk closes. On touch, tapping someone walks the
+//! missions on a card, and a second Talk opens the day's ranking. On touch, tapping someone walks the
 //! hero over and starts the talk. Leaving any of those screens returns here,
 //! the hero still standing where they talked, and what was picked there shows:
 //! the hero and their weapon and clothes, the dragon, the gear on the
@@ -246,10 +246,9 @@ pub(crate) fn veil(screen: GameState) -> impl Bundle {
 #[derive(Component)]
 struct DailyCard(Vec<Mission>);
 
-/// The screen talking to `npc` opens; none for the daily board, which shows
-/// the day's missions where it stands.
-pub(crate) fn opens(npc: NpcId) -> Option<GameState> {
-    Some(match npc {
+/// The screen talking to `npc` opens.
+pub(crate) fn opens(npc: NpcId) -> GameState {
+    match npc {
         NpcId::Smith => GameState::Forge,
         NpcId::Quartermaster => GameState::Equipment,
         NpcId::Alchemist => GameState::Potions,
@@ -260,8 +259,8 @@ pub(crate) fn opens(npc: NpcId) -> Option<GameState> {
         NpcId::DragonKeeper => GameState::Dragons,
         NpcId::RealmGate => GameState::Heroes,
         NpcId::SparkBowl => GameState::EmberVale,
-        NpcId::NoticeBoard => return None,
-    })
+        NpcId::NoticeBoard => GameState::Ranking,
+    }
 }
 
 /// How far up `npc`'s tap target the mark of someone new floats, in percent:
@@ -682,6 +681,7 @@ fn daily_card(
             line(upper(lang, &status), theme::XP),
             crate::missions::rows(&profile.daily.missions, lang, library),
             line(say(lang, Key::DailyHint), theme::MUTED),
+            line(say(lang, Key::RankingBoard), theme::EMBER),
         ],
     )
 }
@@ -748,14 +748,7 @@ fn talk(
                 NpcId::DragonKeeper => dragons_return.0 = Some(GameState::Hearth),
                 _ => {}
             }
-            match opens(npc) {
-                Some(screen) => _ = screens.write(ChangeScreen(screen)),
-                // The board, read.
-                None => {
-                    hero.talking = None;
-                    cues.write(GameCue::UiTap);
-                }
-            }
+            screens.write(ChangeScreen(opens(npc)));
         }
         _ => greet(hero, npc, hub, rng, cues, met),
     }
@@ -1126,9 +1119,7 @@ fn show_bubble(
                 (say(lang, Key::NpcGreeting(npc, line)), theme::PARCHMENT)
             }
             (Some(npc), _, true) => (say(lang, Key::NpcName(npc)), theme::EMBER),
-            (Some(npc), Some((talking, _)), false) if talking == npc => {
-                (say(lang, if reading { Key::Back } else { Key::HubOpen }), theme::XP)
-            }
+            (Some(npc), Some((talking, _)), false) if talking == npc => (say(lang, Key::HubOpen), theme::XP),
             (Some(_), _, false) => (say(lang, Key::HubTalk), theme::EMBER),
             (None, _, true) => (String::new(), theme::PARCHMENT),
             (None, _, false) => (say(lang, Key::HubTalk), theme::MUTED),
@@ -1329,10 +1320,7 @@ pub(super) mod tests {
             assert!(screens(&mut app).is_empty(), "{npc:?}: the first talk greets");
             assert_eq!(app.world().resource::<CampHero>().talking.map(|(who, _)| who), Some(npc));
             press(&mut app, Item::Talk);
-            match opens(npc) {
-                Some(screen) => assert_eq!(screens(&mut app), [ChangeScreen(screen)], "{npc:?}"),
-                None => assert_eq!(npc, NpcId::NoticeBoard),
-            }
+            assert_eq!(screens(&mut app), [ChangeScreen(opens(npc))], "{npc:?}");
         }
     }
 
@@ -1396,7 +1384,7 @@ pub(super) mod tests {
 
     #[test]
     fn the_gate_starts_a_run_through_the_hero_screen_and_the_alchemist_returns_here() {
-        assert_eq!(opens(NpcId::RealmGate), Some(GameState::Heroes));
+        assert_eq!(opens(NpcId::RealmGate), GameState::Heroes);
         let mut app = app();
         stand_by(&mut app, NpcId::Alchemist);
         press(&mut app, Item::Talk);
@@ -1581,12 +1569,13 @@ pub(super) mod tests {
         assert_eq!(card(&mut app), Visibility::Inherited);
         assert!(says(&mut app, "SLAY 40 MONSTERS") && !says(&mut app, "PERFECT DODGES"));
         press(&mut app, Item::Talk);
-        app.update();
-        assert_eq!(card(&mut app), Visibility::Hidden, "the second press puts it away, and starts nothing");
-        assert!(screens(&mut app).is_empty());
-        // So does walking off.
-        press(&mut app, Item::Talk);
+        assert_eq!(
+            screens(&mut app),
+            [ChangeScreen(GameState::Ranking)],
+            "the second press opens the ranking"
+        );
         assert_eq!(card(&mut app), Visibility::Inherited);
+        // Walking off puts it away.
         app.world_mut().resource_mut::<CampHero>().at = Some(HubTable::shipped().start);
         app.update();
         assert_eq!(card(&mut app), Visibility::Hidden);

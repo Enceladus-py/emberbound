@@ -44,7 +44,7 @@ fn now() -> u64 {
 
 /// Keeps the clock, and turns to the new day as it comes, so the board shows
 /// what it starts.
-fn turn_day(today: ResMut<Today>) {
+pub(crate) fn turn_day(today: ResMut<Today>) {
     if today.now != now() {
         keep_today(today);
     }

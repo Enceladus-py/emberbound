@@ -51,6 +51,8 @@ mod objectives;
 mod profile;
 mod query;
 #[cfg(feature = "presentation")]
+pub mod ranking;
+#[cfg(feature = "presentation")]
 mod replays;
 #[cfg(feature = "presentation")]
 mod resume;
@@ -122,6 +124,7 @@ impl PluginGroup for PresentationPlugins {
             .add(achievements::AchievementsPlugin)
             .add(analytics::AnalyticsPlugin)
             .add(daily::DailyPlugin)
+            .add(ranking::RankingPlugin)
             .add(gear_drops::GearDropsPlugin)
             .add(scrolls::ScrollsPlugin)
             .add(language::LanguagePlugin)

@@ -1,0 +1,7 @@
+day 365
+league 2
+players 3
+you 2 3.5.42 640 frostfang 431
+row 1 0.4.7 2210 emberwood 1204
+row 2 3.5.42 640 frostfang 431
+row 3 15.15.99 140 emberwood 260

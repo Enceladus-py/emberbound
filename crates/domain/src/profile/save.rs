@@ -166,6 +166,7 @@ impl Profile {
             lines.push(format!("gear_pity={}", self.gear_pity));
         }
         lines.extend(self.daily.to_lines());
+        lines.extend(self.ranking.to_lines());
         lines.extend(self.wardrobe.to_lines());
         lines.extend(self.satchel.to_lines());
         // A newer build's grudge or shade is kept until this one holds its own.
@@ -267,6 +268,11 @@ impl Profile {
 
         if let Some(field) = key.strip_prefix("daily.")
             && self.daily.read(field, value)
+        {
+            return;
+        }
+        if let Some(field) = key.strip_prefix("ranking.")
+            && self.ranking.read(field, value)
         {
             return;
         }
