@@ -19,11 +19,14 @@
 mod calendar;
 mod guide;
 mod hunt;
+mod ranking;
 mod scrolls;
 mod table;
 mod undercity;
 mod weather;
 mod wishes;
+
+pub use ranking::{RANK_ANIMALS, RANK_TRAITS, rank_name};
 
 /// The gold coin, written before an amount of gold. The pixel font draws it
 /// as a coin (`emberbound_pixelart::COIN` is the same character).
@@ -295,6 +298,46 @@ pub enum Key {
     ShareFell,
     /// `{0}` monsters slain, `{1}` of `{2}` bosses.
     ShareTally,
+
+    // The day's ranking.
+    /// The screen's title, and the button that leads there.
+    Ranking,
+    /// On the camp's board, under the missions: another press opens it.
+    RankingBoard,
+    /// How a run gets into it.
+    RankingHint,
+    /// Over the player's best run of the day, and in its place before one.
+    RankingBest,
+    RankingNone,
+    /// How its points came about: foes, bosses and objectives, and what Forge
+    /// and gear
+    /// took off.
+    RankingKills,
+    RankingBosses,
+    RankingObjectives,
+    RankingLight,
+    /// A run's points, `{0}`: on the end screen and under the reckoning.
+    RankingPoints,
+    /// On the end screen: the run is the player's best of the day.
+    RankingNewBest,
+    /// There too, for who joined: their place `{0}` of `{1}`.
+    RankingPlace,
+    /// Who is in it: players with `{0}` realms open; and how many are.
+    RankingLeague,
+    RankingPlayers,
+    /// While the server is asked, when it can't be reached, and when nobody
+    /// is in yet.
+    RankingAsking,
+    RankingUnreachable,
+    RankingEmpty,
+    /// The button to join, and what joining does, under the name `{0}`.
+    RankingJoin,
+    RankingJoinHint,
+    /// For who joined: their name `{0}`, the button for another, the one to
+    /// leave.
+    RankingJoined,
+    RankingRename,
+    RankingLeave,
 
     // The Shop: looks bought with Scales.
     /// The main menu's button for the Shop, and the Shop's title.
@@ -1162,6 +1205,28 @@ impl Key {
             Key::DailyKeepStreak,
             Key::DailyTally,
             Key::DailyHint,
+            Key::Ranking,
+            Key::RankingBoard,
+            Key::RankingHint,
+            Key::RankingBest,
+            Key::RankingNone,
+            Key::RankingKills,
+            Key::RankingBosses,
+            Key::RankingObjectives,
+            Key::RankingLight,
+            Key::RankingPoints,
+            Key::RankingNewBest,
+            Key::RankingPlace,
+            Key::RankingLeague,
+            Key::RankingPlayers,
+            Key::RankingAsking,
+            Key::RankingUnreachable,
+            Key::RankingEmpty,
+            Key::RankingJoin,
+            Key::RankingJoinHint,
+            Key::RankingJoined,
+            Key::RankingRename,
+            Key::RankingLeave,
             Key::MissionBoss,
             Key::MissionProgress,
             Key::MissionDone,

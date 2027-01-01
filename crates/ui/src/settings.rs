@@ -296,11 +296,13 @@ fn adjusted(row: Row, settings: &mut Settings, step: i32) {
 /// Everything earned is gone, but the player's preferences stay, and so
 /// does the save's version, so a newer build doesn't take it for an old one.
 /// Dragon Scales stay too: a store fills them, so they may have been paid for.
+/// And what the day's ranking shows of the player is still to be taken off.
 fn erased(profile: &Profile) -> Profile {
     Profile {
         version: profile.version,
         settings: profile.settings,
         scales: profile.scales,
+        ranking: profile.ranking.erased(),
         ..Profile::default()
     }
 }

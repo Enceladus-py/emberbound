@@ -27,6 +27,8 @@ pub enum GameState {
     /// Achievements, the Records screen's other tab: every achievement,
     /// unlocked or not, with its progress.
     Achievements,
+    /// The day's ranking, reached from the camp's board and the main menu.
+    Ranking,
     /// The lore scrolls found (#548), read at the storyteller in camp.
     Scrolls,
     /// The undercity (#549): a statue for every foe beaten.

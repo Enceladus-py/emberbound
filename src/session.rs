@@ -577,7 +577,11 @@ fn finish_run(
         }
         let paid = stats.payout(victory, run_bonus_percent(&profile, &hero, &tuning));
         profile.earn(paid.total());
-        today.run = profile.record_missions(&deeds(&stats, &hero, paid.total()));
+        let deeds = deeds(&stats, &hero, paid.total());
+        today.run = profile.record_missions(&deeds);
+        let forge = tuning.forge.points_of(&profile.forge.active().bought());
+        let score = tuning.ranking.score(&deeds, tuning.ranking.light(forge, &hero.gear, &tuning));
+        today.score = Some((score, profile.ranking.record(today.day, score)));
         analytics.record(GameEvent::RunEnd {
             outcome: if victory { RunOutcome::Victory } else { RunOutcome::Fallen },
             realm: hero.realm,
@@ -859,6 +863,10 @@ mod tests {
         let profile = app.world().resource::<PlayerProfile>();
         assert_eq!((profile.scales, profile.daily.done(), profile.daily.streak), (3, 1, 1));
         assert!((200..300).contains(&profile.daily.missions[1].done), "{:?}", profile.daily);
+        // It is in the day's ranking too: as the best so far, whatever it was.
+        let (score, best) = app.world().resource::<Today>().score.unwrap();
+        assert!(best && score.kills >= 50 && score.points >= 50 && score.light > 0, "{score:?}");
+        assert_eq!(profile.ranking.best_on(app.world().resource::<Today>().day), Some(score));
     }
 
     /// A hero the roster cannot play yet starts the run as the Warrior,

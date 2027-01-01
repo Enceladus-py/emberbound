@@ -63,6 +63,18 @@ jobs:
       - run: cargo build --profile sim -p emberbound --no-default-features --features unlocked --bin sim
       - run: ./target/sim/sim --check
 
+  # The play stats receiver and the day's ranking, against a real SQLite.
+  worker:
+    name: Stats and ranking server
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - run: node --test
+        working-directory: tools/stats-worker
+
   # The Android app's own code, Rust and Java, which nothing else compiles
   # before a merge builds the APKs (android.yml). Checked, not built or packed.
   android:

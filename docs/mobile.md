@@ -156,7 +156,8 @@ end of their logs, and *Share report* sends that text to an app you choose. Read
   game's event loop can start only once in a process (`MainActivity.onDestroy`).
 - **Vibration** goes through `MainActivity.vibrate` (`src/haptics.rs`).
 - **Play stats** of players who share them go through `MainActivity.sendStats` (`src/analytics.rs`), when the build has the
-  repository's `STATS_URL`. They are all the app's internet permission is for.
+  repository's `STATS_URL`. The day's ranking goes through `MainActivity.askRanking` and `rankingAnswer`
+  (`src/ranking.rs`) to the same server. The two are all the app's internet permission is for.
 - **Sharing** a run's result opens the system's share sheet through `MainActivity.share` (`crates/ui/src/share.rs`).
 - **Back** does what Escape does: it pauses a fight and leaves a menu. The manifest turns `enableOnBackInvokedCallback`
   off for it: with a `targetSdk` of 36, Android 16 and later would not send the key.

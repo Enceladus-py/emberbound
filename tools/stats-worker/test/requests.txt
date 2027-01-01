@@ -1,0 +1,4 @@
+{"schema":1,"ask":"look","day":365,"league":2}
+{"schema":1,"ask":"look","day":365,"league":2,"key":"00000000000000010000000000000002"}
+{"schema":1,"ask":"send","day":365,"league":2,"key":"00000000000000010000000000000002","name":"3.5.42","points":640,"realm":"frostfang","kills":212,"bosses":1,"objectives":2,"seconds":431}
+{"schema":1,"ask":"leave","day":365,"league":2,"key":"00000000000000010000000000000002"}

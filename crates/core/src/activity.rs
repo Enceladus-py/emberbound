@@ -21,6 +21,20 @@ pub fn send(method: &str, text: &str) -> bool {
     })
 }
 
+/// Calls `method` of the activity, which gives a text or none. `None` too if it
+/// could not be called.
+pub fn take(method: &str) -> Option<String> {
+    let mut text = None;
+    on_activity(method, |env, activity| {
+        let given = env.call_method(activity, method, "()Ljava/lang/String;", &[])?.l()?;
+        if !given.is_null() {
+            text = Some(env.get_string(&given.into())?.into());
+        }
+        Ok(())
+    });
+    text
+}
+
 /// A call that fails is logged, once, and otherwise ignored: nothing asked for
 /// this way is worth stopping the game.
 fn on_activity(method: &str, ask: impl FnOnce(&mut JNIEnv, &JObject) -> jni::errors::Result<()>) -> bool {
