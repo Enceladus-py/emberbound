@@ -358,8 +358,8 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         Ranking => ["Today's ranking", "Günün sıralaması"],
         RankingBoard => ["Open: today's ranking", "Aç: günün sıralaması"],
         RankingHint => [
-            "Your best run today counts, in any realm. The first ten get ¤ tomorrow: the more players, the more.",
-            "Bugün hangi diyarda olursa olsun en iyi turun geçerli. İlk on yarın ¤ alır: oyuncu arttıkça ödül büyür.",
+            "Your best run today counts, in any realm. The first ten get ¤ tomorrow.",
+            "Bugünkü en iyi turun sayılır, diyar fark etmez. İlk on yarın ¤ alır.",
         ],
         RankingBest => ["Your best today", "Bugünkü en iyin"],
         RankingNone => ["No run finished yet today", "Bugün henüz tur bitirmedin"],
@@ -373,11 +373,11 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         RankingPlacePays => ["Place {0} of {1}: ¤{2} tomorrow", "Sıran {0}/{1}: yarın ¤{2}"],
         RankingToTen => ["{0} more points to the first ten", "İlk ona {0} puan kaldı"],
         RankingChampion => ["Yesterday's first:", "Dünün birincisi:"],
-        RankingYesterday => ["Yesterday: place {0} of {1}", "Dün: {1} kişide {0}. sıra"],
-        PrizeWaits => ["Your prize waits: ¤{0}", "Ödülün bekliyor: ¤{0}"],
+        RankingYesterday => ["Yesterday: place {0} of {1}", "Dün: {1} kişi arasında {0}. oldun"],
+        PrizeWaits => ["Your prize waits: ¤{0}", "Ödülün seni bekliyor: ¤{0}"],
         PrizeTitle => ["Your ranking prize", "Sıralama ödülün"],
         PrizePlace => [
-            "You came in place {0} of {1} in the day's ranking!",
+            "You finished in place {0} of {1} in the day's ranking!",
             "Günün sıralamasında {1} oyuncu arasında {0}. oldun!",
         ],
         PrizeFirst => [
@@ -388,11 +388,10 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             "You came first in the day's ranking! The more players there are, the larger the prize.",
             "Günün sıralamasında birinci oldun! Oyuncu arttıkça ödül de büyür.",
         ],
-        PrizeCrown => [
-            "All day today the ranking shows a crown beside your name.",
-            "Bugün gün boyu sıralamada adının yanında taç var.",
-        ],
-        PrizeTake => ["Take ¤{0}", "Al: ¤{0}"],
+        PrizeCrown => {
+            ["Today your name stands in the ranking with a crown.", "Bugün adın sıralamada taçla görünüyor."]
+        }
+        PrizeTake => ["Take ¤{0}", "¤{0} al"],
         RankingLeague => ["Players with {0} realms open", "{0} diyar açmış oyuncular"],
         RankingPlayers => ["{0} in today", "Bugün {0} kişi"],
         RankingAsking => ["Asking for the ranking...", "Sıralama getiriliyor..."],

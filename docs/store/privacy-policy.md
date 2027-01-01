@@ -58,7 +58,7 @@ realms, the name and the key.
 
 Everyone who opens the ranking can see the name, the points, the realm and the length of the run of the best ten. The name stays the same from
 day to day until you change it, so others may recognise it; nothing says who is behind it. *Leave* deletes the day's result
-at once, or, without a connection, as soon as the game reaches the server again. So does *Reset progress*. Both also delete those of the days before that have not been paid yet. All results are deleted about three days later by themselves.
+at once, or, without a connection, as soon as the game reaches the server again. So does *Reset progress*. Both also delete your results of the days before that the server still has. All results are deleted about three days later by themselves.
 
 The first ten of a day are paid in gold of the game, which has no value outside it. For that, while you are in the ranking, the game asks our
 server once a day is over which place you came in: it sends that day, that day's key and how many realms you had open. Nothing new is kept for it. Who came first of

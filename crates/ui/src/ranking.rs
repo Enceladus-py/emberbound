@@ -58,18 +58,19 @@ struct Shown {
     day: u32,
 }
 
-/// How long after joining or leaving no press is taken: other buttons come where
+/// How long after joining, leaving or taking a prize no press is taken: other buttons come where
 /// that one stood, and a double tap is not a change of mind.
 const SECOND_THOUGHT: Duration = Duration::from_millis(600);
 
 const OWN_WIDTH: f32 = 474.0;
-const LIST_WIDTH: f32 = 700.0;
+const LIST_WIDTH: f32 = 728.0;
 const PANEL_HEIGHT: f32 = 540.0;
 /// The widths of a row's rank, realm, points and prize; the name has the rest.
 const RANK_WIDTH: f32 = 40.0;
-const REALM_WIDTH: f32 = 176.0;
-const POINTS_WIDTH: f32 = 80.0;
-const PRIZE_WIDTH: f32 = 76.0;
+const REALM_WIDTH: f32 = 190.0;
+const POINTS_WIDTH: f32 = 76.0;
+const PRIZE_WIDTH: f32 = 68.0;
+const ROW_HEIGHT: f32 = 28.0;
 
 fn ask(mut asks: MessageWriter<RankingAsk>) {
     asks.write(RankingAsk::Look);
@@ -156,9 +157,14 @@ fn fill_board(
                 }
                 None => _ = own.spawn(wrapped(say(lang, Key::RankingNone), theme::PARCHMENT)),
             }
-            own.spawn(wrapped(say(lang, Key::RankingHint), theme::MUTED));
+            // A prize that waits takes the place of the words: large text leaves
+            // no room for both.
+            if prize.is_none() {
+                own.spawn(wrapped(say(lang, Key::RankingHint), theme::MUTED));
+            }
             own.spawn(Node { flex_grow: 1.0, ..default() });
-            if let Some(finish) = yesterday {
+            let told = profile.ranking.joined || prize.is_some();
+            if let Some(finish) = yesterday.filter(|_| told) {
                 let place = say_with(lang, Key::RankingYesterday, &[&finish.rank, &finish.players]);
                 own.spawn(wrapped(place, theme::XP));
             }
@@ -166,7 +172,10 @@ fn fill_board(
                 let take = say_with(lang, Key::PrizeTake, &[&prize.gold]);
                 own.spawn((Item::Take, primary_button_sized(0, take, font::BODY, OWN_WIDTH - 44.0)));
             }
-            membership(own, &profile.ranking, lang);
+            // Who has left takes what is theirs before joining again.
+            if profile.ranking.joined || prize.is_none() {
+                membership(own, &profile.ranking, lang);
+            }
         });
     }
     if shown.list.as_ref().is_some_and(|(told, of)| (told, *of) == (&*ranking, league)) {
@@ -196,9 +205,13 @@ fn fill_board(
             }
             let beyond = told.you.filter(|you| !told.top.contains(you));
             if let Some((you, last)) = beyond.zip(told.top.last()) {
+                // Who did the same as the tenth shares the place, and the prize.
+                let gold = tuning.ranking.prizes.of(you.rank, told.players);
                 let short = (last.points + 1).saturating_sub(you.points).max(1);
-                list.spawn(wrapped(say_with(lang, Key::RankingToTen, &[&short]), theme::MUTED));
-                row_line(list, &library, &you, true, told.crowned.contains(&you.name), 0, lang);
+                let between =
+                    if gold > 0 { "...".into() } else { say_with(lang, Key::RankingToTen, &[&short]) };
+                list.spawn(wrapped(between, theme::MUTED));
+                row_line(list, &library, &you, true, told.crowned.contains(&you.name), gold, lang);
             }
             if told.top.is_empty() {
                 note = Some(Key::RankingEmpty);
@@ -212,7 +225,9 @@ fn fill_board(
         if let Some(note) = note {
             list.spawn(wrapped(say(lang, note), theme::MUTED));
         }
-        if let Some(champion) = standings.and_then(|told| told.champion) {
+        // The note comes in its place under a full list.
+        let room = note.is_none() || standings.is_none_or(|told| told.top.is_empty());
+        if let Some(champion) = standings.and_then(|told| told.champion).filter(|_| room) {
             list.spawn(Node { flex_grow: 1.0, ..default() });
             list.spawn(Node { align_items: AlignItems::Center, column_gap: px(8), ..default() })
                 .with_children(|line| {
@@ -316,8 +331,8 @@ fn row_line(
         ..default()
     };
     let small = |words: String, color: Color| (label(words, font::SMALL, color), TextLayout::no_wrap());
-    list.spawn(Node { align_items: AlignItems::Center, min_height: px(30), ..default() }).with_children(
-        |line| {
+    list.spawn(Node { align_items: AlignItems::Center, min_height: px(ROW_HEIGHT), ..default() })
+        .with_children(|line| {
             let rank = if row.rank <= 3 { theme::XP } else { theme::MUTED };
             line.spawn((
                 cell(RANK_WIDTH, JustifyContent::FlexStart),
@@ -326,7 +341,7 @@ fn row_line(
             line.spawn(Node {
                 flex_grow: 1.0,
                 align_items: AlignItems::Center,
-                column_gap: px(6),
+                column_gap: px(4),
                 ..default()
             })
             .with_children(|who| {
@@ -345,8 +360,7 @@ fn row_line(
             ));
             let gold = if gold > 0 { say_with(lang, Key::GoldAmount, &[&gold]) } else { String::new() };
             line.spawn((cell(PRIZE_WIDTH, JustifyContent::FlexEnd), children![small(gold, theme::MUTED)]));
-        },
-    );
+        });
 }
 
 /// The crown beside a name.
@@ -382,7 +396,10 @@ fn choose(
                 }
                 asks.write(ask);
             }
-            Ok(Item::Take) => take_prize(&mut profile, &mut cues),
+            Ok(Item::Take) => {
+                take_prize(&mut profile, &mut cues);
+                *settled = time.elapsed() + SECOND_THOUGHT;
+            }
             Ok(Item::Back) => _ = screens.write(ChangeScreen(GameState::MainMenu)),
             Err(_) => {}
         }
@@ -537,7 +554,7 @@ mod tests {
     fn the_list_shows_the_best_and_the_player_beyond_them() {
         let mut app = app(|_| {});
         tell(&mut app, vec![row(1, 9_000), row(2, 8_000)], Some(row(2, 8_000)));
-        assert!(says(&mut app, "9000") && says(&mut app, "128 IN TODAY") && !says(&mut app, "FIRST TEN"));
+        assert!(says(&mut app, "9000") && says(&mut app, "128 IN TODAY") && !says(&mut app, "MORE POINTS"));
         tell(&mut app, vec![row(1, 9_000)], Some(row(57, 300)));
         assert!(says(&mut app, "8701 MORE POINTS") && says(&mut app, "57") && !says(&mut app, "8000"));
         tell(&mut app, vec![], None);
@@ -579,7 +596,10 @@ mod tests {
     #[test]
     fn a_prize_is_taken_once_and_yesterdays_place_stays_told() {
         let finish = Finish { day: DAY - 1, rank: 3, players: 24, gold: 250, taken: false };
-        let mut app = app(|record| record.finishes.push(finish));
+        let mut app = app(|record| {
+            record.join();
+            record.finishes.push(finish);
+        });
         let gold = app.world().resource::<PlayerProfile>().gold;
         assert!(says(&mut app, "PLACE 3 OF 24") && says(&mut app, "TAKE"));
         press(&mut app, Item::Take);

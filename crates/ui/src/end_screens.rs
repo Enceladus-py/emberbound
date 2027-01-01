@@ -392,8 +392,9 @@ fn tell_place(
     let sent = profile.ranking.joined && profile.ranking.sent.is_some() && !ranking.asking;
     let best = today.score.is_some_and(|(_, best)| best);
     let Some((score, _)) = today.score.filter(|_| sent && best) else { return };
-    let Some(told) = ranking.standings.as_ref() else { return };
-    if let Some(you) = told.you {
+    let Some(told) = ranking.standings.as_ref().filter(|told| told.day == today.day) else { return };
+    // One from before this run says nothing of it.
+    if let Some(you) = told.you.filter(|you| you.points == score.points) {
         let line = crate::ranking::place_line(&score, &you, told.players, &tuning.ranking.prizes, language.0);
         for mut text in &mut lines {
             set_text(&mut text, line.clone());

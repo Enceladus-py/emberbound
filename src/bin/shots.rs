@@ -1249,6 +1249,12 @@ fn turkish() -> Vec<Step> {
     }
     steps.extend(menus("-tr"));
     steps.extend(settings("-tr"));
+    // The fullest ranking, with its text as large as it gets.
+    steps.extend([Step::SmallText(TextSize::Large), Step::Go(GameState::Ranking), Step::Wait(40)]);
+    steps.push(Step::Shot("menu-ranking-large-tr".into()));
+    steps.extend([Step::Finished(Some(3)), Step::Wait(20)]);
+    steps.push(Step::Shot("menu-ranking-prize-large-tr".into()));
+    steps.extend([Step::Finished(None), Step::SmallText(TextSize::Normal)]);
     steps.extend([
         Step::Go(GameState::MainMenu),
         Step::Wait(20),

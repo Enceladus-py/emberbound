@@ -57,7 +57,7 @@ kendi sonucunu yükseltebilmen ya da silebilmen ve ertesi gün sıranın ödül�
 
 Sıralamayı açan herkes ilk on kişinin adını, puanını, diyarını ve turunun süresini görebilir. Ad, sen değiştirene kadar günden güne aynı
 kalır, bu yüzden başkaları onu tanıyabilir; arkasında kimin olduğunu gösteren bir şey yoktur. *Çık* o günün sonucunu hemen,
-bağlantı yoksa oyun sunucuya yeniden ulaşır ulaşmaz siler. *İlerlemeyi sıfırla* da öyle yapar. İkisi de önceki günlerin ödülü henüz alınmamış sonuçlarını da siler. Bütün sonuçlar yaklaşık üç gün sonra kendiliğinden silinir.
+bağlantı yoksa oyun sunucuya yeniden ulaşır ulaşmaz siler. *İlerlemeyi sıfırla* da öyle yapar. İkisi de önceki günlerden sunucuda duran sonuçlarını da siler. Bütün sonuçlar yaklaşık üç gün sonra kendiliğinden silinir.
 
 Günün ilk on oyuncusu oyun içi altın kazanır; bu altının oyun dışında bir değeri yoktur. Bunun için oyun, sıralamada olduğun sürece, gün bitince
 kaçıncı olduğunu sunucumuza sorar: o günü, o günün anahtarını ve o gün kaç diyar açtığını gönderir. Bunun için yeni bir şey saklanmaz. Bir günün
