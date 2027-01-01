@@ -10,4 +10,4 @@ Every sprite and the pixel font, drawn in code (no deps, engine-free). Check: `s
 - `canvas.rs` (RGBA surface, ASCII-art loader), `palette.rs` (the 32 shared colours: use these), `font.rs`, `fire.rs` (menu bonfire).
 - Tests (`tests.rs`, `tests/`): frames not empty, outlines, every look distinct. Art direction: `docs/art.md`.
 - `sheets/folk.rs`: the camp's people, 8 directions: bodies drawn by hand, arms and tools posed in 3D.
-- `examples/icon.rs`: the web version's icons, drawn from the Android app's vector files as Trunk builds the page.
+- `examples/icon.rs`: the web version's and the iOS app's icons, drawn from the Android app's vector files (96 pixels a side, the middle 64 seen) as Trunk builds the page.

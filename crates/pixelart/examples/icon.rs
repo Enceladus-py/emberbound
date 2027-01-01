@@ -1,5 +1,6 @@
 //! Draws the web version's icons, or the iOS app's, from the Android app's, so there is one
-//! picture of it: Kivo with embers round him, over the steppe at night.
+//! picture of it: Tamrin and Kivo on a cliff at sunset, a great dragon in the
+//! clouds.
 //! Trunk runs it after a build (`Trunk.toml`), as the repository keeps no
 //! image files.
 //!
@@ -16,28 +17,29 @@ const LAYERS: [&str; 2] = [
     include_str!("../../../mobile/android/app/src/main/res/drawable/ic_launcher_background.xml"),
     include_str!("../../../mobile/android/app/src/main/res/drawable/ic_launcher_foreground.xml"),
 ];
-const GRID: usize = 30;
+const GRID: usize = 96;
 
-/// File, pixels a side, how many of them one pixel of the drawing takes, and
-/// the row of the drawing in the middle. The middle 20 of the grid are what a
-/// phone's launcher shows of it; the browser's tab, being tiny, gets Kivo
-/// with less of the sky.
-type Icon = (&'static str, usize, usize, i32);
+/// File, pixels a side, how much of the drawing a side of it shows, and the
+/// drawing's point in its middle. The middle 64 of the grid are what a
+/// phone's launcher shows; the browser's tab, being tiny, gets Tamrin's
+/// helm alone.
+type Icon = (&'static str, usize, usize, (usize, usize));
+const MIDDLE: (usize, usize) = (48, 48);
 const WEB: [Icon; 4] = [
     // Android and desktop browsers ask for these two to install the game.
-    ("icon-192.png", 192, 9, 15),
-    ("icon-512.png", 512, 25, 15),
+    ("icon-192.png", 192, 64, MIDDLE),
+    ("icon-512.png", 512, 64, MIDDLE),
     // An iPhone's home screen.
-    ("apple-touch-icon.png", 180, 9, 15),
-    ("favicon.png", 64, 4, 18),
+    ("apple-touch-icon.png", 180, 64, MIDDLE),
+    ("favicon.png", 64, 20, (37, 39)),
 ];
 /// The iOS app's, named as `mobile/ios/Info.plist` and iOS look for them: an
 /// iPhone's at two densities, an iPad's and a large iPad's.
 const IOS: [Icon; 4] = [
-    ("AppIcon60x60@2x.png", 120, 6, 15),
-    ("AppIcon60x60@3x.png", 180, 9, 15),
-    ("AppIcon76x76@2x~ipad.png", 152, 8, 15),
-    ("AppIcon83.5x83.5@2x~ipad.png", 167, 8, 15),
+    ("AppIcon60x60@2x.png", 120, 64, MIDDLE),
+    ("AppIcon60x60@3x.png", 180, 64, MIDDLE),
+    ("AppIcon76x76@2x~ipad.png", 152, 64, MIDDLE),
+    ("AppIcon83.5x83.5@2x~ipad.png", 167, 64, MIDDLE),
 ];
 
 use png::Rgb;
@@ -50,16 +52,31 @@ fn main() {
         draw(layer, &mut grid);
     }
     let grid = grid.map(|row| row.map(|color| color.expect("the background covers the icon")));
-    for (name, side, scale, middle_row) in icons {
-        // Centred, with the outermost pixels carried on to the edge.
-        let cell = |at: usize, middle: i32| {
-            let from_middle = (at as i32 - side as i32 / 2).div_euclid(scale as i32);
-            (from_middle + middle).clamp(0, GRID as i32 - 1) as usize
-        };
-        let png = png::png((side, side), |x, y| grid[cell(y, middle_row)][cell(x, GRID as i32 / 2)]);
+    for (name, side, span, middle) in icons {
+        let (left, top) = (middle.0 - span / 2, middle.1 - span / 2);
+        let png = png::png((side, side), |x, y| {
+            let (across, down) = (shares(x, side, span), shares(y, side, span));
+            let mut sum = [0; 3];
+            for &(row, tall) in &down {
+                for &(column, wide) in &across {
+                    for (sum, part) in sum.iter_mut().zip(grid[top + row][left + column]) {
+                        *sum += usize::from(part) * tall * wide;
+                    }
+                }
+            }
+            sum.map(|sum| ((sum + span * span / 2) / (span * span)) as u8)
+        });
         std::fs::write(Path::new(&folder).join(name), png).expect("a file to write");
     }
     println!("drew the icons");
+}
+
+/// Which of `span` pixels of the drawing lie under pixel `at` of `side`, and
+/// how much of it each covers, in parts that add up to `span`: one alone where
+/// the sizes divide, else a little of each, so none is drawn wider than another.
+fn shares(at: usize, side: usize, span: usize) -> Vec<(usize, usize)> {
+    let (from, to) = (at * span, (at + 1) * span);
+    (from / side..to.div_ceil(side)).map(|i| (i, to.min((i + 1) * side) - from.max(i * side))).collect()
 }
 
 /// Fills the paths of a vector drawable, one over the other.
