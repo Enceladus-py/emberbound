@@ -4,10 +4,11 @@
 //!
 //! It is the player's choice. Until they press Link, in Settings or over the
 //! achievements, nothing of the service runs and nothing is told. Once linked
-//! they are signed in at each start, and the service hears how their
-//! achievements stand (`emberbound_domain::game_account`): all that changed
-//! since it was last told, so what was earned before, or offline, gets there
-//! too. Presentation only: nothing here reaches a run.
+//! they are signed in at each start, and if that failed again on the way back
+//! to the camp, and the service hears how their achievements stand
+//! (`emberbound_domain::game_account`): all that changed since it was last
+//! told, so what was earned before, or offline, gets there too. Presentation
+//! only: nothing here reaches a run.
 //!
 //! A platform without such a service, a build without the game's entry there
 //! and the test edition have no [`GameServicePort`], and no screen offers it.

@@ -24,8 +24,8 @@ pub enum Standing {
     Linking,
     /// Signed in: the service hears of achievements.
     Linked,
-    /// It said no, or could not be reached. Asked again at the next start if
-    /// the player had linked it before.
+    /// It said no, or could not be reached. Asked again on the way back to
+    /// the camp and at the next start, if the player had linked it before.
     Failed,
 }
 

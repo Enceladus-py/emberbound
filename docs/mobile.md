@@ -237,20 +237,34 @@ Both companies advise signing players in as the game starts. This game asks firs
 
 ### Google Play Games
 
+Google's own guide is [Set up Google Play Games Services](https://developer.android.com/games/pgs/console/setup). The
+game has to be an app in the Play Console first, as a game, with a bundle uploaded (an internal test will do): only then
+does Google show the key it signs with.
+
 1. In the [Play Console](https://play.google.com/console), under *Grow users → Play Games Services → Setup and management
-   → Configuration*, create the game's project, with **English (United States)** as its first language: the import
-   takes the English texts for that.
-2. Follow it to the consent screen in Google Cloud, and publish that.
-3. Add an **Android credential** for `com.kozragames.alazar` with the SHA-1 of the *app signing key* (Play Console, *App
-   signing*), and a second one with the SHA-1 of our own upload key, for the APK from the pre-release. Another key, or the
-   `.debug` app, is refused.
+   → Configuration*, say that the game uses no Google APIs yet and create it. Its texts are to be in **English (United
+   States)** first: the import takes the English ones for the default language.
+2. In *Credentials* there, *Configure* leads to the consent screen in Google Cloud: for everyone (external), with the
+   scopes `games` and `games_lite`. Publish it.
+3. *Add credential → Android → Create OAuth client*, for the package `com.kozragames.alazar`, twice:
+   - with the SHA-1 of the *app signing key certificate* (*Test and release → Setup → App signing*), for the game from
+     Google Play;
+   - with that of our own key, for the APK from the pre-release:
+     `52:6C:8F:3B:4E:DB:40:51:05:21:8A:D9:EB:65:EC:38:D7:06:69:57`
+     (`keytool -printcert -jarfile alaz-play.aab` prints it).
+
+   After each, back in the Play Console: *Done*, pick the new client in the list, *Save changes*.
+
+   With any other key, and in the `.debug` app, Google refuses the sign-in.
 4. Under *Achievements*, *Import achievements* takes `play-achievements.zip`. If they come without pictures, take
    `play-achievements-2.zip`: two help pages of Google's spell the name of one file differently. An achievement that is
    published can't be deleted, or changed between steps and none, or between hidden and not.
-5. Under *Testers*, add who tries it before it is published, yourself too.
+5. Under *Testers*, add who tries it before it is published, yourself too. It can take two hours to count.
 6. Take the IDs as Android's XML (*Get resources*, on the achievements page) and save them as
-   `mobile/android/games-ids.xml`. They are no secret. A test checks that every achievement has one. From the next build on, the game offers the link.
-7. When the game goes out, *publish* the Play Games project too, before it.
+   `mobile/android/games-ids.xml`. They are no secret. A test checks that every achievement has one. From the next
+   build on, the game offers the link.
+7. When the game goes out, publish the Play Games project (*Publishing*) at least two hours before it. That page lists
+   what it still lacks: a description, a category and pictures, as on the store page.
 
 A new achievement needs an entry there and a new `games-ids.xml`; so does a new English name, which Google's file goes by.
 
