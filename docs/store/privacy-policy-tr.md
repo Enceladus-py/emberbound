@@ -55,11 +55,15 @@ Sıralamada olduğun sürece oyun bize günün en iyi turunu gönderir (gün UTC
 önceki günün en iyisi de gidebilir): puanını, diyarını, süresini, kaç canavar, boss ve görev
 içerdiğini, kaç diyar açtığını, oyunun senin için ürettiği bir adı (iki sözcük ve bir sayı, "Altın Tilki 42" gibi;
 yenisini ürettirebilirsin ama kendin yazamazsın) ve rastgele bir anahtarı. Anahtar her gün yeniden üretilir ve yalnızca
-kendi sonucunu yükseltebilmen ya da silebilmen içindir. Puanı, diyarı, süreyi, açık diyar sayısını, adı ve anahtarı saklarız.
+kendi sonucunu yükseltebilmen ya da silebilmen ve ertesi gün sıranın ödülünü alabilmen içindir. Puanı, diyarı, süreyi, açık diyar sayısını, adı ve anahtarı saklarız.
 
 Sıralamayı açan herkes ilk on kişinin adını, puanını, diyarını ve turunun süresini görebilir. Ad, sen değiştirene kadar günden güne aynı
 kalır, bu yüzden başkaları onu tanıyabilir; arkasında kimin olduğunu gösteren bir şey yoktur. *Çık* o günün sonucunu hemen,
-bağlantı yoksa oyun sunucuya yeniden ulaşır ulaşmaz siler. *İlerlemeyi sıfırla* da öyle yapar. Bütün sonuçlar yaklaşık iki gün sonra kendiliğinden silinir.
+bağlantı yoksa oyun sunucuya yeniden ulaşır ulaşmaz siler. *İlerlemeyi sıfırla* da öyle yapar. İkisi de önceki günlerden sunucuda duran sonuçlarını da siler. Bütün sonuçlar yaklaşık üç gün sonra kendiliğinden silinir.
+
+Günün ilk on oyuncusu oyun içi altın kazanır; bu altının oyun dışında bir değeri yoktur. Bunun için oyun, sıralamada olduğun sürece, gün bitince
+kaçıncı olduğunu sunucumuza sorar: o günü, o günün anahtarını ve o gün kaç diyar açtığını gönderir. Bunun için yeni bir şey saklanmaz. Bir günün
+birincisi, ertesi gün sıralamayı açan herkese puanı, diyarı ve turunun süresiyle gösterilir ve orada adının yanında bir taç olur.
 
 Sıralamayı açtığında, içinde olsan da olmasan da, oyun listeyi sunucumuzdan ister. Bunun için günü ve kaç diyar açtığını,
 sıralamadaysan yerini bulmak için o günün anahtarını da gönderir. Bunların
@@ -85,7 +89,7 @@ onları değiştirmez; Google Play Games ya da Game Center hesabının ayarları
 
 Oyun istatistiklerini ve sıralamadaki sonuçlarını, yoldayken de internet adresini, yalnızca açık rızanla işleriz (6698
 sayılı KVKK'ya göre açık rıza; GDPR'a göre Madde 6(1)(a)). *İstatistikleri paylaş* ayarını kapatarak ya da sıralamada
-*Çık* düğmesine basarak rızanı geri alırsın; bundan sonra istatistik ya da tur sonucu gönderilmez. Başarımların da
+*Çık* düğmesine basarak rızanı geri alırsın; bundan sonra istatistik ya da tur sonucu gönderilmez, sıran da sorulmaz. Başarımların da
 Google'a ya da Apple'a yalnızca açık rızanla, sen Ayarlar'da bağlantıyı bitirene kadar gider. Sıralamayı açınca
 gönderilenler yalnızca açtığın listeyi sana göstermek için kullanılır; hiç açmazsan onun için hiçbir şey gönderilmez.
 Oyun iki durumda da aynıdır.

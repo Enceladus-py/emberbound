@@ -358,6 +358,13 @@ impl Profile {
         self.stats.gold_earned = self.stats.gold_earned.saturating_add(gold);
     }
 
+    /// Pays the prize that waits for a place in a day's ranking, once.
+    pub fn take_prize(&mut self) -> Option<crate::ranking::Finish> {
+        let finish = self.ranking.take_prize()?;
+        self.earn(finish.gold.into());
+        Some(finish)
+    }
+
     /// Takes `gold` from the wallet, for something bought in a run (the
     /// death-screen revive). False, and nothing spent, if the wallet is short.
     pub fn spend(&mut self, gold: u64) -> bool {

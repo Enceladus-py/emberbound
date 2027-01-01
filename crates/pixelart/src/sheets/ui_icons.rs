@@ -445,5 +445,23 @@ fn draw(icon: UiIcon) -> Canvas {
             "..www......www..",
             "................",
         ]),
+        UiIcon::Crown => art(&[
+            "................",
+            "................",
+            ".......ww.......",
+            ".ww....ww....ww.",
+            ".ww...wwww...ww.",
+            ".www..wwww..www.",
+            ".wwwwwwwwwwwwww.",
+            ".wwwwwwwwwwwwww.",
+            "..wwwwwwwwwwww..",
+            "..wwwwwwwwwwww..",
+            "..wwwwwwwwwwww..",
+            "................",
+            "..wwwwwwwwwwww..",
+            "..wwwwwwwwwwww..",
+            "................",
+            "................",
+        ]),
     }
 }

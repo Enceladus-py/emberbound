@@ -68,7 +68,7 @@ use emberbound_domain::objective::ObjectiveKind;
 use emberbound_domain::ports::{GameService, SignIn};
 use emberbound_domain::potions::PotionId;
 use emberbound_domain::profile::{DragonId, GraphicsQuality, HeroId, Profile, RealmId, TextSize};
-use emberbound_domain::ranking::{RankName, Score};
+use emberbound_domain::ranking::{Finish, RankName, Score};
 use emberbound_domain::realm::Realms;
 use emberbound_domain::roster::WeaponId;
 use emberbound_ui::{CampGuide, CampHero, Flyer, GuidePage, SettingsTab, Visitor};
@@ -113,6 +113,9 @@ enum Step {
     Newcomer,
     /// Everyone in camp was met before.
     Known,
+    /// Have the player have come in at this rank of the day before's ranking,
+    /// its prize not taken yet; or have it taken (`None`).
+    Finished(Option<u32>),
     /// Opens a page of the camp's guide, or puts it away.
     Guide(Option<GuidePage>),
     /// Runs from here on draw the finds (mirror shards, a caged eagle, a
@@ -1188,6 +1191,9 @@ impl Line for FullRanking {
             let name = RankName::from_roll(rank * 977).to_text();
             let realm = RealmId::ALL[(rank % RealmId::ALL.len() as u64) as usize].slug();
             answer += &format!("row {rank} {name} {} {realm} 900\n", 9_800 - rank * 731);
+            if rank == 3 {
+                answer += &format!("champion 1 {name} 8450 {realm} 900\ncrown {name}\n");
+            }
         }
         Some(Ok(answer))
     }
@@ -1248,9 +1254,29 @@ fn turkish() -> Vec<Step> {
         // The first scene's backdrop waits for its shader.
         steps.extend([Step::Guide(Some(page)), Step::Wait(40), Step::Shot(format!("camp-{name}-tr"))]);
     }
-    steps.push(Step::Guide(None));
+    steps.extend([Step::Guide(None), Step::Wait(5)]);
+    for (rank, name) in [(1, "first"), (3, "third")] {
+        steps.extend([
+            Step::Finished(Some(rank)),
+            Step::Wait(40),
+            Step::Shot(format!("camp-prize-{name}-tr")),
+        ]);
+        // The ranking's screen with a prize still to take.
+        if rank == 3 {
+            let shot = Step::Shot("menu-ranking-prize-tr".into());
+            steps.extend([Step::Go(GameState::Ranking), Step::Wait(40), shot]);
+            steps.extend([Step::Finished(None), Step::Go(GameState::MainMenu), Step::Wait(40)]);
+        }
+        steps.extend([Step::Finished(None), Step::Guide(None), Step::Wait(5)]);
+    }
     steps.extend(menus("-tr"));
     steps.extend(settings("-tr"));
+    // The fullest ranking, with its text as large as it gets.
+    steps.extend([Step::SmallText(TextSize::Large), Step::Go(GameState::Ranking), Step::Wait(40)]);
+    steps.push(Step::Shot("menu-ranking-large-tr".into()));
+    steps.extend([Step::Finished(Some(3)), Step::Wait(20)]);
+    steps.push(Step::Shot("menu-ranking-prize-large-tr".into()));
+    steps.extend([Step::Finished(None), Step::SmallText(TextSize::Normal)]);
     steps.extend([
         Step::Go(GameState::MainMenu),
         Step::Wait(20),
@@ -1668,6 +1694,22 @@ fn run_tour(
             // The tutorial's offer would lie over every fight that follows.
             profile.tutorial_done = true;
             profile.guide = emberbound_domain::guide::Guide::known();
+            true
+        }
+        Step::Finished(rank) => {
+            commands.queue(move |world: &mut World| {
+                let mut profile = world.resource_mut::<PlayerProfile>();
+                match rank {
+                    Some(rank) => {
+                        let gold = emberbound_domain::ranking::RankingRules::shipped().prizes.of(rank, 24);
+                        let day = today() - 1;
+                        profile.ranking.finishes =
+                            vec![Finish { day, rank, players: 24, gold, taken: false }];
+                        profile.ranking.join();
+                    }
+                    None => _ = profile.take_prize(),
+                }
+            });
             true
         }
         Step::Guide(page) => {

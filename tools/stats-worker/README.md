@@ -14,7 +14,10 @@ with `crates/stats`.
 
 The same Worker keeps the day's ranking (`src/daily.js`): for each player who
 joined, their best run of the day under a name the game made up, with a key
-their device drew for that day alone. Rows go after about two days. Points are
+their device drew for that day alone. The day after, the game asks with that
+key which place its player came in, and pays the first ten in gold by itself
+(`assets/data/ranking.ron`); the server only names the day before's first, who
+wears a crown for a day. Rows go after about three days. Points are
 reckoned by the game and only checked here to be possible, so someone who
 writes requests by hand can still post a made-up result: if that becomes a
 nuisance, the next step is to send the run's replay and play it over.

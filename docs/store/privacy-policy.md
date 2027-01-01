@@ -54,12 +54,16 @@ While you are in it, the game sends us your best run of the day (days turn at mi
 the day before may still go): its points, realm, length and how many foes, bosses and
 objectives it had, how many realms you have open, a name the game makes up for you (two words and a number, such as
 "Golden Fox 42"; you can have another made, but never type one), and a random key. The key is drawn anew each day and is only
-there so that you can better or take off your own result. We keep the points, the realm, the length, the number of open
+there so that you can better or take off your own result, and be paid for your place the day after. We keep the points, the realm, the length, the number of open
 realms, the name and the key.
 
 Everyone who opens the ranking can see the name, the points, the realm and the length of the run of the best ten. The name stays the same from
 day to day until you change it, so others may recognise it; nothing says who is behind it. *Leave* deletes the day's result
-at once, or, without a connection, as soon as the game reaches the server again. So does *Reset progress*. All results are deleted about two days later by themselves.
+at once, or, without a connection, as soon as the game reaches the server again. So does *Reset progress*. Both also delete your results of the days before that the server still has. All results are deleted about three days later by themselves.
+
+The first ten of a day are paid in gold of the game, which has no value outside it. For that, while you are in the ranking, the game asks our
+server once a day is over which place you came in: it sends that day, that day's key and how many realms you had open. Nothing new is kept for it. Who came first of
+a day is named to everyone who opens the ranking the day after, with their points, realm and the length of their run, and has a crown beside their name there.
 
 Opening the ranking, whether you are in it or not, asks our server for it: the game sends the day and how many realms you
 have open and, only while you are in it, the day's key, to find your place. The same server as for the play stats, run by Cloudflare, receives and stores all this; what is said above about
@@ -86,7 +90,7 @@ progress* does not change it; you can delete it in the settings of your Google P
 We handle the play stats and your results in the ranking, and your internet address while they are on their way, only
 with your consent (under the GDPR, Article 6(1)(a); under the Turkish law on personal data, KVKK No. 6698, your
 explicit consent). You take it back by turning *Share play stats* off or pressing *Leave* in the ranking, after which
-no more stats or results are sent. Your achievements go to Google or Apple only with your consent too, until you end
+no more stats or results are sent and no place is asked for. Your achievements go to Google or Apple only with your consent too, until you end
 the link in Settings. What opening the ranking sends is used only to show you the list you opened; if you never open
 it, nothing is sent for it. The game plays the same either way.
 

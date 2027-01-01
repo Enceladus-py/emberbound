@@ -41,6 +41,7 @@ function database() {
 const key = (n) => n.toString(16).padStart(32, "0");
 // Noon of day 365 (2027-01-01).
 const NOON = Date.UTC(2027, 0, 1, 12);
+const DAY = 86_400_000;
 
 function asker(env, now = NOON) {
   return async (body) => {
@@ -58,7 +59,11 @@ const run = (n, name, points, seconds, more = {}) => ({
 const rows = (text) => text.split("\n").filter((line) => line.startsWith("row ")).map((line) => line.split(" "));
 
 test("the game's own requests get the answer the game reads", async () => {
-  const ask = asker({ DB: database() });
+  const env = { DB: database() };
+  const ask = asker(env);
+  const dayBefore = asker(env, NOON - DAY);
+  await dayBefore({ ...run(1, "0.4.7", 1900, 900, { realm: "marsh" }), day: 364 });
+  await dayBefore({ ...run(2, "3.5.42", 1200, 900), day: 364 });
   await ask(run(7, "15.15.99", 140, 260));
   await ask(run(8, "0.4.7", 2210, 1204));
   await ask(run(9, "1.1.1", 9000, 1204, { league: 3 }));
@@ -109,6 +114,41 @@ test("a look shows ten, and where the asker is beyond them", async () => {
   assert.ok(text.includes("players 30\nyou 28 1.1.1 3 emberwood 300\n"), text);
 });
 
+test("the day after, a player finds their place with that day's key", async () => {
+  const env = { DB: database() };
+  for (let n = 1; n <= 12; n++) await asker(env)(run(n, `${n}.1.1`, n * 100, 300));
+  for (const later of [DAY, 2 * DAY]) {
+    const ask = asker(env, NOON + later);
+    for (const [n, rank] of [[12, 1], [10, 3], [1, 12]]) {
+      const { text } = await ask({ ask: "look", key: key(n) });
+      assert.ok(text.includes(`players 12\nyou ${rank} ${n}.1.1 ${n * 100} `), text);
+    }
+  }
+});
+
+test("the day before's first is named, and wears a crown wherever they are shown", async () => {
+  const env = { DB: database() };
+  const before = asker(env, NOON - DAY);
+  // Two leagues, and a tie for first in the second.
+  await before({ ...run(1, "1.1.1", 900, 300), day: 364 });
+  await before({ ...run(2, "2.1.1", 800, 300), day: 364 });
+  for (const n of [3, 4]) await before({ ...run(n, `${n}.1.1`, 700, 300, { league: 3 }), day: 364 });
+  const ask = asker(env);
+  const quiet = (await ask({ ask: "look" })).text;
+  assert.equal(quiet, "day 365\nleague 2\nplayers 0\nchampion 1 1.1.1 900 emberwood 300\n");
+  await ask(run(20, "2.1.1", 950, 300));
+  await ask(run(21, "4.1.1", 640, 300));
+  const { text } = await ask(run(22, "1.1.1", 500, 300));
+  assert.ok(text.endsWith("\nchampion 1 1.1.1 900 emberwood 300\ncrown 1.1.1\ncrown 4.1.1\n"), text);
+  // Beyond the ten too, for their own line.
+  for (let n = 30; n < 40; n++) await ask(run(n, "9.9.9", 2_000, 300));
+  const own = (await ask({ ask: "look", key: key(22) })).text;
+  assert.ok(own.includes("\nyou 13 1.1.1 ") && own.endsWith("crown 1.1.1\n"), own);
+  assert.ok(!(await ask({ ask: "look" })).text.includes("crown"));
+  const first = (await asker(env)({ ask: "look", day: 0 })).text;
+  assert.equal(first, "day 0\nleague 2\nplayers 0\n");
+});
+
 test("what can't be is refused", async () => {
   const good = { schema: 1, day: 365, league: 2, ...run(1, "1.1.1", 825, 400) };
   assert.ok(parseAsk(JSON.stringify(good)));
@@ -136,15 +176,15 @@ test("a result is taken on its day, and a little past midnight", () => {
   assert.ok(!isInTime(365, score, midnight + 600_000), "the day is ten minutes old");
 });
 
-test("the nightly clean-up keeps today and yesterday", async () => {
+test("the nightly clean-up keeps today and the two days before", async () => {
   const env = { DB: database() };
   const today = dayOf(Date.now());
-  for (const day of [today - 2, today - 1, today]) {
+  for (const day of [today - 3, today - 2, today - 1, today]) {
     const sent = await asker(env, (20_454 + day) * 86_400_000 + 43_200_000)({ ...run(1, "1.1.1", 9, 60), day });
     assert.equal(sent.status, 200);
   }
   await worker.scheduled({}, env);
-  for (const [day, players] of [[today - 2, 0], [today - 1, 1], [today, 1]]) {
+  for (const [day, players] of [[today - 3, 0], [today - 2, 1], [today - 1, 1], [today, 1]]) {
     assert.ok((await asker(env)({ ask: "look", day })).text.includes(`players ${players}\n`), `${day}`);
   }
 });

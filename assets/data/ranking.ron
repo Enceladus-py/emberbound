@@ -9,6 +9,10 @@
 //     the other. A run counts for as much more as it lacks of what the most
 //     points and four Legendary items do, so that playing well decides more
 //     than owning more.
+//   prizes: what the first ten of a day are paid the day after, in gold.
+//     gold: each place's, the first's first, once there are `full` players;
+//     alone: what of it a player alone in the ranking is paid, in percent. It
+//       grows evenly with each more there is.
 // The shares were measured with bots: docs/balance/ranking-2027-01-01.md.
 (
     kill: 1,
@@ -24,4 +28,9 @@
     trial: 20,
     forge_point: 3.0,
     gear: (common: 1.5, rare: 3.0, epic: 4.5, legendary: 6.0),
+    prizes: (
+        gold: [500, 350, 250, 200, 160, 130, 110, 90, 75, 60],
+        alone: 20,
+        full: 20,
+    ),
 )

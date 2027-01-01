@@ -321,8 +321,28 @@ pub enum Key {
     RankingPoints,
     /// On the end screen: the run is the player's best of the day.
     RankingNewBest,
-    /// There too, for who joined: their place `{0}` of `{1}`.
+    /// There too, for who joined: their place `{0}` of `{1}`, and one that
+    /// would be paid `{2}` gold the day after.
     RankingPlace,
+    RankingPlacePays,
+    /// Between the first ten and a player behind them: `{0}` more points would
+    /// bring them in.
+    RankingToTen,
+    /// Before the name of who was first the day before.
+    RankingChampion,
+    /// The place `{0}` of `{1}` the player came in the day before.
+    RankingYesterday,
+    /// A prize of `{0}` gold waits: on the simple main menu's card.
+    PrizeWaits,
+    /// The card of a prize: its title, the place `{0}` of `{1}` it is for, the
+    /// first place among `{0}` players and a player alone; what the crown is;
+    /// and the button that takes `{0}` gold.
+    PrizeTitle,
+    PrizePlace,
+    PrizeFirst,
+    PrizeAlone,
+    PrizeCrown,
+    PrizeTake,
     /// Who is in it: players with `{0}` realms open; and how many are.
     RankingLeague,
     RankingPlayers,
@@ -1229,6 +1249,17 @@ impl Key {
             Key::RankingPoints,
             Key::RankingNewBest,
             Key::RankingPlace,
+            Key::RankingPlacePays,
+            Key::RankingToTen,
+            Key::RankingChampion,
+            Key::RankingYesterday,
+            Key::PrizeWaits,
+            Key::PrizeTitle,
+            Key::PrizePlace,
+            Key::PrizeFirst,
+            Key::PrizeAlone,
+            Key::PrizeCrown,
+            Key::PrizeTake,
             Key::RankingLeague,
             Key::RankingPlayers,
             Key::RankingAsking,

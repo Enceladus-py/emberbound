@@ -9,10 +9,14 @@
 //          and its league
 //   leave  takes the result of `key` off
 //
+// The day after, the game looks at the day that is over with that day's key,
+// and pays its player for the place they came in. So a day's rows stay for two
+// days more.
+//
 // A row is a day, a key the device drew for that day alone, a name the game
 // made (three numbers, never typed words), the league, the points, the realm
 // and the time. The sender's address is never read or kept, and rows are
-// deleted after two days.
+// deleted after three days.
 //
 // The game reckons the points (assets/data/ranking.ron). They are not proven
 // here, only checked to be possible for what the run is said to have done.
@@ -93,7 +97,23 @@ const SEND = `
     seconds = CASE WHEN ${BETTER} THEN excluded.seconds ELSE seconds END,
     points = MAX(excluded.points, points)`;
 
+// How many days a day's rows stay after it.
+export const KEPT_DAYS = 2;
 export const DELETE_OLD_RUNS = "DELETE FROM daily_runs WHERE day < ?1";
+
+// Who came first on a day, in every league: all of them on a tie. One look
+// into the index a league, however many played.
+const FIRSTS = `
+  WITH RECURSIVE leagues (league) AS (
+    SELECT 1 UNION ALL SELECT league + 1 FROM leagues WHERE league < ${MOST_LEAGUE}
+  )
+  SELECT run.league, run.name, run.points, run.realm, run.seconds
+  FROM leagues CROSS JOIN daily_runs AS run INDEXED BY daily_runs_points
+  WHERE run.day = ?1 AND run.league = leagues.league AND (run.points, run.seconds) = (
+    SELECT points, seconds FROM daily_runs
+    WHERE day = ?1 AND league = leagues.league ORDER BY points DESC, seconds LIMIT 1
+  )
+  LIMIT 100`;
 
 export async function answerDaily(request, env, headers, now = Date.now()) {
   const reply = (body, status) =>
@@ -122,7 +142,7 @@ export async function answerDaily(request, env, headers, now = Date.now()) {
 async function standings(db, { day, league, key }) {
   const ahead = `SELECT COUNT(*) AS ahead FROM daily_runs
     WHERE day = ?1 AND league = ?2 AND (points > ?3 OR (points = ?3 AND seconds < ?4))`;
-  const [{ players }, { results: top }, own] = await Promise.all([
+  const [{ players }, { results: top }, { results: firsts }, own] = await Promise.all([
     db.prepare("SELECT COUNT(*) AS players FROM daily_runs WHERE day = ?1 AND league = ?2").bind(day, league).first(),
     db
       .prepare(
@@ -131,6 +151,7 @@ async function standings(db, { day, league, key }) {
       )
       .bind(day, league)
       .all(),
+    db.prepare(FIRSTS).bind(day - 1).all(),
     key &&
       db
         .prepare("SELECT name, points, realm, seconds FROM daily_runs WHERE day = ?1 AND key = ?2 AND league = ?3")
@@ -147,6 +168,15 @@ async function standings(db, { day, league, key }) {
   for (const run of top) {
     // Who did the same shares a rank.
     lines.push(line("row", top.findIndex((other) => same(other, run)) + 1, run));
+  }
+  // Who was first the day before, among as many realms, and a crown for each
+  // one shown who was, among however many they had open then. Nothing but the
+  // name tells that two days' results are one player's.
+  const champion = firsts.find((first) => first.league === league);
+  if (champion) lines.push(line("champion", 1, champion));
+  const shown = new Set([...top, ...(own ? [own] : [])].map((run) => run.name));
+  for (const name of new Set(firsts.map((first) => first.name))) {
+    if (shown.has(name)) lines.push(`crown ${name}`);
   }
   return `${lines.join("\n")}\n`;
 }

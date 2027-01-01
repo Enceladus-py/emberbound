@@ -217,10 +217,12 @@ pub enum UiIcon {
     PotionFury,
     /// A horseshoe magnet: the Lodestone Dust.
     PotionMagnet,
+    /// A crown of three points: the first of the day's ranking.
+    Crown,
 }
 
 impl UiIcon {
-    pub const ALL: [UiIcon; 27] = [
+    pub const ALL: [UiIcon; 28] = [
         UiIcon::Back,
         UiIcon::Settings,
         UiIcon::Records,
@@ -248,6 +250,7 @@ impl UiIcon {
         UiIcon::PotionSwift,
         UiIcon::PotionFury,
         UiIcon::PotionMagnet,
+        UiIcon::Crown,
     ];
 }
 

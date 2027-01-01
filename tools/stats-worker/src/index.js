@@ -11,10 +11,10 @@
 // POST /v1/daily  The day's ranking (daily.js).
 //
 // Once a day (wrangler.toml) it deletes the batches older than the 12 months
-// and the ranking's rows older than the two days that the privacy policy
+// and the ranking's rows older than the three days that the privacy policy
 // promises (docs/store/privacy-policy.md).
 
-import { DELETE_OLD_RUNS, answerDaily, dayOf } from "./daily.js";
+import { DELETE_OLD_RUNS, KEPT_DAYS, answerDaily, dayOf } from "./daily.js";
 
 const MAX_BODY = 64 * 1024;
 const MAX_EVENTS = 512;
@@ -45,8 +45,8 @@ export default {
 
   async scheduled(event, env) {
     await env.DB.prepare(DELETE_OLD).run();
-    // Today's and yesterday's stay.
-    await env.DB.prepare(DELETE_OLD_RUNS).bind(dayOf(Date.now()) - 1).run();
+    // Today's stay, and those of the days a player may still be paid for.
+    await env.DB.prepare(DELETE_OLD_RUNS).bind(dayOf(Date.now()) - KEPT_DAYS).run();
   },
 };
 
