@@ -14,7 +14,7 @@ const SIZE: (usize, usize) = (256, 125);
 const SCALE: usize = 4;
 /// Where the ground begins.
 const GROUND: i32 = 92;
-/// The night of the app's icon, from the top down: the row each begins at.
+/// The night sky, from the top down: the row each band begins at.
 const SKY: [(i32, Rgb); 4] =
     [(0, [0x1f, 0x2c, 0x5e]), (34, [0x26, 0x38, 0x73]), (60, [0x33, 0x4c, 0x94]), (80, [0x3f, 0x5f, 0xb0])];
 const EARTH: [(i32, Rgb); 3] =
