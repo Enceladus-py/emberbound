@@ -64,13 +64,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: landscape, size: 1280x720, view: '', graphics: '', notch: '' }
-          # A phone held sideways (the game plays in landscape), on High graphics. The others go on in Low
-          # once the game finds this machine slow, so both are seen.
-          # Its camera cut-out and round corners reach as far in as an iPhone's (docs/mobile.md).
-          - { name: phone, size: 844x390, view: '', graphics: high, notch: "62" }
-          # The same phone, straight from above (the view before #339), to compare.
-          - { name: phone-flat, size: 844x390, view: flat, graphics: '', notch: '' }
+          - { name: store-en-high, size: 1920x1080, mode: store, view: '', graphics: high, notch: '' }
+          - { name: store-tr-high, size: 1920x1080, mode: store-tr, view: '', graphics: high, notch: '' }
+          - { name: store-en-low, size: 1920x1080, mode: store, view: '', graphics: '', notch: '' }
+          - { name: store-tr-low, size: 1920x1080, mode: store-tr, view: '', graphics: '', notch: '' }
     steps:
       - name: Install system libraries and a software renderer
         run: |
@@ -91,7 +88,7 @@ jobs:
         run: |
           chmod +x tool/shots
           # Without a GPU, High graphics take the phone's over a quarter of an hour. Past the limit, it hangs.
-          timeout 2400 xvfb-run -s "-screen 0 ${{ matrix.size }}x24" ./tool/shots shots/${{ matrix.name }} ${{ matrix.size }}
+          timeout 14000 xvfb-run -s "-screen 0 ${{ matrix.size }}x24" ./tool/shots shots/${{ matrix.name }} ${{ matrix.size }} ${{ matrix.mode }}
           ls -R shots
       # The pictures, base64 in the log too, for readers that can reach the
       # log but not the artifact store.
