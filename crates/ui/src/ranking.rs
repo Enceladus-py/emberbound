@@ -1,28 +1,32 @@
 //! The day's ranking (`emberbound_domain::ranking`), reached from the camp's
 //! board and the simple main menu: on the left the player's
 //! best run of the day, how its points came about, and joining or leaving; on
-//! the right the best of the players with as many realms open, and where the
-//! player stands among them. The app asks the server ([`RankingAsk`]) and keeps
+//! the right the best of the players with as many realms open, what each place
+//! is paid the day after, where the player stands among them, and who was
+//! first the day before: they wear a crown there. A prize not taken yet in the
+//! camp (`hub/guide.rs`) is taken here. The app asks the server ([`RankingAsk`]) and keeps
 //! what it heard in [`Ranking`]. Back returns to the main menu.
 
 use std::time::Duration;
 
 use bevy::prelude::*;
 use emberbound_core::{
-    ChangeScreen, GameState, Language, MenuInput, PlayerProfile, Ranking, RankingAsk, SpriteLibrary, Today,
-    Tuning,
+    ChangeScreen, GameCue, GameState, Language, MenuInput, PlayerProfile, Ranking, RankingAsk, SpriteLibrary,
+    Today, Tuning,
 };
 use emberbound_domain::lexicon::{Key, Lang, fill, rank_name, text, upper};
-use emberbound_domain::ranking::{RankName, RankRecord, RankingRules, Row, Score, league};
+use emberbound_domain::ranking::{Finish, Prizes, RankName, RankRecord, RankingRules, Row, Score, league};
+use emberbound_pixelart::UiIcon;
 
 use crate::hearth::{HearthFire, MENU_DIM, backdrop};
 use crate::menu::{MenuPressed, MenuRow, back_button, button, primary_button_sized};
 use crate::theme::{self, font};
-use crate::widgets::{DeviceText, label, panel, say, say_with, text_shadow, title_beside_back};
+use crate::widgets::{DeviceText, label, panel, say, say_with, text_shadow, title_beside_back, ui_icon};
 
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<Ranking>()
         .add_message::<RankingAsk>()
+        .add_message::<GameCue>()
         .add_systems(OnEnter(GameState::Ranking), (ask, spawn_screen))
         .add_systems(Update, (choose, go_back, fill_board).run_if(in_state(GameState::Ranking)));
 }
@@ -31,6 +35,8 @@ pub(crate) fn plugin(app: &mut App) {
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 enum Item {
     Ask(RankingAsk),
+    /// Takes the gold that waits for a place.
+    Take,
     Back,
 }
 
@@ -47,22 +53,24 @@ struct ListPanel;
 /// What each panel last showed, and the day.
 #[derive(Default)]
 struct Shown {
-    own: Option<(bool, Option<RankName>, Option<Score>)>,
+    own: Option<(bool, Option<RankName>, Option<Score>, Option<Finish>, Option<Finish>)>,
     list: Option<(Ranking, u8)>,
     day: u32,
 }
 
-/// How long after joining or leaving no press is taken: other buttons come where
+/// How long after joining, leaving or taking a prize no press is taken: other buttons come where
 /// that one stood, and a double tap is not a change of mind.
 const SECOND_THOUGHT: Duration = Duration::from_millis(600);
 
 const OWN_WIDTH: f32 = 474.0;
-const LIST_WIDTH: f32 = 680.0;
+const LIST_WIDTH: f32 = 740.0;
 const PANEL_HEIGHT: f32 = 540.0;
-/// The widths of a row's rank, realm and points; the name has the rest.
+/// The widths of a row's rank, realm, points and prize; the name has the rest.
 const RANK_WIDTH: f32 = 52.0;
-const REALM_WIDTH: f32 = 192.0;
-const POINTS_WIDTH: f32 = 100.0;
+const REALM_WIDTH: f32 = 190.0;
+const POINTS_WIDTH: f32 = 76.0;
+const PRIZE_WIDTH: f32 = 68.0;
+const ROW_HEIGHT: f32 = 28.0;
 
 fn ask(mut asks: MessageWriter<RankingAsk>) {
     asks.write(RankingAsk::Look);
@@ -119,6 +127,7 @@ fn fill_board(
     tuning: Res<Tuning>,
     today: Res<Today>,
     language: Res<Language>,
+    library: Res<SpriteLibrary>,
     mut asks: MessageWriter<RankingAsk>,
     mut shown: Local<Shown>,
 ) {
@@ -132,7 +141,8 @@ fn fill_board(
         *shown = Shown { day: today.day, ..default() };
     }
     let best = profile.ranking.best_on(today.day);
-    let of_own = Some((profile.ranking.joined, profile.ranking.name, best));
+    let (yesterday, prize) = (profile.ranking.yesterday(today.day), profile.ranking.prize());
+    let of_own = Some((profile.ranking.joined, profile.ranking.name, best, yesterday, prize));
     if shown.own != of_own {
         shown.own = of_own;
         commands.entity(own).despawn_related::<Children>().with_children(|own| {
@@ -147,9 +157,26 @@ fn fill_board(
                 }
                 None => _ = own.spawn(wrapped(say(lang, Key::RankingNone), theme::PARCHMENT)),
             }
-            own.spawn(wrapped(say(lang, Key::RankingHint), theme::MUTED));
+            // A prize that waits takes the place of the words: large text leaves
+            // no room for both.
+            if prize.is_none() {
+                own.spawn(wrapped(say(lang, Key::RankingHint), theme::MUTED));
+            }
             own.spawn(Node { flex_grow: 1.0, ..default() });
-            membership(own, &profile.ranking, lang);
+            // Beside an older day's prize its place would read as that one's.
+            let told = prize.map_or(profile.ranking.joined, |prize| prize.day + 1 == today.day);
+            if let Some(finish) = yesterday.filter(|_| told) {
+                let place = say_with(lang, Key::RankingYesterday, &[&finish.rank, &finish.players]);
+                own.spawn(wrapped(place, theme::XP));
+            }
+            if let Some(prize) = prize {
+                let take = say_with(lang, Key::PrizeTake, &[&prize.gold]);
+                own.spawn((Item::Take, primary_button_sized(0, take, font::BODY, OWN_WIDTH - 44.0)));
+            }
+            // Who has left takes what is theirs before joining again.
+            if profile.ranking.joined || prize.is_none() {
+                membership(own, &profile.ranking, lang);
+            }
         });
     }
     if shown.list.as_ref().is_some_and(|(told, of)| (told, *of) == (&*ranking, league)) {
@@ -169,12 +196,23 @@ fn fill_board(
         ));
         let mut note = None;
         if let Some(told) = standings {
+            let mut line = |row: &Row, own: bool| {
+                let crowned = told.crowned.contains(&row.name);
+                let gold = tuning.ranking.prizes.of(row.rank, told.players);
+                row_line(list, &library, row, own, crowned, gold, lang);
+            };
             for row in &told.top {
-                list.spawn(row_line(row, told.you.as_ref() == Some(row), lang));
+                line(row, told.you.as_ref() == Some(row));
             }
-            if let Some(you) = told.you.filter(|you| !told.top.contains(you)) {
-                list.spawn(wrapped("...".to_owned(), theme::MUTED));
-                list.spawn(row_line(&you, true, lang));
+            let beyond = told.you.filter(|you| !told.top.contains(you));
+            if let Some((you, last)) = beyond.zip(told.top.last()) {
+                // Who did the same as the tenth shares the place, and the prize.
+                let gold = tuning.ranking.prizes.of(you.rank, told.players);
+                let short = (last.points + 1).saturating_sub(you.points).max(1);
+                let between =
+                    if gold > 0 { "...".into() } else { say_with(lang, Key::RankingToTen, &[&short]) };
+                list.spawn(wrapped(between, theme::MUTED));
+                row_line(list, &library, &you, true, told.crowned.contains(&you.name), gold, lang);
             }
             if told.top.is_empty() {
                 note = Some(Key::RankingEmpty);
@@ -188,8 +226,23 @@ fn fill_board(
         if let Some(note) = note {
             list.spawn(wrapped(say(lang, note), theme::MUTED));
         }
+        // The note comes in its place under a full list.
+        let room = note.is_none() || standings.is_none_or(|told| told.top.is_empty());
+        if let Some(champion) = standings.and_then(|told| told.champion).filter(|_| room) {
+            list.spawn(Node { flex_grow: 1.0, ..default() });
+            list.spawn(Node { align_items: AlignItems::Center, column_gap: px(8), ..default() })
+                .with_children(|line| {
+                    line.spawn(label(say(lang, Key::RankingChampion), font::SMALL, theme::MUTED));
+                    line.spawn(ui_icon(&library, UiIcon::Crown, CROWN_SCALE, theme::XP));
+                    let name = upper(lang, &rank_name(lang, champion.name));
+                    line.spawn(label(name, font::SMALL, theme::XP));
+                });
+        }
     });
 }
+
+/// How many times its art's size a crown beside a name is.
+const CROWN_SCALE: f32 = 1.0;
 
 fn column(width: f32) -> Node {
     Node {
@@ -244,25 +297,34 @@ fn membership(own: &mut ChildSpawnerCommands, record: &RankRecord, lang: Lang) {
         own.spawn(wrapped(say_with(lang, Key::RankingJoinHint, &[&name]), theme::MUTED));
         own.spawn((
             Item::Ask(RankingAsk::Join),
-            primary_button_sized(0, say(lang, Key::RankingJoin), font::BODY, OWN_WIDTH - 44.0),
+            primary_button_sized(1, say(lang, Key::RankingJoin), font::BODY, OWN_WIDTH - 44.0),
         ));
         return;
     }
     own.spawn(wrapped(say_with(lang, Key::RankingJoined, &[&name]), theme::PARCHMENT));
     own.spawn(Node { column_gap: px(12), ..default() }).with_children(|row| {
         for (order, ask, key, width) in [
-            (0, RankingAsk::Rename, Key::RankingRename, 220.0),
-            (1, RankingAsk::Leave, Key::RankingLeave, 144.0),
+            (1, RankingAsk::Rename, Key::RankingRename, 220.0),
+            (2, RankingAsk::Leave, Key::RankingLeave, 144.0),
         ] {
             row.spawn((Item::Ask(ask), MenuRow(0), button(order, say(lang, key), font::SMALL, width)));
         }
     });
 }
 
-/// A player's line: the rank, the name, the realm and the points; the player's
-/// own (`own`) in ember.
-fn row_line(row: &Row, own: bool, lang: Lang) -> impl Bundle {
-    let color = if own { theme::EMBER } else { theme::PARCHMENT };
+/// A player's line: the rank, the name, the realm, the points and what the
+/// place is paid (`gold`; nothing for 0); the player's own (`own`) in ember,
+/// with a crown for who was first the day before (`crowned`).
+fn row_line(
+    list: &mut ChildSpawnerCommands,
+    library: &SpriteLibrary,
+    row: &Row,
+    own: bool,
+    crowned: bool,
+    gold: u32,
+    lang: Lang,
+) {
+    let (name, points) = if own { (theme::EMBER, theme::EMBER) } else { (theme::PARCHMENT, theme::XP) };
     let cell = |width: f32, justify: JustifyContent| Node {
         width: px(width),
         flex_shrink: 0.0,
@@ -270,28 +332,41 @@ fn row_line(row: &Row, own: bool, lang: Lang) -> impl Bundle {
         ..default()
     };
     let small = |words: String, color: Color| (label(words, font::SMALL, color), TextLayout::no_wrap());
-    (
-        Node { align_items: AlignItems::Center, min_height: px(30), ..default() },
-        children![
-            (
+    list.spawn(Node { align_items: AlignItems::Center, min_height: px(ROW_HEIGHT), ..default() })
+        .with_children(|line| {
+            let rank = if row.rank <= 3 { theme::XP } else { theme::MUTED };
+            line.spawn((
                 cell(RANK_WIDTH, JustifyContent::FlexStart),
-                children![small(row.rank.to_string(), if row.rank <= 3 { theme::XP } else { theme::MUTED })]
-            ),
-            (
-                Node { flex_grow: 1.0, ..default() },
-                children![small(upper(lang, &rank_name(lang, row.name)), color)]
-            ),
-            (
+                children![small(row.rank.to_string(), rank)],
+            ));
+            line.spawn(Node {
+                flex_grow: 1.0,
+                align_items: AlignItems::Center,
+                column_gap: px(4),
+                ..default()
+            })
+            .with_children(|who| {
+                who.spawn(small(upper(lang, &rank_name(lang, row.name)), name));
+                if crowned {
+                    who.spawn((Crown, ui_icon(library, UiIcon::Crown, CROWN_SCALE, theme::XP)));
+                }
+            });
+            line.spawn((
                 cell(REALM_WIDTH, JustifyContent::FlexStart),
-                children![small(upper(lang, text(lang, Key::Realm(row.realm))), theme::MUTED)]
-            ),
-            (
+                children![small(upper(lang, text(lang, Key::Realm(row.realm))), theme::MUTED)],
+            ));
+            line.spawn((
                 cell(POINTS_WIDTH, JustifyContent::FlexEnd),
-                children![small(row.points.to_string(), if own { theme::EMBER } else { theme::XP })]
-            ),
-        ],
-    )
+                children![small(row.points.to_string(), points)],
+            ));
+            let gold = if gold > 0 { say_with(lang, Key::GoldAmount, &[&gold]) } else { String::new() };
+            line.spawn((cell(PRIZE_WIDTH, JustifyContent::FlexEnd), children![small(gold, theme::MUTED)]));
+        });
 }
+
+/// The crown beside a name.
+#[derive(Component)]
+struct Crown;
 
 /// The line the end screens show for a finished run: what it was worth, and
 /// whether it is the player's best of the day.
@@ -306,6 +381,8 @@ fn choose(
     items: Query<&Item>,
     time: Res<Time<Real>>,
     mut settled: Local<Duration>,
+    mut profile: ResMut<PlayerProfile>,
+    mut cues: MessageWriter<GameCue>,
     mut asks: MessageWriter<RankingAsk>,
     mut screens: MessageWriter<ChangeScreen>,
 ) {
@@ -320,9 +397,33 @@ fn choose(
                 }
                 asks.write(ask);
             }
+            Ok(Item::Take) => {
+                take_prize(&mut profile, &mut cues);
+                *settled = time.elapsed() + SECOND_THOUGHT;
+            }
             Ok(Item::Back) => _ = screens.write(ChangeScreen(GameState::MainMenu)),
             Err(_) => {}
         }
+    }
+}
+
+/// The same line once the server has told the player's place: what it would be
+/// paid the day after, or for one that is not, that the run was their best.
+pub(crate) fn place_line(score: &Score, you: &Row, players: u32, prizes: &Prizes, lang: Lang) -> String {
+    let gold = prizes.of(you.rank, players);
+    if gold > 0 {
+        let points = say_with(lang, Key::RankingPoints, &[&score.points]);
+        let place = say_with(lang, Key::RankingPlacePays, &[&you.rank, &players, &gold]);
+        return format!("{points}  {place}");
+    }
+    let points = end_line(Some((*score, true)), lang).unwrap_or_default();
+    format!("{points}  {}", say_with(lang, Key::RankingPlace, &[&you.rank, &players]))
+}
+
+/// Puts the prize that waits in the wallet, with the sound of coins.
+pub(crate) fn take_prize(profile: &mut PlayerProfile, cues: &mut MessageWriter<GameCue>) {
+    if profile.take_prize().is_some() {
+        cues.write(GameCue::Trade);
     }
 }
 
@@ -403,7 +504,7 @@ mod tests {
             app.world().resource::<PlayerProfile>(),
             app.world().resource::<Tuning>().realms.objectives_to_unlock,
         );
-        let standings = Standings { day: DAY, league, players: 128, you, top };
+        let standings = Standings { day: DAY, league, players: 128, you, top, ..Default::default() };
         *app.world_mut().resource_mut::<Ranking>() =
             Ranking { standings: Some(standings), ..Default::default() };
         app.update();
@@ -454,9 +555,9 @@ mod tests {
     fn the_list_shows_the_best_and_the_player_beyond_them() {
         let mut app = app(|_| {});
         tell(&mut app, vec![row(1, 9_000), row(2, 8_000)], Some(row(2, 8_000)));
-        assert!(says(&mut app, "9000") && says(&mut app, "128 IN TODAY") && !says(&mut app, "..."));
+        assert!(says(&mut app, "9000") && says(&mut app, "128 IN TODAY") && !says(&mut app, "MORE POINTS"));
         tell(&mut app, vec![row(1, 9_000)], Some(row(57, 300)));
-        assert!(says(&mut app, "...") && says(&mut app, "57") && !says(&mut app, "8000"));
+        assert!(says(&mut app, "8701 MORE POINTS") && says(&mut app, "57") && !says(&mut app, "8000"));
         tell(&mut app, vec![], None);
         assert!(says(&mut app, "NOBODY IS IN YET"));
     }
@@ -475,10 +576,50 @@ mod tests {
     }
 
     #[test]
+    fn each_of_the_first_ten_shows_what_it_pays_and_yesterdays_first_a_crown() {
+        let mut app = app(|_| {});
+        let gold = app.world().resource::<Tuning>().ranking.prizes.gold.clone();
+        tell(&mut app, (1..=10).map(|rank| row(rank, 9_000 - rank)).collect(), Some(row(11, 30)));
+        for paid in &gold {
+            assert!(says(&mut app, &paid.to_string()), "{paid}: {:?}", texts(&mut app));
+        }
+        let mut crowns = app.world_mut().query_filtered::<(), With<Crown>>();
+        assert_eq!(crowns.iter(app.world()).count(), 0);
+        assert!(!says(&mut app, "YESTERDAY"));
+        let mut ranking = app.world_mut().resource_mut::<Ranking>();
+        let told = ranking.standings.as_mut().unwrap();
+        (told.champion, told.crowned) = (Some(row(1, 5_000)), vec![row(2, 8_998).name]);
+        app.update();
+        assert_eq!(crowns.iter(app.world()).count(), 1);
+        assert!(says(&mut app, "YESTERDAY'S FIRST"));
+    }
+
+    #[test]
+    fn a_prize_is_taken_once_and_yesterdays_place_stays_told() {
+        let finish = Finish { day: DAY - 1, rank: 3, players: 24, gold: 250, taken: false };
+        let mut app = app(|record| {
+            record.join();
+            record.finishes.push(finish);
+        });
+        let gold = app.world().resource::<PlayerProfile>().gold;
+        assert!(says(&mut app, "PLACE 3 OF 24") && says(&mut app, "TAKE"));
+        press(&mut app, Item::Take);
+        app.update();
+        assert_eq!(app.world().resource::<PlayerProfile>().gold, gold + 250);
+        assert!(says(&mut app, "PLACE 3 OF 24") && !says(&mut app, "TAKE"));
+        let mut items = app.world_mut().query::<&Item>();
+        assert!(!items.iter(app.world()).any(|item| *item == Item::Take));
+    }
+
+    #[test]
     fn an_end_screens_line_tells_the_points_and_a_new_best() {
         assert_eq!(end_line(None, Lang::En), None);
         assert_eq!(end_line(Some((Score { points: 0, ..score() }, false)), Lang::En), None);
         assert_eq!(end_line(Some((score(), false)), Lang::En).unwrap(), "1240 POINTS");
         assert!(end_line(Some((score(), true)), Lang::Tr).unwrap().starts_with("1240 PUAN  GÜNÜN"));
+        let prizes = RankingRules::shipped().prizes;
+        let placed = |rank| place_line(&score(), &row(rank, 1_240), 128, &prizes, Lang::En);
+        assert_eq!(placed(3), format!("1240 POINTS  PLACE 3 OF 128: ¤{} TOMORROW", prizes.gold[2]));
+        assert!(placed(11).ends_with("PLACE 11 OF 128") && placed(11).contains("BEST"));
     }
 }

@@ -29,7 +29,10 @@ use crate::widgets::{
 
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(OnEnter(GameState::MainMenu), spawn_menu)
-        .add_systems(Update, (choose, turn_panel, puff_sparks, breathe).run_if(in_state(GameState::MainMenu)))
+        .add_systems(
+            Update,
+            (choose, turn_panel, tell_prize, puff_sparks, breathe).run_if(in_state(GameState::MainMenu)),
+        )
         .add_observer(puff_sparks_on_click);
 }
 
@@ -168,17 +171,8 @@ fn spawn_menu(
                     // The day's ranking, with the best of the day.
                     (
                         Choice::Ranking,
-                        side_card(
-                            5,
-                            UiIcon::Records,
-                            say(lang, Key::Ranking),
-                            match profile.ranking.best_on(daily.day) {
-                                Some(best) => say_with(lang, Key::RankingPoints, &[&best.points]),
-                                None => say(lang, Key::RankingNone),
-                            },
-                            theme::XP,
-                            lib,
-                        )
+                        RankingCard(profile.ranking.prize().is_some()),
+                        ranking_card(&profile, &daily, lang, lib)
                     ),
                     // Looks for Scales.
                     (
@@ -331,6 +325,43 @@ fn turn_panel(
                 .despawn_related::<Children>()
                 .insert(daily_panel(&library, &profile, &today, language.0));
         }
+    }
+}
+
+/// The day's ranking on the right, and whether it told of a prize that waits.
+#[derive(Component)]
+struct RankingCard(bool);
+
+/// The player's best of the day, or the prize that waits there.
+fn ranking_card(
+    profile: &PlayerProfile,
+    today: &Today,
+    lang: Lang,
+    library: &SpriteLibrary,
+) -> impl Bundle + use<> {
+    let line = match (profile.ranking.prize(), profile.ranking.best_on(today.day)) {
+        (Some(prize), _) => say_with(lang, Key::PrizeWaits, &[&prize.gold]),
+        (None, Some(best)) => say_with(lang, Key::RankingPoints, &[&best.points]),
+        (None, None) => say(lang, Key::RankingNone),
+    };
+    side_card(5, UiIcon::Records, say(lang, Key::Ranking), line, theme::XP, library)
+}
+
+/// Tells of a prize as the server's word of it comes, with the menu open.
+fn tell_prize(
+    mut commands: Commands,
+    cards: Query<(Entity, &RankingCard)>,
+    library: Res<SpriteLibrary>,
+    profile: Res<PlayerProfile>,
+    today: Res<Today>,
+    language: Res<Language>,
+) {
+    let waits = profile.ranking.prize().is_some();
+    for (card, _) in cards.iter().filter(|(_, told)| told.0 != waits) {
+        commands
+            .entity(card)
+            .despawn_related::<Children>()
+            .insert((RankingCard(waits), ranking_card(&profile, &today, language.0, &library)));
     }
 }
 
