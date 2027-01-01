@@ -18,7 +18,7 @@ purchases or cloud saves are added (#76, #77), all of this and the privacy polic
 | Privacy policy | `https://enceladus-py.github.io/emberbound/privacy.html` ([README](README.md)) | It must be a public web page, not a PDF, and linked **inside the app** too: Settings does so |
 | Account creation | None | |
 
-**With Google Play Games** (once `mobile/android/games-ids.xml` is in the repository), what Google's library collects
+**With Google Play Games** (`mobile/android/games-ids.xml` turns it on), what Google's library collects
 counts as the app's ([Google's list](https://developer.android.com/games/pgs/data-collection)): add *Personal info: User
 IDs* (the player's gamer name and picture), *App activity: Other actions* (achievements), and *App info and performance:
 Diagnostics*, for App functionality and Analytics. Optional, as the library starts only for a player who links the game.

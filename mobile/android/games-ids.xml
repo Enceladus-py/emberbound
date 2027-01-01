@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--Google Play game services IDs. Save this file as res/values/games-ids.xml in your project.-->
+<resources>
+  <!--app_id-->
+  <string name="app_id" translatable="false">943539267474</string>
+  <!--package_name-->
+  <string name="package_name" translatable="false">com.kozragames.alazar</string>
+  <!--achievement First Steps-->
+  <string name="achievement_first_steps" translatable="false">CgkIks_K-robEAIQBQ</string>
+  <!--achievement Seasoned-->
+  <string name="achievement_seasoned" translatable="false">CgkIks_K-robEAIQAw</string>
+  <!--achievement First Victory-->
+  <string name="achievement_first_victory" translatable="false">CgkIks_K-robEAIQIA</string>
+  <!--achievement Champion of the Flame-->
+  <string name="achievement_champion_of_the_flame" translatable="false">CgkIks_K-robEAIQFA</string>
+  <!--achievement Monster Bane-->
+  <string name="achievement_monster_bane" translatable="false">CgkIks_K-robEAIQCw</string>
+  <!--achievement Legion Breaker-->
+  <string name="achievement_legion_breaker" translatable="false">CgkIks_K-robEAIQCg</string>
+  <!--achievement Dragonslayer-->
+  <string name="achievement_dragonslayer" translatable="false">CgkIks_K-robEAIQEg</string>
+  <!--achievement Hearthbound-->
+  <string name="achievement_hearthbound" translatable="false">CgkIks_K-robEAIQDw</string>
+  <!--achievement Rising Flame-->
+  <string name="achievement_rising_flame" translatable="false">CgkIks_K-robEAIQDg</string>
+  <!--achievement Blazing-->
+  <string name="achievement_blazing" translatable="false">CgkIks_K-robEAIQFg</string>
+  <!--achievement Cleaver-->
+  <string name="achievement_cleaver" translatable="false">CgkIks_K-robEAIQDQ</string>
+  <!--achievement Blessed-->
+  <string name="achievement_blessed" translatable="false">CgkIks_K-robEAIQDA</string>
+  <!--achievement Cursed Bargain-->
+  <string name="achievement_cursed_bargain" translatable="false">CgkIks_K-robEAIQHw</string>
+  <!--achievement Swift Hunter-->
+  <string name="achievement_swift_hunter" translatable="false">CgkIks_K-robEAIQGQ</string>
+  <!--achievement Untouchable-->
+  <string name="achievement_untouchable" translatable="false">CgkIks_K-robEAIQGw</string>
+  <!--achievement Swift Victory-->
+  <string name="achievement_swift_victory" translatable="false">CgkIks_K-robEAIQGA</string>
+  <!--achievement Taskmaster-->
+  <string name="achievement_taskmaster" translatable="false">CgkIks_K-robEAIQGg</string>
+  <!--achievement Frost Walker-->
+  <string name="achievement_frost_walker" translatable="false">CgkIks_K-robEAIQEA</string>
+  <!--achievement Full Armory-->
+  <string name="achievement_full_armory" translatable="false">CgkIks_K-robEAIQFQ</string>
+  <!--achievement Fellowship-->
+  <string name="achievement_fellowship" translatable="false">CgkIks_K-robEAIQEw</string>
+  <!--achievement Forge Master-->
+  <string name="achievement_forge_master" translatable="false">CgkIks_K-robEAIQHA</string>
+  <!--achievement Realm Walker-->
+  <string name="achievement_realm_walker" translatable="false">CgkIks_K-robEAIQEQ</string>
+  <!--achievement Sand Walker-->
+  <string name="achievement_sand_walker" translatable="false">CgkIks_K-robEAIQCQ</string>
+  <!--achievement Reed Walker-->
+  <string name="achievement_reed_walker" translatable="false">CgkIks_K-robEAIQHQ</string>
+  <!--achievement Ash Walker-->
+  <string name="achievement_ash_walker" translatable="false">CgkIks_K-robEAIQAg</string>
+  <!--achievement Khan of Five Realms-->
+  <string name="achievement_khan_of_five_realms" translatable="false">CgkIks_K-robEAIQFw</string>
+  <!--achievement First Spoils-->
+  <string name="achievement_first_spoils" translatable="false">CgkIks_K-robEAIQCA</string>
+  <!--achievement Heirloom-->
+  <string name="achievement_heirloom" translatable="false">CgkIks_K-robEAIQHg</string>
+  <!--achievement Fully Girded-->
+  <string name="achievement_fully_girded" translatable="false">CgkIks_K-robEAIQBA</string>
+  <!--achievement Kurgan Hoard-->
+  <string name="achievement_kurgan_hoard" translatable="false">CgkIks_K-robEAIQBg</string>
+  <!--achievement Daily Devotee-->
+  <string name="achievement_daily_devotee" translatable="false">CgkIks_K-robEAIQBw</string>
+  <!--achievement Ember Vigil-->
+  <string name="achievement_ember_vigil" translatable="false">CgkIks_K-robEAIQIQ</string>
+</resources>
