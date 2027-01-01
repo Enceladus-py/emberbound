@@ -30,6 +30,8 @@ env:
   # Where players who share their play stats send them (docs/systems.md). Not
   # in pull requests, whose app only a test plays.
   EMBERBOUND_STATS_URL: ${{ github.event_name != 'pull_request' && vars.STATS_URL || '' }}
+  # Whether the game speaks of Game Center, which works only in an app signed for it (docs/mobile.md).
+  ALAZAR_GAME_CENTER: ${{ vars.GAME_CENTER }}
 
 jobs:
   changed:
@@ -70,6 +72,9 @@ jobs:
       - name: Build
         # The harness profile: optimised, without the slow link-time step.
         run: PROFILE=sim scripts/ios-app.sh simulator
+        env:
+          # Always with it here: only a test plays this one.
+          ALAZAR_GAME_CENTER: "1"
       # Kept so that it can be tried again without the build.
       - run: ditto -c -k --keepParent target/ios/simulator/Alaz.app Alaz-simulator.zip
       - uses: actions/upload-artifact@v7

@@ -6,9 +6,11 @@ istekler için: alazdragonbond@gmail.com.
 
 ## Kısaca
 
-Oyunda hesap, reklam ve satın alma yoktur. Oyun kim olduğunu ya da nerede olduğunu sormaz. Yalnızca sen evet
-dersen anonim oyun istatistikleri gönderebilir, yalnızca sen katılırsan en iyi turunu günün sıralamasında gösterebilir.
-Sıralamayı açtığında oyun listeyi sunucumuzdan ister ve kaç diyar açtığını bildirir. Bunun dışında uygulamalar internete seninle ya da oyununla ilgili hiçbir şey göndermez.
+Oyunun kendi hesabı, reklamı ve satın alması yoktur. Oyun kim olduğunu ya da nerede olduğunu sormaz. Yalnızca sen evet
+dersen anonim oyun istatistikleri gönderebilir, yalnızca sen katılırsan en iyi turunu günün sıralamasında
+gösterebilir. Sıralamayı açtığında oyun listeyi sunucumuzdan ister ve kaç diyar açtığını bildirir. Telefonundaki sürüm
+sunuyorsa oyunu Google Play Games ya da Game Center hesabına bağlayabilirsin; başarımların ancak o zaman oraya
+gönderilir. Bunun dışında uygulamalar internete seninle ya da oyununla ilgili hiçbir şey göndermez.
 
 ## Tarayıcı sürümü nereden gelir
 
@@ -64,13 +66,29 @@ sıralamadaysan yerini bulmak için o günün anahtarını da gönderir. Bunlar�
 hepsini istatistiklerle aynı, Cloudflare'in çalıştırdığı sunucu alır ve saklar; internet adresin, şifreleme ve sunucunun
 yedekleri için yukarıda yazanlar burada da geçerlidir.
 
+## Google Play Games ve Game Center (yalnızca bağlarsan)
+
+Android uygulaması oyunu Google Play Games hesabına, iOS uygulaması Game Center hesabına bağlamayı önerebilir. Bağlamasan da
+oyun aynıdır. *Bağla* düğmesine basana kadar oyun ikisiyle de iletişim kurmaz.
+
+Bağlı olduğu sürece oyun açılırken oradaki hesabınla giriş yapılır ve oyun, hangi başarımları açtığını, ötekilerde ne kadar
+ilerlediğini Google'a ya da Apple'a bildirir. Onlar da bunları oradaki profilinde, oradaki ayarlarının izin verdiği kişilere
+gösterir. Android uygulamasındaki Google kitaplığı ayrıca kendi analizi ve hata teşhisi için veri toplar. Google ve Apple
+bunların hepsini kendi gizlilik politikalarına göre işler ve bunu ülkenin dışında da yapabilir. Oradaki adını, resmini ya da
+kimliğini saklamayız; hiçbiri sunucumuza ulaşmaz, istatistiklerle ya da sıralamayla birleştirilmez.
+
+Bağlantıyı Ayarlar'da aynı satıra yeniden basarak bitirirsin; bundan sonra oyun onlara bir şey bildirmez ve giriş
+yapmaz. Profiline işlenmiş olanlar orada kalır, *İlerlemeyi sıfırla* da onları değiştirmez; Google Play Games ya da
+Game Center hesabının ayarlarından silebilirsin.
+
 ## Seçimin ve hakların
 
 Oyun istatistiklerini ve sıralamadaki sonuçlarını, yoldayken de internet adresini, yalnızca açık rızanla işleriz (6698
-sayılı KVKK'ya göre açık rıza; GDPR'a göre Madde 6(1)(a)). *İstatistikleri paylaş* ayarını kapatarak ya da sıralamada *Çık*
-düğmesine basarak rızanı geri alırsın; bundan sonra istatistik ya da tur sonucu gönderilmez.
-Sıralamayı açınca gönderilenler yalnızca açtığın listeyi sana göstermek için kullanılır; hiç açmazsan onun için hiçbir şey
-gönderilmez. Oyun iki durumda da aynıdır.
+sayılı KVKK'ya göre açık rıza; GDPR'a göre Madde 6(1)(a)). *İstatistikleri paylaş* ayarını kapatarak ya da sıralamada
+*Çık* düğmesine basarak rızanı geri alırsın; bundan sonra istatistik ya da tur sonucu gönderilmez. Başarımların da
+Google'a ya da Apple'a yalnızca açık rızanla, sen Ayarlar'da bağlantıyı bitirene kadar gider. Sıralamayı açınca
+gönderilenler yalnızca açtığın listeyi sana göstermek için kullanılır; hiç açmazsan onun için hiçbir şey gönderilmez.
+Oyun iki durumda da aynıdır.
 
 Yasalar sana, hakkında hangi verileri tuttuğumuzu sorma, bunların düzeltilmesini, silinmesini ya da sana verilmesini
 isteme ve kullanılmalarına itiraz etme hakkı verebilir. Bunun için en üstteki adrese yaz. İstatistiklerde kime ait
@@ -80,7 +98,8 @@ kurumuna da şikâyette bulunabilirsin; Türkiye'de bu, Kişisel Verileri Koruma
 ## İzinler
 
 Android uygulamasının iki izni vardır ve Android ikisini de sana sormaz: telefonu titreştirmek ve, yalnızca yukarıdaki
-istatistikler ve sıralama için, interneti kullanmak. Ayarlar'daki *Gizlilik politikası* bu sayfayı telefonunun tarayıcısında açar.
+istatistikler, sıralama ve Google Play Games için, interneti kullanmak. Ayarlar'daki *Gizlilik politikası* bu sayfayı
+telefonunun tarayıcısında açar.
 
 ## Çocuklar
 

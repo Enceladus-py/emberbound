@@ -488,3 +488,13 @@ fn the_guide_remembers_who_was_met_and_spares_returning_players() {
     let hub = crate::hub::HubTable::shipped();
     assert_eq!(hub.shown(old.camp_runs()).count(), hub.npcs.len(), "nobody they knew is gone");
 }
+
+#[test]
+fn a_linked_game_account_is_kept_and_nobody_starts_with_one() {
+    let fresh = Profile::default();
+    assert!(!fresh.settings.game_account);
+    assert!(!fresh.to_text().contains("game_account"));
+    let linked =
+        Profile { settings: Settings { game_account: true, ..Settings::default() }, ..Profile::default() };
+    assert!(Profile::from_text(&linked.to_text()).settings.game_account);
+}

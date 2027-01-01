@@ -49,7 +49,8 @@ Copyright (c) The Rust Project Contributors.
 
 The Android app also holds the AndroidX libraries (Copyright The Android Open Source Project) and the Kotlin standard \
 library and coroutines (Copyright JetBrains s.r.o. and Kotlin contributors), under the Apache License 2.0, which is \
-printed below.
+printed below. Google's Play Games library in it (Copyright Google LLC) is under the Android Software Development Kit \
+License Agreement (https://developer.android.com/studio/terms).
 
 """
 

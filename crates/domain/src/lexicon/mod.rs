@@ -34,12 +34,13 @@ pub const COIN: char = '¤';
 
 use std::fmt::Display;
 
-use crate::achievements::AchievementId;
+use crate::achievements::{Achievement, AchievementId, Figure};
 use crate::bestiary::{BossKind, Foe, MonsterKind};
 use crate::boons::{Aspect, Boon, Change, Effect, Rarity, Stat};
 use crate::calendar::Year;
 use crate::companion::{BondPerk, Breath, GrowthStage as Stage};
 use crate::forge::{ForgeNode, ForgeUpgrade};
+use crate::game_account::Service;
 use crate::gear::{self, GearId, Slot};
 use crate::grudge::GrudgeName;
 use crate::guide::{STORY_PAGES, Topic};
@@ -467,6 +468,17 @@ pub enum Key {
     AchievementsThisRun,
     /// An achievement's item of gear: `{0}` the item.
     AchievementGearReward,
+    /// The phone's game service (#143), by its own name.
+    ServiceName(Service),
+    /// On the achievements screen: link the game to the player's account there,
+    /// and once linked, see them there.
+    LinkTo(Service),
+    ShowIn(Service),
+    /// How that account stands, in Settings and on the button meanwhile.
+    AccountLinked,
+    AccountNotLinked,
+    AccountLinking,
+    AccountFailed,
     /// On the end screens, over the items of gear the run found.
     GearFound,
     /// An item found again: `{0}` the item, `{1}` the gold it became.
@@ -1271,6 +1283,10 @@ impl Key {
             Key::AchievementProgress,
             Key::AchievementsThisRun,
             Key::AchievementGearReward,
+            Key::AccountLinked,
+            Key::AccountNotLinked,
+            Key::AccountLinking,
+            Key::AccountFailed,
             Key::GearFound,
             Key::GearDuplicate,
             Key::HubTalk,
@@ -1382,6 +1398,9 @@ impl Key {
         keys.extend(Lang::ALL.map(Key::LanguageName));
         keys.extend(
             AchievementId::ALL.iter().flat_map(|&id| [Key::AchievementName(id), Key::AchievementBlurb(id)]),
+        );
+        keys.extend(
+            Service::ALL.into_iter().flat_map(|s| [Key::ServiceName(s), Key::LinkTo(s), Key::ShowIn(s)]),
         );
         keys.extend(StickSize::ALL.map(Key::StickSize));
         keys.extend(GraphicsQuality::ALL.map(Key::GraphicsQuality));
@@ -1603,6 +1622,18 @@ pub fn stat_value(lang: Lang, stat: Stat, value: f32) -> String {
     } else {
         number(lang, value)
     }
+}
+
+/// What unlocks `achievement`, in natural case, with the number, minutes, realm
+/// or rarity its condition names filled in.
+pub fn achievement_blurb(lang: Lang, achievement: &Achievement) -> String {
+    let figure = match achievement.condition.figure() {
+        Some(Figure::Number(n) | Figure::Minutes(n)) => n.to_string(),
+        Some(Figure::Realm(realm)) => text(lang, Key::Realm(realm)).to_owned(),
+        Some(Figure::Rarity(rarity)) => text(lang, Key::GearRarity(rarity)).to_owned(),
+        None => String::new(),
+    };
+    fill(lang, Key::AchievementBlurb(achievement.id), &[&figure])
 }
 
 /// What `effect` does, in natural case, built from its numbers: "+5% attack

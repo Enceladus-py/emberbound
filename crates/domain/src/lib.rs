@@ -25,6 +25,7 @@ pub mod economy;
 pub mod encounter;
 pub mod flight;
 pub mod forge;
+pub mod game_account;
 pub mod gear;
 pub mod grudge;
 pub mod guide;

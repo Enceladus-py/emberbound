@@ -72,8 +72,20 @@ public class MainActivity extends GameActivity {
     /** The loading screen, over the game until it draws. */
     private LoadingScreen loading;
 
+    /** The player's Google Play Games account; none if the build has no IDs. */
+    private PlayGamesAccount games;
+
     @Override
     protected void onCreate(Bundle state) {
+        // Before the game starts, which asks for it from its own thread.
+        if (PlayGamesAccount.offered()) games = new PlayGamesAccount(this);
+        if (games != null && gamesLinked()) {
+            try {
+                games.start();
+            } catch (RuntimeException error) {
+                Log.w("Alaz", "Play Games did not start", error);
+            }
+        }
         super.onCreate(state);
         try {
             loading = new LoadingScreen(this, "tr".equals(language()), this::takeLoadingAway);
@@ -102,6 +114,18 @@ public class MainActivity extends GameActivity {
             // No save yet.
         }
         return kept != null ? kept : deviceLanguage();
+    }
+
+    /** Whether the player linked the game to their Google Play Games account, as
+     * the save keeps it. */
+    private boolean gamesLinked() {
+        File save = new File(getFilesDir(), "emberbound-profile.txt");
+        try {
+            return Files.readAllLines(save.toPath(), StandardCharsets.UTF_8).contains("settings.game_account=1");
+        } catch (IOException | RuntimeException error) {
+            // No save yet.
+            return false;
+        }
     }
 
     /**
@@ -273,6 +297,26 @@ public class MainActivity extends GameActivity {
         } finally {
             if (connection != null) connection.disconnect();
         }
+    }
+
+    /** How the player's Google Play Games account stands ("in", "asking" or
+     * "out"), null where the build offers none. This and the next three are
+     * called by the game, from its own thread (src/game_account.rs). */
+    public String gameAccount() {
+        return games == null ? null : games.standing();
+    }
+
+    /** Links it: `asked` is 1 when the player just pressed the button. */
+    public void linkGames(int asked) {
+        if (games != null) games.signIn(asked == 1);
+    }
+
+    public void reportGames(String marks) {
+        if (games != null) games.report(marks);
+    }
+
+    public void showGames() {
+        if (games != null) games.show();
     }
 
     /** Ends the process with its activity. The game's event loop never ends by

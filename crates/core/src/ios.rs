@@ -18,7 +18,7 @@ use objc2_ui_kit::{
     UIPopoverArrowDirection, UIView, UIViewAutoresizing, UIViewController,
 };
 
-fn on_main(work: impl FnOnce(MainThreadMarker) + Send + 'static) {
+pub(crate) fn on_main(work: impl FnOnce(MainThreadMarker) + Send + 'static) {
     dispatch2::DispatchQueue::main().exec_async(move || {
         if let Some(main) = MainThreadMarker::new() {
             work(main);
@@ -84,7 +84,7 @@ pub fn share(text: &str) {
 /// What holds the game's picture, for other screens to come up over.
 // The game has one window and no scenes: winit makes none.
 #[allow(deprecated)]
-fn game_screen(main: MainThreadMarker) -> Option<Retained<UIViewController>> {
+pub(crate) fn game_screen(main: MainThreadMarker) -> Option<Retained<UIViewController>> {
     UIApplication::sharedApplication(main).windows().first()?.rootViewController()
 }
 
