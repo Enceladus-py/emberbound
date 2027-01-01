@@ -242,28 +242,33 @@ game has to be an app in the Play Console first, as a game, with a bundle upload
 does Google show the key it signs with.
 
 1. In the [Play Console](https://play.google.com/console), under *Grow users → Play Games Services → Setup and management
-   → Configuration*, say that the game uses no Google APIs yet and create it. Its texts are to be in **English (United
-   States)** first: the import takes the English ones for the default language.
-2. In *Credentials* there, *Configure* leads to the consent screen in Google Cloud: for everyone (external), with the
-   scopes `games` and `games_lite`. Publish it.
-3. *Add credential → Android → Create OAuth client*, for the package `com.kozragames.alazar`, twice:
-   - with the SHA-1 of the *app signing key certificate* (*Test and release → Setup → App signing*), for the game from
-     Google Play;
-   - with that of our own key, for the APK from the pre-release:
+   → Configuration*, say that the game uses no Google APIs yet. It asks for a Google Cloud project, which is made first
+   in the [Cloud console](https://console.cloud.google.com/projectcreate) and needs no billing. *Use* accepts Google's
+   terms.
+2. *Edit properties* there: the name, in **English (United States)** as the default, and **Turkish** under *Manage
+   translations → Select languages*. Without it the import refuses the Turkish texts (*Locale not supported*).
+3. In *Credentials* there, *Configure* leads to the consent screen in Google Cloud: for everyone (external), with the
+   scopes `games` and `games_lite`, and a box that agrees to Google's user data policy. Publish it.
+4. *Add credential → Android → Create OAuth client*, for the package `com.kozragames.alazar`, once for each key the game
+   may be signed with:
+   - Google's own, for the game from Google Play. *Protected with Play → Play Store protection → Manage Play app
+     signing* lists them. An app that is *Quantum-ready* there [has three](https://support.google.com/googleplay/android-developer/answer/9842756),
+     and the credential's own page shows only one: copy the SHA-1 of all;
+   - ours, for the APK from the pre-release:
      `52:6C:8F:3B:4E:DB:40:51:05:21:8A:D9:EB:65:EC:38:D7:06:69:57`
      (`keytool -printcert -jarfile alaz-play.aab` prints it).
 
    After each, back in the Play Console: *Done*, pick the new client in the list, *Save changes*.
 
    With any other key, and in the `.debug` app, Google refuses the sign-in.
-4. Under *Achievements*, *Import achievements* takes `play-achievements.zip`. If they come without pictures, take
+5. Under *Achievements*, *Import achievements* takes `play-achievements.zip`. If they come without pictures, take
    `play-achievements-2.zip`: two help pages of Google's spell the name of one file differently. An achievement that is
    published can't be deleted, or changed between steps and none, or between hidden and not.
-5. Under *Testers*, add who tries it before it is published, yourself too. It can take two hours to count.
-6. Take the IDs as Android's XML (*Get resources*, on the achievements page) and save them as
+6. Under *Testers*, add who tries it before it is published, yourself too. It can take two hours to count.
+7. Take the IDs as Android's XML (*Get resources*, on the achievements page) and save them as
    `mobile/android/games-ids.xml`. They are no secret. A test checks that every achievement has one. From the next
    build on, the game offers the link.
-7. When the game goes out, publish the Play Games project (*Publishing*) at least two hours before it. That page lists
+8. When the game goes out, publish the Play Games project (*Publishing*) at least two hours before it. That page lists
    what it still lacks: a description, a category and pictures, as on the store page.
 
 A new achievement needs an entry there and a new `games-ids.xml`; so does a new English name, which Google's file goes by.
