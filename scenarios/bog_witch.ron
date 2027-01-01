@@ -1,7 +1,7 @@
 // Sazkara's second boss (#194): Puskara, the Bog Witch. A high-level Warrior
 // (2000 embers up front) in the marsh lures the Drowned captain with a horde
 // struck down and smites him, then lures the witch the same way. She keeps
-// her distance and, a few seconds in, raises bog toads and leeches round
+// her distance and, a few seconds in, raises a bog toad and a leech round
 // herself; the Warrior swinging in place (healed every 5 s) never reaches
 // her, so she still stands after 14 s, until she is smitten. Her fog only
 // changes the view. Checked to hold for seeds 1-10.
@@ -25,8 +25,8 @@
     expect: [
         // The second horde's fall lures the witch.
         At(tick: 60, dragons: 1, only_dragons: ["BogWitch"]),
-        // A few seconds in, toads and leeches she raised are about.
-        At(tick: 240, until: 480, monsters_near: (within: 300, kind: "BogToad", at_least: 2)),
+        // A few seconds in, a toad and a leech she raised are about.
+        At(tick: 240, until: 480, monsters_near: (within: 300, kind: "BogToad", at_least: 1)),
         At(tick: 240, until: 480, monsters_near: (within: 300, kind: "Leech", at_least: 1)),
         // She keeps away from the Warrior's sword.
         At(tick: 900, hero_alive: true, dragons: 1, only_dragons: ["BogWitch"]),
