@@ -242,6 +242,8 @@ pub struct Profile {
     pub trial: u32,
     /// The day's missions, and the streak of days with one done.
     pub daily: crate::daily::DailyRecord,
+    /// The best run of the day and the player's place in the day's ranking.
+    pub ranking: crate::ranking::RankRecord,
     /// The looks bought with Scales and the one each hero wears.
     pub wardrobe: crate::looks::Wardrobe,
     /// The potions bought and the belt picked for runs (#421).
@@ -277,6 +279,7 @@ impl Default for Profile {
             tutorial_done: false,
             guide: Guide::default(),
             daily: crate::daily::DailyRecord::default(),
+            ranking: crate::ranking::RankRecord::default(),
             wardrobe: crate::looks::Wardrobe::default(),
             satchel: crate::potions::Satchel::default(),
             owned_gear: crate::gear::Inventory::default(),

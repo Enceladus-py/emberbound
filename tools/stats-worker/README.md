@@ -1,4 +1,4 @@
-# Play stats receiver
+# Play stats receiver and the day's ranking
 
 A Cloudflare Worker that keeps the play stats players choose to share (#71).
 The game sends a batch now and then, only for a player who turned "Share
@@ -11,6 +11,15 @@ Each night the `Play stats` workflow (`.github/workflows/stats.yml`) fetches
 the day before and writes its totals (run length, first-boss wins by realm,
 when and to what players fall, purchases, the tutorial) to the job summary,
 with `crates/stats`.
+
+The same Worker keeps the day's ranking (`src/daily.js`): for each player who
+joined, their best run of the day under a name the game made up, with a key
+their device drew for that day alone. Rows go after about two days. Points are
+reckoned by the game and only checked here to be possible, so someone who
+writes requests by hand can still post a made-up result: if that becomes a
+nuisance, the next step is to send the run's replay and play it over.
+
+Tests: `node --test` in this folder (Node 22.5 or newer, nothing to install).
 
 ## Deploy (once)
 
@@ -33,6 +42,18 @@ Actions:
   sends to it; while it is empty the game sends nothing.
 - Secrets: `STATS_EXPORT_TOKEN` = the token from step 4. The nightly
   totals start the next night (or run the workflow by hand).
+
+## Update a Worker that is already up
+
+After a change to `schema.sql` or `src/`, in this folder:
+
+1. `npx wrangler d1 execute alaz-stats --remote --file=schema.sql`
+   (only adds what is missing; what is there stays).
+2. `npx wrangler deploy`
+
+To see that the ranking answers (`players 0` on a quiet day):
+
+    curl -d '{"schema":1,"ask":"look","day":0,"league":1}' "https://alaz-stats.<you>.workers.dev/v1/daily"
 
 ## By hand
 

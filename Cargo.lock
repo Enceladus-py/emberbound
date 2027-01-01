@@ -2482,6 +2482,7 @@ name = "emberbound"
 version = "0.9.0"
 dependencies = [
  "bevy",
+ "block2 0.6.2",
  "emberbound_audio",
  "emberbound_combat",
  "emberbound_core",
@@ -2496,6 +2497,7 @@ dependencies = [
  "simharness",
  "sys-locale",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 

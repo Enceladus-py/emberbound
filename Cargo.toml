@@ -77,13 +77,17 @@ bevy = { workspace = true, features = ["debug"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 # Already in the tree through Bevy; used to ask the browser about its pointer, to vibrate on hits,
-# to keep the player profile in localStorage, to read `?debug` from the URL and to download replays.
+# to keep the player profile in localStorage, to read `?debug` from the URL, to download replays and
+# to ask for the day's ranking.
 web-sys = { version = "0.3", features = [
     "Window", "MediaQueryList", "Storage", "Location", "Navigator",
     "Document", "Element", "HtmlElement", "HtmlAnchorElement", "Blob", "BlobPropertyBag", "Url",
+    "RequestInit", "RequestCredentials", "Response",
 ] }
 js-sys = "0.3"
 wasm-bindgen = "0.2"
+# Waits for the day's ranking (src/ranking.rs).
+wasm-bindgen-futures = "0.4"
 
 [target.'cfg(not(any(target_arch = "wasm32", target_os = "android")))'.dependencies]
 # Already in the tree through Bevy's text; used to ask the computer for its language.
@@ -94,8 +98,12 @@ sys-locale = { version = "0.3", optional = true }
 jni = "0.21"
 
 [target.'cfg(target_os = "ios")'.dependencies]
-# Already in the tree through Bevy; used to send the play stats of players who share them.
-objc2-foundation = { version = "0.3", features = ["NSData", "NSString", "NSURL", "NSURLRequest", "NSURLSession"] }
+# Already in the tree through Bevy; used to send the play stats of players who share them, and to
+# ask for the day's ranking.
+block2 = "0.6"
+objc2-foundation = { version = "0.3", features = [
+    "NSData", "NSError", "NSString", "NSURL", "NSURLRequest", "NSURLResponse", "NSURLSession", "block2",
+] }
 
 [features]
 default = ["presentation", "unlocked"]

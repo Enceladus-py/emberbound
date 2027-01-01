@@ -22,6 +22,7 @@ use crate::objective::ObjectiveRules;
 use crate::potions::PotionTable;
 use crate::profile::{HeroId, RealmId};
 use crate::progression::{HeroStats, KutPicks, Progression};
+use crate::ranking::RankingRules;
 use crate::realm::Realms;
 use crate::roster::{Roster, WeaponId};
 use crate::synergy::SynergyTable;
@@ -74,6 +75,8 @@ pub struct Tables {
     pub bond: BondRules,
     /// The daily missions a player can be given.
     pub missions: MissionTable,
+    /// What a run is worth in the day's ranking.
+    pub ranking: RankingRules,
 }
 
 /// The bestiary's file name in a data directory.
@@ -119,9 +122,11 @@ pub const CALENDAR_FILE: &str = "calendar.ron";
 pub const BOND_FILE: &str = "bond.ron";
 /// The daily missions' file name in a data directory.
 pub const MISSIONS_FILE: &str = "missions.ron";
+/// The ranking's file name in a data directory.
+pub const RANKING_FILE: &str = "ranking.ron";
 
 /// The file names in a data directory, one per table.
-pub const FILES: [&str; 21] = [
+pub const FILES: [&str; 22] = [
     BESTIARY_FILE,
     DIRECTOR_FILE,
     PROGRESSION_FILE,
@@ -143,6 +148,7 @@ pub const FILES: [&str; 21] = [
     CALENDAR_FILE,
     BOND_FILE,
     MISSIONS_FILE,
+    RANKING_FILE,
 ];
 
 impl Tables {
@@ -221,6 +227,9 @@ impl Tables {
         }
         if let Some(text) = read(MISSIONS_FILE) {
             tables.missions = MissionTable::from_ron(&text).map_err(|error| named(MISSIONS_FILE, error))?;
+        }
+        if let Some(text) = read(RANKING_FILE) {
+            tables.ranking = RankingRules::from_ron(&text).map_err(|error| named(RANKING_FILE, error))?;
         }
         Ok(tables)
     }

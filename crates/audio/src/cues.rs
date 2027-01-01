@@ -270,6 +270,7 @@ fn by_the_fire(screen: &GameState) -> bool {
             | GameState::Records
             | GameState::Achievements
             | GameState::Scrolls
+            | GameState::Ranking
             | GameState::Undercity
             | GameState::EmberVale
             | GameState::Shop

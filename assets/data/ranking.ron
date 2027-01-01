@@ -1,0 +1,27 @@
+// The day's ranking: what a run is worth (`emberbound_domain::ranking`).
+//
+//   kill, boss, objective: points for each lesser monster slain, boss felled
+//     and side objective finished.
+//   realms: what those count in each realm, in percent of the first's.
+//   trial: what each Ember Trial adds to that, in percent.
+//   forge_point, gear: how much further each point of the run's Forge build
+//     and each item worn (by rarity) takes a hero, in percent, one on top of
+//     the other. A run counts for as much more as it lacks of what the most
+//     points and four Legendary items do, so that playing well decides more
+//     than owning more.
+// The shares were measured with bots: docs/balance/ranking-2027-01-01.md.
+(
+    kill: 1,
+    boss: 150,
+    objective: 75,
+    realms: {
+        Emberwood: 100,
+        Frostfang: 105,
+        Sunscar: 110,
+        Marsh: 120,
+        Caldera: 175,
+    },
+    trial: 20,
+    forge_point: 3.0,
+    gear: (common: 1.5, rare: 3.0, epic: 4.5, legendary: 6.0),
+)

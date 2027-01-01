@@ -44,6 +44,7 @@ pub mod powers;
 pub mod privacy;
 pub mod profile;
 pub mod progression;
+pub mod ranking;
 pub mod realm;
 pub mod records;
 pub mod replay;

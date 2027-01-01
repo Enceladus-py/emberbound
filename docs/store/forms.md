@@ -8,17 +8,17 @@ purchases or cloud saves are added (#76, #77), all of this and the privacy polic
 | Question | Answer | Why |
 |---|---|---|
 | Does the app collect or share any of the required user data types? | Yes, collects | Google counts data as collected when it leaves the device, and the play stats of a player who shares them do |
-| Which types? | App activity: App interactions, and Other actions | What happened in play. No ID goes with it, and the receiver never reads the sender's address |
-| Shared with others? | No | Cloudflare only stores it for us, which Google does not count as sharing |
-| Processed ephemerally? | No | Kept for 12 months |
-| Required or optional? | Optional | Off until the player says yes |
-| Why? | Analytics | To balance the game |
+| Which types? | App activity: App interactions, and Other actions. Personal info: User IDs | What happened in play, with no ID. Who joins the day's ranking also sends a name the game made up and a key drawn for that day: not tied to an account or a person, but it marks a player's result, so it is declared to be safe. The receiver never reads the sender's address |
+| Shared with others? | No | Cloudflare only stores it for us, which Google does not count as sharing. The ranking shows a result to other players because its player pressed Join for just that |
+| Processed ephemerally? | No | Play stats are kept for 12 months, the ranking about two days |
+| Required or optional? | Optional | Both are off until the player says yes |
+| Why? | Analytics (the stats); App functionality (the ranking) | To balance the game; to show the day's best runs |
 | Encrypted in transit? | Yes | HTTPS only |
-| Can users ask for their data to be deleted? | No | Nothing in it says whose it is. The policy says so |
+| Can users ask for their data to be deleted? | No | Nothing in the stats says whose they are; a result in the ranking the player takes off in the game with *Leave*. The policy says so |
 | Privacy policy | `https://enceladus-py.github.io/emberbound/privacy.html` ([README](README.md)) | It must be a public web page, not a PDF, and linked **inside the app** too: Settings does so |
 | Account creation | None | |
 
-An app built without the repository's `STATS_URL` sends nothing and never asks.
+An app built without the repository's `STATS_URL` sends nothing, never asks, and has no ranking to show.
 
 ## Google Play: other declarations
 
@@ -32,7 +32,9 @@ An app built without the repository's `STATS_URL` sends nothing and never asks.
 
 ## App Store: App Privacy (when iOS comes, #75)
 
-Usage Data: Product Interaction. Used for Analytics; not linked to the user; not used for tracking.
+Usage Data: Product Interaction, for Analytics. Identifiers: User ID (the ranking's made-up name and the day's key), and
+User Content: Gameplay Content (the result shown there), for App Functionality. None linked to the user; none used for
+tracking.
 
 ## Age rating (both stores)
 
@@ -44,5 +46,5 @@ Usage Data: Product Interaction. Used for Analytics; not linked to the user; not
 | Sexual content, nudity, bad language | None |
 | Drugs, alcohol, tobacco | None. The camp's alchemist sells magic potions |
 | Gambling, loot boxes | None. Chests are found in play or bought with gold from play, never with money |
-| Players talking or sharing with each other | None. The Share button opens the phone's own share sheet |
+| Players talking or sharing with each other | None. The Share button opens the phone's own share sheet. The day's ranking shows other players' points under names the game makes up: nobody can type one |
 | Purchases | None |

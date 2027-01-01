@@ -16,6 +16,7 @@ use emberbound_domain::objective::RunObjectives;
 use emberbound_domain::ports::RandomSource;
 use emberbound_domain::profile::{DragonId, HeroId, Profile, RealmId};
 use emberbound_domain::progression::{HeroStats, Progress};
+use emberbound_domain::ranking::Score;
 use emberbound_domain::realm::TerrainMix;
 use emberbound_domain::roster::WeaponId;
 use emberbound_domain::tuning::Tables;
@@ -504,6 +505,9 @@ pub struct Today {
     /// The daily missions the run that just ended finished, and the Dragon
     /// Scales they paid.
     pub run: emberbound_domain::daily::Tally,
+    /// What that run was worth in the day's ranking, and whether it is the
+    /// player's best of the day.
+    pub score: Option<(Score, bool)>,
 }
 
 /// The boons currently on offer while in [`crate::RunPhase::ChoosingBoon`].

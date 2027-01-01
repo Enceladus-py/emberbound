@@ -1,13 +1,14 @@
 # Privacy policy of Alazar: Dragon of Embers
 
-Last changed: 27 December 2026. This policy covers the game *Alazar: Dragon of Embers* on the web, Android and iOS. It is made by
+Last changed: 1 January 2027. This policy covers the game *Alazar: Dragon of Embers* on the web, Android and iOS. It is made by
 Berat Dalsuna, who is responsible for the data described here ("we" below). Questions, and requests about your data:
 alazdragonbond@gmail.com.
 
 ## In short
 
 The game has no accounts, no ads and no purchases. It does not ask who you are or where you are. It can send
-anonymous play stats, only if you say yes. Otherwise the apps send nothing over the internet.
+anonymous play stats, only if you say yes, and it can show your best run in the day's ranking, only if you join. Otherwise
+the apps send nothing about you or your play over the internet.
 
 ## What stays on your device
 
@@ -38,23 +39,43 @@ sees your internet address when your device connects; we neither read nor keep i
 keep the stats for 12 months and then delete them; the totals may stay, and the server's own backups run out up to a month
 later.
 
+## The day's ranking (only if you join)
+
+The game has a ranking of the day's best runs. You are not in it until you press *Join the ranking*, and *Leave* takes you
+out again at any time.
+
+While you are in it, the game sends us your best run of the day: its points, realm, length and how many foes, bosses and
+objectives it had, how many realms you have open, a name the game makes up for you (two words and a number, such as
+"Golden Fox 42"; you can have another made, but never type one), and a random key. The key is drawn anew each day and is only
+there so that you can better or take off your own result. We keep the points, the realm, the length, the number of open
+realms, the name and the key.
+
+Everyone who opens the ranking can see the name, the points and the realm of the best ten. The name stays the same from
+day to day until you change it, so others may recognise it; nothing says who is behind it. *Leave* deletes the day's result
+at once. All results are deleted about two days later by themselves.
+
+Opening the ranking, whether you are in it or not, asks our server for it: the game sends the day and how many realms you
+have open. The same server as for the play stats, run by Cloudflare, receives and stores all this; what is said above about
+your internet address, encryption and the server's own backups holds here too.
+
 The browser version is hosted on GitHub Pages, which may log visitors' internet addresses under GitHub's own policy.
 
 ## Your choice and your rights
 
-We handle the play stats, and your internet address while they are on their way, only with your consent (under the GDPR,
-Article 6(1)(a); under the Turkish law on personal data, KVKK No. 6698, your explicit consent). You take it back by
-turning *Share play stats* off, which stops any more from being sent. The game plays the same either way.
+We handle the play stats and your results in the ranking, and your internet address while they are on their way, only with
+your consent (under the GDPR, Article 6(1)(a); under the Turkish law on personal data, KVKK No. 6698, your explicit
+consent). You take it back by turning *Share play stats* off or pressing *Leave* in the ranking, which stops any more from
+being sent. The game plays the same either way.
 
 The law may give you the right to ask what data we hold about you, to have it corrected, deleted or handed over, and to
 object to its use. Write to the address at the top. As nothing in the stats says whose they are, we cannot find or delete
-one player's. You can also complain to the data protection authority where you live; in Türkiye that is the Kişisel
+one player's. A result in the ranking you take off yourself with *Leave*. You can also complain to the data protection authority where you live; in Türkiye that is the Kişisel
 Verileri Koruma Kurumu.
 
 ## Permissions
 
 The Android app has two permissions, and Android asks you about neither: to vibrate the phone, and to use the internet,
-only for the play stats above. *Privacy policy* in Settings opens this page in your phone's browser.
+only for the play stats and the ranking above. *Privacy policy* in Settings opens this page in your phone's browser.
 
 ## Children
 

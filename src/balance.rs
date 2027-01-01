@@ -135,6 +135,8 @@ pub struct BotRun {
     pub level: u32,
     pub kills: u32,
     pub dragons_slain: u32,
+    /// Side objectives finished.
+    pub objectives: u32,
     /// Bosses of the realm's chain that came to fight (slain or not).
     pub bosses_reached: u32,
     /// The seconds at which each first came, and at which the chain fell.
@@ -155,6 +157,7 @@ pub struct BotRun {
 /// build of `forge` (a fixture, #423), from `seed` with
 /// `tables`, for at most `max_ticks` gameplay steps. An `undying` hero is
 /// healed every step: how long a strong player's fights last, not who survives.
+/// `trial` is the Ember Trial played, 0 for none.
 #[allow(clippy::too_many_arguments)]
 pub fn play(
     bot: &Bot,
@@ -166,6 +169,7 @@ pub fn play(
     tables: &Tables,
     max_ticks: u64,
     undying: bool,
+    trial: u32,
 ) -> BotRun {
     let recorder = Recorder::default();
     let mut app = crate::headless_gameplay();
@@ -190,6 +194,11 @@ pub fn play(
     profile.forge = emberbound_domain::forge::ForgeBuilds::with_active(
         emberbound_domain::forge::ForgeBuild::of(forge.iter().copied()),
     );
+    if trial > 0 {
+        profile.trial = trial;
+        let realm = profile.selected.realm;
+        profile.open_trials(realm, trial);
+    }
     app.world_mut().resource_mut::<CommandQueue>().push_back(Command::StartRun { seed: Some(seed) });
 
     let mut run = BotRun {
@@ -202,6 +211,7 @@ pub fn play(
         level: 1,
         kills: 0,
         dragons_slain: 0,
+        objectives: 0,
         bosses_reached: 0,
         boss_seconds: Vec::new(),
         cleared: None,
@@ -283,10 +293,13 @@ pub fn play(
         for event in recorder.take() {
             match event {
                 GameEvent::BoonPicked { boon, .. } => run.picks.push(boon),
-                GameEvent::RunEnd { outcome, seconds, level, kills, dragons_slain, .. } => {
+                GameEvent::RunEnd {
+                    outcome, seconds, level, kills, dragons_slain, objectives_done, ..
+                } => {
                     run.outcome = Some(outcome);
                     (run.seconds, run.level, run.kills, run.dragons_slain) =
                         (seconds, level, kills, dragons_slain);
+                    run.objectives = objectives_done;
                     return run;
                 }
                 _ => {}
@@ -299,6 +312,7 @@ pub fn play(
     run.level = world.resource::<HeroState>().progress.level();
     run.kills = stats.kills;
     run.dragons_slain = stats.dragons_slain;
+    run.objectives = stats.objectives_done();
     run
 }
 
@@ -395,6 +409,8 @@ pub struct Plan {
     pub threads: usize,
     /// Heal the hero every step (see [`play`]).
     pub undying: bool,
+    /// The Ember Trial every run is played at; 0 for none.
+    pub trial: u32,
 }
 
 /// Plays the whole plan with `tables`, in parallel, and returns the runs in
@@ -425,6 +441,7 @@ pub fn play_all(plan: &Plan, tables: &Tables) -> Vec<BotRun> {
             tables,
             plan.max_ticks,
             plan.undying,
+            plan.trial,
         )
     })
 }
@@ -700,7 +717,7 @@ pub fn csv(runs: &[BotRun]) -> String {
     let realmed = runs.iter().any(|run| run.realm.is_some());
     let mut out = String::from(if picked { "bot,hero,weapon,dragon," } else { "bot," });
     out.push_str(if realmed { "realm," } else { "" });
-    out.push_str("seed,outcome,seconds,level,kills,dragons_slain,");
+    out.push_str("seed,outcome,seconds,level,kills,dragons_slain,objectives,");
     out.push_str(if realmed {
         "bosses_reached,boss_seconds,cleared,picks_to_clear,picks\n"
     } else {
@@ -729,13 +746,14 @@ pub fn csv(runs: &[BotRun]) -> String {
         };
         let _ = writeln!(
             out,
-            "{}{loadout}{realm},{},{outcome},{:.1},{},{},{},{reached}{}",
+            "{}{loadout}{realm},{},{outcome},{:.1},{},{},{},{},{reached}{}",
             run.bot.label(),
             run.seed,
             run.seconds,
             run.level,
             run.kills,
             run.dragons_slain,
+            run.objectives,
             picks.join(" ")
         );
     }
@@ -761,6 +779,7 @@ mod tests {
             level: seed as u32,
             kills: seed as u32 * 10,
             dragons_slain: u32::from(outcome == Some(RunOutcome::Victory)) * 3,
+            objectives: 0,
             bosses_reached: u32::from(outcome == Some(RunOutcome::Victory)) * 3,
             boss_seconds: Vec::new(),
             cleared: None,
@@ -784,6 +803,7 @@ mod tests {
             max_ticks: 900,
             threads: 3,
             undying: false,
+            trial: 0,
         };
         let tables = Tables::shipped();
         let runs = play_all(&plan, &tables);
@@ -815,6 +835,7 @@ mod tests {
             max_ticks: 600,
             threads: 2,
             undying: false,
+            trial: 0,
         };
         // `play` checks that each run played its pick.
         let runs = play_all(&plan, &tables);
@@ -848,6 +869,7 @@ mod tests {
             max_ticks: 600,
             threads: 3,
             undying: false,
+            trial: 0,
         };
         // `play` checks that each run played its realm.
         let runs = play_all(&plan, &tables);
@@ -877,7 +899,7 @@ mod tests {
         assert_eq!(realm_markdown(&summarize_realms(&again, &tables), None), realm_markdown(&realms, None));
         let table = csv(&again);
         assert_eq!(table, csv(&runs));
-        assert!(table.starts_with("bot,hero,weapon,dragon,realm,seed,outcome,seconds,level,kills,dragons_slain,bosses_reached,boss_seconds,cleared,picks_to_clear,picks\n"), "{table}");
+        assert!(table.starts_with("bot,hero,weapon,dragon,realm,seed,outcome,seconds,level,kills,dragons_slain,objectives,bosses_reached,boss_seconds,cleared,picks_to_clear,picks\n"), "{table}");
         assert!(table.contains("\naggressive/first,warrior,spear,cinder,caldera,3,"), "{table}");
     }
 
@@ -931,12 +953,12 @@ mod tests {
         let table = csv(&runs);
         assert!(
             table.starts_with(
-                "bot,realm,seed,outcome,seconds,level,kills,dragons_slain,bosses_reached,boss_seconds,cleared,picks_to_clear,picks\n"
+                "bot,realm,seed,outcome,seconds,level,kills,dragons_slain,objectives,bosses_reached,boss_seconds,cleared,picks_to_clear,picks\n"
             ),
             "{table}"
         );
         assert!(table.contains("\nkite/first,sunscar,1,victory,600.0,1,10,3,3,,,0,\n"), "{table}");
-        assert!(table.contains("\nkite/first,marsh,4,timeout,1200.0,4,40,0,0,,,0,\n"), "{table}");
+        assert!(table.contains("\nkite/first,marsh,4,timeout,1200.0,4,40,0,0,0,,,0,\n"), "{table}");
         assert!(summarize(&runs).iter().any(|summary| summary.bot == "kite/first @marsh"));
     }
 
@@ -966,7 +988,7 @@ mod tests {
     #[test]
     fn a_bot_picks_boons_when_it_levels_up() {
         let tables = Tables::shipped();
-        let run = play(&bot(Policy::Aggressive), None, None, &[], &[], 3, &tables, 3600, false);
+        let run = play(&bot(Policy::Aggressive), None, None, &[], &[], 3, &tables, 3600, false, 0);
         assert!(run.level > 1 && !run.picks.is_empty(), "{run:?}");
         assert_eq!(run.picks.len() as u32, run.level - 1);
     }
@@ -976,7 +998,7 @@ mod tests {
         // `play` checks that the run wore it.
         let tables = Tables::shipped();
         let gear = [GearId::SwiftBoots, GearId::BoneCharm];
-        let run = play(&bot(Policy::Kite), None, None, &gear, &[], 3, &tables, 120, false);
+        let run = play(&bot(Policy::Kite), None, None, &gear, &[], 3, &tables, 120, false, 0);
         assert_eq!(run.seed, 3);
     }
 
@@ -1006,7 +1028,7 @@ mod tests {
         let compared = markdown(&[summary], Some(&[baseline]));
         assert!(compared.contains("25.0 (-25.0)"), "{compared}");
         let table = csv(&runs);
-        assert!(table.contains("kite/first,1,victory,600.0,1,10,3,fervor fervor\n"), "{table}");
+        assert!(table.contains("kite/first,1,victory,600.0,1,10,3,0,fervor fervor\n"), "{table}");
         assert!(table.contains("kite/first,4,timeout,"), "{table}");
     }
 }
