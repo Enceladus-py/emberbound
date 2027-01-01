@@ -86,6 +86,10 @@ pub trait GameService {
 
     fn signed_in(&mut self) -> SignIn;
 
+    /// The player took the link back. Neither service lets a game sign a player
+    /// out, so this only stops what was asked and not answered yet.
+    fn forget(&mut self) {}
+
     /// Tells how achievements stand. Telling the same again changes nothing.
     fn report(&mut self, marks: &[Mark]);
 

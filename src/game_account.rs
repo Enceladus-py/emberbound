@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use bevy::prelude::*;
-use emberbound_core::{AccountAsk, GameAccount, PlayerProfile, Standing, Tuning};
+use emberbound_core::{AccountAsk, GameAccount, GameState, PlayerProfile, Standing, Tuning};
 use emberbound_domain::achievements::AchievementId;
 use emberbound_domain::game_account::{Mark, marks};
 use emberbound_domain::ports::{GameService, SignIn};
@@ -39,6 +39,7 @@ impl Plugin for GameAccountPlugin {
             .init_resource::<Told>()
             .add_message::<AccountAsk>()
             .add_systems(Startup, start.run_if(resource_exists::<GameServicePort>))
+            .add_systems(OnEnter(GameState::MainMenu), try_again.run_if(resource_exists::<GameServicePort>))
             .add_systems(
                 Update,
                 // While a run cut short plays over, the profile is a stand-in.
@@ -66,6 +67,18 @@ fn start(mut port: ResMut<GameServicePort>, profile: Res<PlayerProfile>, mut acc
     }
 }
 
+/// Who was offline as the game started is signed in once back in the camp.
+fn try_again(
+    mut port: ResMut<GameServicePort>,
+    profile: Res<PlayerProfile>,
+    mut account: ResMut<GameAccount>,
+) {
+    if profile.settings.game_account && account.standing == Standing::Failed {
+        port.0.sign_in(false);
+        account.standing = Standing::Linking;
+    }
+}
+
 fn take_asks(
     mut asks: MessageReader<AccountAsk>,
     mut port: ResMut<GameServicePort>,
@@ -81,8 +94,8 @@ fn take_asks(
                 port.0.sign_in(true);
                 account.standing = Standing::Linking;
             }
-            // Neither service has a way for a game to sign out: it hears no more.
             AccountAsk::Unlink => {
+                port.0.forget();
                 profile.settings.game_account = false;
                 account.standing = Standing::NotLinked;
             }
@@ -208,6 +221,10 @@ mod device {
 
         fn signed_in(&mut self) -> SignIn {
             game_center::signed_in()
+        }
+
+        fn forget(&mut self) {
+            game_center::forget();
         }
 
         fn report(&mut self, marks: &[Mark]) {
@@ -373,6 +390,12 @@ mod tests {
         assert_eq!(standing(&app), Standing::Failed, "no connection");
         assert!(linked(&app), "and still wanted");
         assert!(stand.heard().marks.is_empty());
+        // Back in the camp it is tried again.
+        for screen in [GameState::Records, GameState::MainMenu] {
+            app.world_mut().resource_mut::<NextState<GameState>>().set(screen);
+            app.update();
+        }
+        assert_eq!(stand.heard().sign_ins, [false, false]);
         stand.heard().signed_in = SignIn::In;
         app.update();
         assert!(!stand.heard().marks.is_empty());

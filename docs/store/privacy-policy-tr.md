@@ -68,8 +68,8 @@ yedekleri için yukarıda yazanlar burada da geçerlidir.
 
 ## Google Play Games ve Game Center (yalnızca bağlarsan)
 
-Android uygulaması oyunu Google Play Games hesabına, iOS uygulaması Game Center hesabına bağlamayı önerebilir. Bağlamasan da
-oyun aynıdır. *Bağla* düğmesine basana kadar oyun ikisiyle de iletişim kurmaz.
+Android uygulaması oyunu Google Play Games hesabına, iOS uygulaması Game Center hesabına bağlamayı önerebilir.
+Bağlamasan da oyun aynıdır. Sen bağlayana kadar oyun ikisiyle de iletişim kurmaz.
 
 Bağlı olduğu sürece oyun açılırken oradaki hesabınla giriş yapılır ve oyun, hangi başarımları açtığını, ötekilerde ne kadar
 ilerlediğini Google'a ya da Apple'a bildirir. Onlar da bunları oradaki profilinde, oradaki ayarlarının izin verdiği kişilere
@@ -78,8 +78,8 @@ bunların hepsini kendi gizlilik politikalarına göre işler ve bunu ülkenin d
 kimliğini saklamayız; hiçbiri sunucumuza ulaşmaz, istatistiklerle ya da sıralamayla birleştirilmez.
 
 Bağlantıyı Ayarlar'da aynı satıra yeniden basarak bitirirsin; bundan sonra oyun onlara bir şey bildirmez ve giriş
-yapmaz. Profiline işlenmiş olanlar orada kalır, *İlerlemeyi sıfırla* da onları değiştirmez; Google Play Games ya da
-Game Center hesabının ayarlarından silebilirsin.
+yapmaz; Google kitaplığı da uygulama kapanınca durur. Profiline işlenmiş olanlar orada kalır, *İlerlemeyi sıfırla* da
+onları değiştirmez; Google Play Games ya da Game Center hesabının ayarlarından silebilirsin.
 
 ## Seçimin ve hakların
 

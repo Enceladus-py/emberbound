@@ -527,7 +527,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         ServiceName(Service::GameCenter) => same("Game Center"),
         LinkTo(Service::PlayGames) => ["Link Google Play Games", "Google Play Games'e bağla"],
         LinkTo(Service::GameCenter) => ["Link Game Center", "Game Center'a bağla"],
-        ShowIn(Service::PlayGames) => ["Show in Google Play Games", "Google Play Games'te göster"],
+        ShowIn(Service::PlayGames) => ["Show in Google Play Games", "Google Play Games'de göster"],
         ShowIn(Service::GameCenter) => ["Show in Game Center", "Game Center'da göster"],
         AccountLinked => ["Linked", "Bağlı"],
         AccountNotLinked => ["Not linked", "Bağlı değil"],

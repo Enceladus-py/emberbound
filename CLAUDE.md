@@ -21,7 +21,7 @@ The app (`src/`: a library plus the `emberbound`, `sim` and `shots` binaries) wi
 
 | Crate | Role | May depend on |
 |---|---|---|
-| `domain` | Pure game rules: combat, boons, economy, Forge, progression, bestiary, director, world gen, profile, records, achievements, analytics, lexicon (EN/TR), commands, scenarios, replays | `serde`, `ron`, `simharness`; **no engine** |
+| `domain` | Pure game rules: combat, boons, economy, Forge, progression, bestiary, director, world gen, profile, records, achievements, analytics, lexicon (EN/TR), commands, scenarios, replays | `serde`, `ron`, `simharness` (its examples also `pixelart`); **no engine** |
 | `simharness` | The game-agnostic part of the harness: checks scenarios tick by tick, compares kept outcomes. To become its own library | `serde`; **no engine, no `emberbound` crate** |
 | `pixelart` | Every sprite and the pixel font, drawn in code | nothing |
 | `sound` | Every sound effect and the music (a small tracker), synthesised in code | nothing |

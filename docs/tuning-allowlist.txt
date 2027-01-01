@@ -14,6 +14,10 @@
 
 # core
 crates/core/src/components.rs SIDELESS rule: a blow from the bearer's own feet comes from no side
+crates/core/src/game_center.rs ACHIEVEMENTS engine: GameKit's number for its list of achievements
+crates/core/src/game_center.rs ASKING engine: how the sign-in stands, as an atomic holds it
+crates/core/src/game_center.rs IN engine: how the sign-in stands, as an atomic holds it
+crates/core/src/game_center.rs OUT engine: how the sign-in stands, as an atomic holds it
 crates/core/src/ground.rs CHUNK_TILES engine: tiles in a chunk of ground
 crates/core/src/ground.rs FALLBACK_HALF_VIEW engine: the view's size with no window (headless)
 crates/core/src/ground.rs RELIEF_RANGE cosmetic: how dark and light dune slopes are shaded

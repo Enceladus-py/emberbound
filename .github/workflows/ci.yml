@@ -104,7 +104,7 @@ jobs:
       - name: Java
         run: >-
           scripts/gradle.sh compileGameReleaseJavaWithJavac compileEverythingDebugJavaWithJavac
-          checkGameReleaseManifest checkGameReleaseDuplicateClasses checkGameReleaseAarMetadata
+          inspectGameReleaseManifest checkGameReleaseDuplicateClasses checkGameReleaseAarMetadata
 
   # Tick-time numbers for the reference load, shown in the job summary.
   # CI hardware is noisy, so this only informs: it never fails the build.

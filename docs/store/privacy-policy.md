@@ -67,8 +67,8 @@ your internet address, encryption and the server's own backups holds here too.
 
 ## Google Play Games and Game Center (only if you link them)
 
-The Android app may offer to link the game to your Google Play Games account, and the iOS app to your Game Center account.
-The game is the same without it. Until you press *Link*, the game does not contact either of them.
+The Android app may offer to link the game to your Google Play Games account, and the iOS app to your Game Center
+account. The game is the same without it. Until you link it, the game does not contact either of them.
 
 While it is linked, you are signed in there when the game starts, and the game tells Google or Apple which of its
 achievements you have unlocked and how far you have got with the others. They show them in your profile there, to
@@ -78,8 +78,8 @@ country. We do not store your name, picture or ID from there, and none of it rea
 play stats or the ranking.
 
 You end it in Settings by pressing the same line again: from then on the game tells them nothing more and no longer
-signs you in. What is already in your profile stays there, and *Reset progress* does not change it; you can delete it
-in the settings of your Google Play Games or Game Center account.
+signs you in; Google's library stops once the app is closed. What is already in your profile stays there, and *Reset
+progress* does not change it; you can delete it in the settings of your Google Play Games or Game Center account.
 
 ## Your choice and your rights
 

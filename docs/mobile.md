@@ -158,7 +158,7 @@ end of their logs, and *Share report* sends that text to an app you choose. Read
 - **Play stats** of players who share them go through `MainActivity.sendStats` (`src/analytics.rs`), when the build has the
   repository's `STATS_URL`. The day's ranking goes through `MainActivity.askRanking` and `rankingAnswer`
   (`src/ranking.rs`) to the same server. These and Google Play Games are all the app's internet permission is for;
-  `checkGameReleaseManifest` (CI) fails if a library brings another permission.
+  `inspectGameReleaseManifest` (CI) fails if a library brings another permission.
 - **Google Play Games**, for players who link the game to it, is `PlayGamesAccount` ([below](#google-play-games-and-game-center)).
 - **Sharing** a run's result opens the system's share sheet through `MainActivity.share` (`crates/ui/src/share.rs`).
 - **Back** does what Escape does: it pauses a fight and leaves a menu. The manifest turns `enableOnBackInvokedCallback`

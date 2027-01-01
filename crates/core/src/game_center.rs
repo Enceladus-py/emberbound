@@ -50,9 +50,11 @@ pub fn sign_in(asked: bool) {
         // Called now, after the screen it gives, and whenever the player signs in
         // or out in the phone's settings. Always on the main thread.
         let answered = RcBlock::new(|screen: *mut UIViewController, _error: *mut NSError| {
+            // Once answered, a screen that comes later was not asked for.
+            let may_show = MAY_SHOW.swap(false, Ordering::Relaxed);
             // SAFETY: a screen GameKit holds during the call, or none.
             if let Some(screen) = unsafe { Retained::retain(screen) } {
-                let shown = MAY_SHOW.swap(false, Ordering::Relaxed) && present(&screen);
+                let shown = may_show && present(&screen);
                 STANDING.store(if shown { ASKING } else { OUT }, Ordering::Relaxed);
                 return;
             }
@@ -64,6 +66,11 @@ pub fn sign_in(asked: bool) {
         // SAFETY: as `GKLocalPlayer` declares it; it copies the block.
         let _: () = unsafe { msg_send![&player, setAuthenticateHandler: &*answered] };
     });
+}
+
+/// The player took the link back: a screen still on its way is not shown.
+pub fn forget() {
+    MAY_SHOW.store(false, Ordering::Relaxed);
 }
 
 /// Tells how far achievements are, each by its ID and in percent. What Game

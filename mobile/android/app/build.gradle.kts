@@ -215,13 +215,17 @@ abstract class CheckManifest : DefaultTask() {
             .toSet()
         val known = setOf("android.permission.VIBRATE", "android.permission.INTERNET")
         check(asks == known) { "the app asks for $asks: the privacy policy (docs/store) names $known" }
-        check("PlayGamesInitProvider" !in text) { "Google Play Games would start with the app (AndroidManifest.xml)" }
+        val starters = Regex("""<provider[^>]*android:name="(com\.google\.android\.gms\.games[^"]*)"""").findAll(text)
+            .map { it.groupValues[1] }
+            .toList()
+        check(starters.isEmpty()) { "$starters would start Google Play Games with the app: take it out in AndroidManifest.xml" }
     }
 }
 
 androidComponents.onVariants { variant ->
     val name = variant.name.replaceFirstChar(Char::uppercase)
-    tasks.register<CheckManifest>("check${name}Manifest") {
+    // Not check…Manifest, which the Android plugin has of its own.
+    tasks.register<CheckManifest>("inspect${name}Manifest") {
         description = "Checks the permissions and providers of the finished manifest."
         manifest.set(variant.artifacts.get(com.android.build.api.artifact.SingleArtifact.MERGED_MANIFEST))
         applicationId.set(variant.applicationId)
