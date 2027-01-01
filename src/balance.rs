@@ -957,7 +957,7 @@ mod tests {
             ),
             "{table}"
         );
-        assert!(table.contains("\nkite/first,sunscar,1,victory,600.0,1,10,3,3,,,0,\n"), "{table}");
+        assert!(table.contains("\nkite/first,sunscar,1,victory,600.0,1,10,3,0,3,,,0,\n"), "{table}");
         assert!(table.contains("\nkite/first,marsh,4,timeout,1200.0,4,40,0,0,0,,,0,\n"), "{table}");
         assert!(summarize(&runs).iter().any(|summary| summary.bot == "kite/first @marsh"));
     }

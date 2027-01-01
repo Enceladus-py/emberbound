@@ -21,6 +21,11 @@ use crate::analytics::STATS_URL;
 
 /// How long an answer may take.
 const PATIENCE: Duration = Duration::from_secs(12);
+/// When the device itself stops a request, so that none that was given up
+/// reaches the server behind a later one. `MainActivity.RANKING_PATIENCE` is
+/// Android's.
+#[cfg(any(target_arch = "wasm32", target_os = "ios"))]
+const STOPPED_AFTER: Duration = Duration::from_secs(10);
 
 pub struct RankingPlugin;
 
@@ -37,7 +42,13 @@ impl Plugin for RankingPlugin {
             .add_systems(OnEnter(GameState::MainMenu), catch_up)
             .add_systems(OnEnter(GameState::GameOver), catch_up)
             .add_systems(OnEnter(GameState::Victory), catch_up)
-            .add_systems(Update, (take_asks, hear).chain().run_if(not(emberbound_core::catching_up)));
+            .add_systems(
+                Update,
+                (take_asks, hear)
+                    .chain()
+                    .after(crate::daily::turn_day)
+                    .run_if(not(emberbound_core::catching_up)),
+            );
     }
 }
 
@@ -56,9 +67,18 @@ pub struct RankingLine(pub Box<dyn Line>);
 #[derive(Resource, Default)]
 struct OnItsWay {
     request: Option<(Request, Duration)>,
-    /// The player asked for something meanwhile.
+    /// There is more to say after it.
     again: bool,
+    /// The player wants to see how the day stands. Without that nothing is
+    /// asked but to send a result or to take one off.
+    look: bool,
+    /// The server did not take the last result: see how the day stands without.
+    refused: bool,
 }
+
+/// What the server says to a result of a day that is over or not yet begun by
+/// its clock.
+const NOT_TODAY: &str = "not today";
 
 /// The ranking's address at the stats receiver's, if the build has one.
 #[cfg_attr(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")), allow(dead_code))]
@@ -101,6 +121,7 @@ fn take_asks(
             continue;
         }
         on_its_way.again = true;
+        on_its_way.look |= ask != RankingAsk::CatchUp;
         let record = &mut profile.ranking;
         // So that the screen can say what joining would show.
         record.named(roll());
@@ -118,7 +139,15 @@ fn take_asks(
         ranking.unreachable = true;
         return;
     };
-    let request = profile.ranking.ask(today.day, today.seconds_left, league, roll);
+    let request = if std::mem::take(&mut on_its_way.refused) {
+        profile.ranking.look(today.day, league)
+    } else {
+        profile.ranking.ask(today.day, today.seconds_left, league, roll)
+    };
+    if !on_its_way.look && matches!(request, Request::Look { .. }) {
+        ranking.asking = false;
+        return;
+    }
     line.0.post(request.to_json());
     on_its_way.request = Some((request, time.elapsed() + PATIENCE));
     (ranking.asking, ranking.unreachable) = (true, false);
@@ -135,31 +164,40 @@ fn hear(
 ) {
     let Some(mut line) = line else { return };
     let Some((request, until)) = on_its_way.request.as_ref() else { return };
-    let answer = match line.0.answer() {
-        // One about another day or league answers something else.
-        Some(answer) => answer
-            .ok()
-            .and_then(|text| Standings::read(&text))
-            .filter(|told| (told.day, told.league) == request.about()),
+    let text = match line.0.answer() {
+        Some(text) => text.ok(),
         None if time.elapsed() >= *until => None,
         None => return,
     };
     let look = matches!(request, Request::Look { .. });
+    let refused =
+        matches!(request, Request::Send { .. }) && text.as_ref().is_some_and(|text| text.trim() == NOT_TODAY);
+    // One about another day or league answers something else.
+    let answer = text
+        .and_then(|text| Standings::read(&text))
+        .filter(|told| (told.day, told.league) == request.about())
+        .inspect(|_| profile.ranking.answered(request));
     let of_today = request.about().0 == today.day;
-    let heard = answer.is_some();
-    if heard {
-        profile.ranking.answered(request);
+    on_its_way.request = None;
+    if answer.is_some() {
+        on_its_way.look &= !of_today;
+        let league = league(&profile, tuning.realms.objectives_to_unlock);
+        // What still waits behind a look was refused just before, or is asked
+        // for since.
+        let more = if look {
+            on_its_way.again
+        } else {
+            profile.ranking.waits(today.day, today.seconds_left, league)
+        };
+        on_its_way.again = on_its_way.look || more;
+    } else if refused {
+        (on_its_way.again, on_its_way.refused) = (on_its_way.look, on_its_way.look);
     } else {
         info!("The day's ranking did not answer");
-    }
-    on_its_way.request = None;
-    // The word of a result may leave another to say, and the day to be seen.
-    if heard && !look {
-        let league = league(&profile, tuning.realms.objectives_to_unlock);
-        on_its_way.again |= !of_today || profile.ranking.waits(today.day, today.seconds_left, league);
+        on_its_way.look &= on_its_way.again;
     }
     *ranking = Ranking {
-        unreachable: !heard,
+        unreachable: answer.is_none() && !refused,
         standings: answer.filter(|_| of_today).or_else(|| ranking.standings.take()),
         asking: on_its_way.again,
     };
@@ -184,7 +222,9 @@ mod device {
 
     use wasm_bindgen::{JsCast, JsValue};
     use wasm_bindgen_futures::{JsFuture, spawn_local};
-    use web_sys::{RequestCredentials, RequestInit, Response};
+    use web_sys::{AbortSignal, RequestCredentials, RequestInit, Response};
+
+    use super::STOPPED_AFTER;
 
     type Slot = Arc<Mutex<Option<Result<String, ()>>>>;
 
@@ -221,11 +261,14 @@ mod device {
         options.set_method("POST");
         options.set_credentials(RequestCredentials::Omit);
         options.set_body(&JsValue::from_str(body));
+        // Browsers from before 2022 don't have it, and would stop the game.
+        let signals = js_sys::Reflect::get(&window, &"AbortSignal".into())?;
+        if js_sys::Reflect::has(&signals, &"timeout".into())? {
+            options.set_signal(Some(&AbortSignal::timeout_with_u32(STOPPED_AFTER.as_millis() as u32)));
+        }
         let response: Response =
             JsFuture::from(window.fetch_with_str_and_init(url, &options)).await?.dyn_into()?;
-        if !response.ok() {
-            return Err(JsValue::NULL);
-        }
+        // A refusal is a text too, which is no ranking.
         JsFuture::from(response.text()?).await?.as_string().ok_or(JsValue::NULL)
     }
 }
@@ -290,6 +333,7 @@ mod device {
             };
             let request = NSMutableURLRequest::requestWithURL(&address);
             request.setHTTPMethod(&NSString::from_str("POST"));
+            request.setTimeoutInterval(super::STOPPED_AFTER.as_secs_f64());
             for (header, value) in [("Content-Type", "text/plain;charset=UTF-8"), ("User-Agent", "Alaz")] {
                 request.setValue_forHTTPHeaderField(
                     Some(&NSString::from_str(value)),
@@ -301,7 +345,7 @@ mod device {
             let done = RcBlock::new(move |data: *mut NSData, _: *mut NSURLResponse, error: *mut NSError| {
                 // SAFETY: the session hands over an object or null, its own for the call.
                 let data = unsafe { data.as_ref() }.filter(|_| error.is_null());
-                // A refusal is a text too, which the ranking can't read.
+                // A refusal is a text too, which is no ranking.
                 let answer = data.and_then(|data| String::from_utf8(data.to_vec()).ok()).ok_or(());
                 *slot.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(answer);
             });
@@ -499,16 +543,46 @@ mod tests {
     }
 
     #[test]
+    fn nothing_but_what_waits_is_said_with_the_screen_shut() {
+        let server = Server::default();
+        let mut app = joined(&server);
+        server.answers(&mut app);
+        // They left without a connection, and closed the screen.
+        ask(&mut app, RankingAsk::Leave);
+        server.asked();
+        server.says(Err(()));
+        app.update();
+        ask(&mut app, RankingAsk::CatchUp);
+        assert!(is(&server.answers(&mut app), "leave"));
+        app.update();
+        app.update();
+        assert!(server.asked().is_empty() && !ranking(&app).asking);
+    }
+
+    #[test]
+    fn a_result_the_servers_clock_refuses_does_not_hide_the_day() {
+        let server = Server::default();
+        let mut app = joined(&server);
+        assert!(is(&server.asked()[0], "send"));
+        server.says(Ok(NOT_TODAY));
+        app.update();
+        app.update();
+        assert!(is(&server.answers(&mut app), "look"));
+        assert!(!ranking(&app).unreachable && ranking(&app).standings.is_some());
+        app.update();
+        assert!(server.asked().is_empty(), "it does not go round and round");
+        ask(&mut app, RankingAsk::Look);
+        assert!(is(&server.asked()[0], "send"), "the clock may be right by now");
+    }
+
+    #[test]
     fn a_run_that_ended_past_midnight_is_sent_and_then_the_new_day_shown() {
         let server = Server::default();
         let mut app = app(&server);
         play_a_run(&mut app);
-        // Five minutes into the day after, whatever the clock says now.
-        app.add_systems(PreUpdate, |mut today: ResMut<Today>| {
-            today.now = crate::daily::now();
-            today.seconds_left = 86_100;
-        });
-        let today = app.world().resource::<Today>().day;
+        // Five minutes into the day after.
+        let today = 366;
+        *app.world_mut().resource_mut::<Today>() = Today { day: today, seconds_left: 86_100, ..default() };
         record(&mut app).day = Some(today - 1);
         ask(&mut app, RankingAsk::Join);
         let first = server.answers(&mut app);

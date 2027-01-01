@@ -441,6 +441,11 @@ impl RankRecord {
             let key = self.key.get_or_insert_with(|| key_of(dice(), dice())).clone();
             return Request::Send { day, league, key, name, score };
         }
+        self.look(day, league)
+    }
+
+    /// Asks how `day` stands, and where the player does if they are in it.
+    pub fn look(&self, day: u32, league: u8) -> Request {
         Request::Look { day, league, key: self.key.clone().filter(|_| self.joined && self.day == Some(day)) }
     }
 

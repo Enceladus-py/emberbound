@@ -8,7 +8,7 @@ istekler için: alazdragonbond@gmail.com.
 
 Oyunda hesap, reklam ve satın alma yoktur. Oyun kim olduğunu ya da nerede olduğunu sormaz. Yalnızca sen evet
 dersen anonim oyun istatistikleri gönderebilir, yalnızca sen katılırsan en iyi turunu günün sıralamasında gösterebilir.
-Sıralamayı açmak onu sunucumuzdan ister ve kaç diyar açtığını bildirir. Bunun dışında uygulamalar internete seninle ya da oyununla ilgili hiçbir şey göndermez.
+Sıralamayı açtığında oyun listeyi sunucumuzdan ister ve kaç diyar açtığını bildirir. Bunun dışında uygulamalar internete seninle ya da oyununla ilgili hiçbir şey göndermez.
 
 ## Tarayıcı sürümü nereden gelir
 
@@ -49,7 +49,8 @@ sunucunun kendi yedekleri de en geç bir ay sonra silinir.
 Oyunda günün en iyi turlarının bir sıralaması vardır. *Sıralamaya katıl* düğmesine basana kadar orada yer almazsın; *Çık*
 düğmesi seni istediğin zaman çıkarır.
 
-Sıralamada olduğun sürece oyun bize günün en iyi turunu gönderir: puanını, diyarını, süresini, kaç canavar, boss ve görev
+Sıralamada olduğun sürece oyun bize günün en iyi turunu gönderir (gün UTC'ye göre gece yarısı döner; hemen sonrasında bir
+önceki günün en iyisi de gidebilir): puanını, diyarını, süresini, kaç canavar, boss ve görev
 içerdiğini, kaç diyar açtığını, oyunun senin için ürettiği bir adı (iki sözcük ve bir sayı, "Altın Tilki 42" gibi;
 yenisini ürettirebilirsin ama kendin yazamazsın) ve rastgele bir anahtarı. Anahtar her gün yeniden üretilir ve yalnızca
 kendi sonucunu yükseltebilmen ya da silebilmen içindir. Puanı, diyarı, süreyi, açık diyar sayısını, adı ve anahtarı saklarız.
@@ -58,8 +59,8 @@ Sıralamayı açan herkes ilk on kişinin adını, puanını, diyarını ve turu
 kalır, bu yüzden başkaları onu tanıyabilir; arkasında kimin olduğunu gösteren bir şey yoktur. *Çık* o günün sonucunu hemen,
 bağlantı yoksa oyun sunucuya yeniden ulaşır ulaşmaz siler. *İlerlemeyi sıfırla* da öyle yapar. Bütün sonuçlar yaklaşık iki gün sonra kendiliğinden silinir.
 
-Sıralamayı açmak, içinde olsan da olmasan da, onu sunucumuzdan ister: oyun, günü ve kaç diyar açtığını, yalnızca sen
-sıralamadayken de yerini bulmak için o günün anahtarını gönderir. Bunların
+Sıralamayı açtığında, içinde olsan da olmasan da, oyun listeyi sunucumuzdan ister. Bunun için günü ve kaç diyar açtığını,
+sıralamadaysan yerini bulmak için o günün anahtarını da gönderir. Bunların
 hepsini istatistiklerle aynı, Cloudflare'in çalıştırdığı sunucu alır ve saklar; internet adresin, şifreleme ve sunucunun
 yedekleri için yukarıda yazanlar burada da geçerlidir.
 
@@ -67,7 +68,7 @@ yedekleri için yukarıda yazanlar burada da geçerlidir.
 
 Oyun istatistiklerini ve sıralamadaki sonuçlarını, yoldayken de internet adresini, yalnızca açık rızanla işleriz (6698
 sayılı KVKK'ya göre açık rıza; GDPR'a göre Madde 6(1)(a)). *İstatistikleri paylaş* ayarını kapatarak ya da sıralamada *Çık*
-düğmesine basarak rızanı geri alırsın; bundan sonra hiçbir şey gönderilmez.
+düğmesine basarak rızanı geri alırsın; bundan sonra istatistik ya da tur sonucu gönderilmez.
 Sıralamayı açınca gönderilenler yalnızca açtığın listeyi sana göstermek için kullanılır; hiç açmazsan onun için hiçbir şey
 gönderilmez. Oyun iki durumda da aynıdır.
 

@@ -49,7 +49,8 @@ later.
 The game has a ranking of the day's best runs. You are not in it until you press *Join the ranking*, and *Leave* takes you
 out again at any time.
 
-While you are in it, the game sends us your best run of the day: its points, realm, length and how many foes, bosses and
+While you are in it, the game sends us your best run of the day (days turn at midnight UTC; just after it, the best of
+the day before may still go): its points, realm, length and how many foes, bosses and
 objectives it had, how many realms you have open, a name the game makes up for you (two words and a number, such as
 "Golden Fox 42"; you can have another made, but never type one), and a random key. The key is drawn anew each day and is only
 there so that you can better or take off your own result. We keep the points, the realm, the length, the number of open
@@ -67,8 +68,8 @@ your internet address, encryption and the server's own backups holds here too.
 
 We handle the play stats and your results in the ranking, and your internet address while they are on their way, only with
 your consent (under the GDPR, Article 6(1)(a); under the Turkish law on personal data, KVKK No. 6698, your explicit
-consent). You take it back by turning *Share play stats* off or pressing *Leave* in the ranking, which stops any more from
-being sent. What opening the ranking sends is used only to show you the list you opened; if you never open it, nothing is
+consent). You take it back by turning *Share play stats* off or pressing *Leave* in the ranking, after which no more
+stats or results are sent. What opening the ranking sends is used only to show you the list you opened; if you never open it, nothing is
 sent for it. The game plays the same either way.
 
 The law may give you the right to ask what data we hold about you, to have it corrected, deleted or handed over, and to

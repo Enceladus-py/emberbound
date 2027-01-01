@@ -52,8 +52,8 @@ struct Shown {
     day: u32,
 }
 
-/// How long after joining the press to leave is not taken, and the other way
-/// round: the two stand in one place, and a double tap is not a change of mind.
+/// How long after joining or leaving no press is taken: other buttons come where
+/// that one stood, and a double tap is not a change of mind.
 const SECOND_THOUGHT: Duration = Duration::from_millis(600);
 
 const OWN_WIDTH: f32 = 474.0;
@@ -305,21 +305,20 @@ fn choose(
     mut pressed: MessageReader<MenuPressed>,
     items: Query<&Item>,
     time: Res<Time<Real>>,
-    mut last: Local<Option<(RankingAsk, Duration)>>,
+    mut settled: Local<Duration>,
     mut asks: MessageWriter<RankingAsk>,
     mut screens: MessageWriter<ChangeScreen>,
 ) {
     for press in pressed.read() {
         match items.get(press.item) {
             Ok(&Item::Ask(ask)) => {
-                let undoes = last.is_some_and(|(before, at)| {
-                    let pair = [(RankingAsk::Join, RankingAsk::Leave), (RankingAsk::Leave, RankingAsk::Join)];
-                    pair.contains(&(before, ask)) && time.elapsed() < at + SECOND_THOUGHT
-                });
-                if !undoes {
-                    *last = Some((ask, time.elapsed()));
-                    asks.write(ask);
+                if time.elapsed() < *settled {
+                    continue;
                 }
+                if matches!(ask, RankingAsk::Join | RankingAsk::Leave) {
+                    *settled = time.elapsed() + SECOND_THOUGHT;
+                }
+                asks.write(ask);
             }
             Ok(Item::Back) => _ = screens.write(ChangeScreen(GameState::MainMenu)),
             Err(_) => {}
@@ -336,6 +335,7 @@ fn go_back(intent: Res<MenuInput>, mut screens: MessageWriter<ChangeScreen>) {
 #[cfg(test)]
 mod tests {
     use bevy::state::app::StatesPlugin;
+    use bevy::time::TimeUpdateStrategy;
     use emberbound_core::CorePlugin;
     use emberbound_domain::profile::RealmId;
     use emberbound_domain::ranking::Standings;
@@ -428,8 +428,12 @@ mod tests {
         app.world_mut().resource_mut::<PlayerProfile>().ranking.join();
         app.update();
         assert!(says(&mut app, "YOU ARE ") && !says(&mut app, "JOIN"));
+        press(&mut app, Item::Ask(RankingAsk::Rename));
         press(&mut app, Item::Ask(RankingAsk::Leave));
-        assert_eq!(asked(&mut app), [], "a double tap does not leave again");
+        assert_eq!(asked(&mut app), [], "a double tap does nothing more");
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(SECOND_THOUGHT));
+        app.update();
+        app.update();
         press(&mut app, Item::Ask(RankingAsk::Rename));
         press(&mut app, Item::Ask(RankingAsk::Leave));
         assert_eq!(asked(&mut app), [RankingAsk::Rename, RankingAsk::Leave]);

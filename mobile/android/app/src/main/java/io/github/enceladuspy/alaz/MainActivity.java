@@ -238,8 +238,8 @@ public class MainActivity extends GameActivity {
         }
     }
 
-    /** What `address` answers to `body`, or nothing if it refuses, can't be
-     * reached or says more than a ranking holds. */
+    /** What `address` answers to `body`, or nothing if it can't be reached or
+     * says more than a ranking holds. */
     private static String post(String address, byte[] body) {
         HttpsURLConnection connection = null;
         try {
@@ -255,8 +255,10 @@ public class MainActivity extends GameActivity {
             try (OutputStream out = connection.getOutputStream()) {
                 out.write(body);
             }
-            if (connection.getResponseCode() != 200) return "";
-            try (InputStream in = connection.getInputStream()) {
+            // A refusal says why, in words that are no ranking.
+            boolean taken = connection.getResponseCode() < 400;
+            try (InputStream in = taken ? connection.getInputStream() : connection.getErrorStream()) {
+                if (in == null) return "";
                 ByteArrayOutputStream text = new ByteArrayOutputStream();
                 byte[] piece = new byte[1024];
                 for (int read; (read = in.read(piece)) > 0; ) {

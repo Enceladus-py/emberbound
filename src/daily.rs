@@ -31,7 +31,7 @@ impl Plugin for DailyPlugin {
 }
 
 /// Seconds since 1970-01-01 UTC, by the device's clock.
-pub(crate) fn now() -> u64 {
+fn now() -> u64 {
     #[cfg(target_arch = "wasm32")]
     {
         (web_sys::js_sys::Date::now() / 1000.0) as u64
@@ -44,7 +44,7 @@ pub(crate) fn now() -> u64 {
 
 /// Keeps the clock, and turns to the new day as it comes, so the board shows
 /// what it starts.
-fn turn_day(today: ResMut<Today>) {
+pub(crate) fn turn_day(today: ResMut<Today>) {
     if today.now != now() {
         keep_today(today);
     }
