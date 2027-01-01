@@ -46,6 +46,7 @@ use bevy::prelude::*;
 use bevy::render::diagnostic::RenderDiagnosticsPlugin;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 use bevy::window::{PresentMode, WindowResolution};
+use emberbound::game_account::GameServicePort;
 use emberbound::ranking::{Line, RankingLine};
 use emberbound::{GameplayPlugins, KeyValueStore, PresentationPlugins, ProfileStore};
 use emberbound_core::{
@@ -57,12 +58,14 @@ use emberbound_domain::boons::Boon;
 use emberbound_domain::command::{Command, Intent};
 use emberbound_domain::daily::day_of;
 use emberbound_domain::forge::{ForgeBuild, ForgeBuilds, ForgeNode};
+use emberbound_domain::game_account::{Mark, Service};
 use emberbound_domain::gear::{Found, GearId, Rarity};
 use emberbound_domain::guide::{STORY_PAGES, Topic};
 use emberbound_domain::hub::{NpcId, PlaceId};
 use emberbound_domain::hunt::Meal;
 use emberbound_domain::lexicon::Lang;
 use emberbound_domain::objective::ObjectiveKind;
+use emberbound_domain::ports::{GameService, SignIn};
 use emberbound_domain::potions::PotionId;
 use emberbound_domain::profile::{DragonId, GraphicsQuality, HeroId, Profile, RealmId, TextSize};
 use emberbound_domain::ranking::{Finish, RankName, Score};
@@ -1196,6 +1199,25 @@ impl Line for FullRanking {
     }
 }
 
+/// A phone's game service nobody has linked yet, so that the screens offer it.
+struct UnlinkedGames;
+
+impl GameService for UnlinkedGames {
+    fn service(&self) -> Service {
+        Service::PlayGames
+    }
+
+    fn sign_in(&mut self, _: bool) {}
+
+    fn signed_in(&mut self) -> SignIn {
+        SignIn::Out
+    }
+
+    fn report(&mut self, _: &[Mark]) {}
+
+    fn show(&mut self) {}
+}
+
 /// Every menu screen, its name followed by `suffix`.
 fn menus(suffix: &str) -> Vec<Step> {
     let screens = [
@@ -1935,6 +1957,7 @@ fn main() {
         .insert_resource(ClearColor(Color::srgb_u8(0x12, 0x10, 0x1a)))
         .insert_resource(ProfileStore(Box::new(NoSave)))
         .insert_resource(RankingLine(Box::new(FullRanking)))
+        .insert_resource(GameServicePort(Box::new(UnlinkedGames)))
         .add_plugins(GameplayPlugins)
         .add_plugins(PresentationPlugins)
         .add_plugins(RenderDiagnosticsPlugin)

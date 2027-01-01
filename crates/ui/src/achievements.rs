@@ -4,7 +4,9 @@
 //! The screen lists every achievement the table offers, in its order: the
 //! badge (grey while locked), name, what unlocks it, a counter's progress
 //! and the reward, under a "12 / 22 unlocked" summary. A hidden one reads
-//! "???" until it unlocks. Up/down walks the rows (the list scrolls to
+//! "???" until it unlocks. On a phone with a game service (#143), a button
+//! beside the summary links the game to the player's account there, and then
+//! shows the achievements there. Up/down walks the rows (the list scrolls to
 //! keep the one in focus in view), the wheel and a finger's drag scroll it,
 //! and the tabs on top switch to the lifetime totals.
 //!
@@ -18,25 +20,33 @@ use bevy::input::mouse::MouseScrollUnit;
 use bevy::picking::events::{PointerDrag, PointerScroll};
 use bevy::prelude::*;
 use emberbound_core::{
-    AchievementUnlocked, ChangeScreen, GameState, Language, MenuInput, PlayerProfile, RunAchievements,
-    RunPhase, SpriteId, SpriteLibrary, Tuning,
+    AccountAsk, AchievementUnlocked, ChangeScreen, GameAccount, GameState, Language, MenuInput,
+    PlayerProfile, RunAchievements, RunPhase, SpriteId, SpriteLibrary, Standing, Tuning,
 };
-use emberbound_domain::achievements::{Achievement, AchievementId, Figure, Reward};
-use emberbound_domain::lexicon::{Key, Lang, fill, text, upper};
+use emberbound_domain::achievements::{Achievement, AchievementId, Reward};
+use emberbound_domain::game_account::Service;
+use emberbound_domain::lexicon::{Key, Lang, achievement_blurb, text, upper};
 use emberbound_domain::profile::Profile;
 
 use crate::hearth::{HearthFire, MENU_DIM, backdrop};
 use crate::menu::{MenuFocus, MenuItem, MenuPressed, RowEntry};
 use crate::records::{Tab, tabs};
 use crate::theme::{self, font};
-use crate::widgets::{DeviceText, label, say, say_with, text_shadow, tinted_sprite_image, title_beside_back};
+use crate::widgets::{
+    DeviceText, label, say, say_with, set_text, text_shadow, tinted_sprite_image, title_beside_back,
+};
 
 pub(crate) fn plugin(app: &mut App) {
     app.add_message::<AchievementUnlocked>()
         .init_resource::<RunAchievements>()
         .init_resource::<Toasts>()
+        .init_resource::<GameAccount>()
+        .add_message::<AccountAsk>()
         .add_systems(OnEnter(GameState::Achievements), spawn_screen)
-        .add_systems(Update, (choose, go_back, scroll_to_focus).run_if(in_state(GameState::Achievements)))
+        .add_systems(
+            Update,
+            (choose, go_back, scroll_to_focus, caption_account).run_if(in_state(GameState::Achievements)),
+        )
         // While something else stands where a toast goes, toasts wait.
         .add_systems(
             Update,
@@ -77,6 +87,25 @@ struct Back;
 /// The scrolling list.
 #[derive(Component)]
 struct List;
+
+/// The button to the player's account at the phone's game service.
+#[derive(Component)]
+struct Account;
+
+/// What it says, which follows how the account stands.
+#[derive(Component)]
+struct AccountCaption;
+
+/// Wide enough for its longest caption, in Turkish.
+const ACCOUNT_WIDTH: f32 = 400.0;
+
+fn account_caption(service: Service, standing: Standing) -> Key {
+    match standing {
+        Standing::NotLinked | Standing::Failed => Key::LinkTo(service),
+        Standing::Linking => Key::AccountLinking,
+        Standing::Linked => Key::ShowIn(service),
+    }
+}
 
 /// One achievement's row, for tests and for scrolling to it.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
@@ -125,13 +154,7 @@ fn blurb(lang: Lang, achievement: &Achievement, unlocked: bool) -> String {
     if achievement.hidden && !unlocked {
         return say(lang, Key::AchievementSecretBlurb);
     }
-    let figure = match achievement.condition.figure() {
-        Some(Figure::Number(n) | Figure::Minutes(n)) => n.to_string(),
-        Some(Figure::Realm(realm)) => text(lang, Key::Realm(realm)).to_owned(),
-        Some(Figure::Rarity(rarity)) => text(lang, Key::GearRarity(rarity)).to_owned(),
-        None => String::new(),
-    };
-    upper(lang, &fill(lang, Key::AchievementBlurb(achievement.id), &[&figure]))
+    upper(lang, &achievement_blurb(lang, achievement))
 }
 
 fn spawn_screen(
@@ -141,6 +164,7 @@ fn spawn_screen(
     profile: Res<PlayerProfile>,
     tuning: Res<Tuning>,
     language: Res<Language>,
+    account: Res<GameAccount>,
     mut focus: ResMut<MenuFocus>,
 ) {
     let lang = language.0;
@@ -180,7 +204,15 @@ fn spawn_screen(
                 }
             }
         });
-        root.spawn((Summary, label(summary, font::BODY, theme::XP)));
+        root.spawn(Node { align_items: AlignItems::Center, column_gap: px(24), ..default() }).with_children(
+            |line| {
+                line.spawn((Summary, label(summary, font::BODY, theme::XP)));
+                if let Some(service) = account.service {
+                    let caption = say(lang, account_caption(service, account.standing));
+                    line.spawn((Account, account_button(Tab::ALL.len() as u32, caption)));
+                }
+            },
+        );
         root.spawn((
             List,
             Node {
@@ -197,7 +229,13 @@ fn spawn_screen(
         .observe(scroll_by_drag)
         .with_children(|list| {
             for (index, achievement) in table.all().iter().enumerate() {
-                list.spawn(row(achievement, &profile, &library, Tab::ALL.len() as u32 + index as u32, lang));
+                list.spawn(row(
+                    achievement,
+                    &profile,
+                    &library,
+                    Tab::ALL.len() as u32 + 1 + index as u32,
+                    lang,
+                ));
             }
         });
         root.spawn((Back, crate::menu::back_button(1000, say(lang, Key::Back), &library)));
@@ -208,6 +246,33 @@ fn spawn_screen(
     });
     // The tab this screen is, rather than the first item.
     focus.0 = active_tab;
+}
+
+/// As [`button`](crate::menu::button), low enough for the line it stands in.
+fn account_button(order: u32, caption: String) -> impl Bundle {
+    (
+        MenuItem { order, adjustable: false },
+        Node {
+            width: px(ACCOUNT_WIDTH),
+            padding: UiRect::axes(px(12), px(8)),
+            border: px(3).all(),
+            justify_content: JustifyContent::Center,
+            ..default()
+        },
+        BackgroundColor(theme::PANEL),
+        BorderColor::all(theme::PANEL_BORDER),
+        children![(AccountCaption, label(caption, font::SMALL, theme::EMBER))],
+    )
+}
+
+/// The button's caption follows the account: the service answers in its own time.
+fn caption_account(
+    account: Res<GameAccount>,
+    language: Res<Language>,
+    mut captions: Query<&mut Text, With<AccountCaption>>,
+) {
+    let (Some(service), Ok(mut caption)) = (account.service, captions.single_mut()) else { return };
+    set_text(&mut caption, say(language.0, account_caption(service, account.standing)));
 }
 
 /// One achievement: badge, name, what unlocks it, a counter's progress,
@@ -282,9 +347,16 @@ fn choose(
     mut pressed: MessageReader<MenuPressed>,
     tabs: Query<&Tab>,
     back: Query<(), With<Back>>,
+    to_account: Query<(), With<Account>>,
+    account: Res<GameAccount>,
+    mut asks: MessageWriter<AccountAsk>,
     mut screens: MessageWriter<ChangeScreen>,
 ) {
     for press in pressed.read() {
+        if to_account.contains(press.item) {
+            let linked = account.standing == Standing::Linked;
+            asks.write(if linked { AccountAsk::Show } else { AccountAsk::Link });
+        }
         if back.contains(press.item) || tabs.get(press.item) == Ok(&Tab::Stats) {
             let screen = if back.contains(press.item) { GameState::MainMenu } else { GameState::Records };
             screens.write(ChangeScreen(screen));
@@ -553,6 +625,36 @@ mod tests {
         assert!(fills.contains(&0.734), "{fills:?}");
         assert!(texts.contains(&"UNTOUCHABLE".to_owned()), "an unlocked secret shows: {texts:?}");
         assert!(texts.contains(&"+¤500".to_owned()), "its reward: {texts:?}");
+    }
+
+    #[test]
+    fn the_account_is_offered_only_where_there_is_a_service_and_shows_once_linked() {
+        fn button(app: &mut App) -> Option<Entity> {
+            app.world_mut().query_filtered::<Entity, With<Account>>().single(app.world()).ok()
+        }
+        fn press(app: &mut App) -> Vec<AccountAsk> {
+            let item = button(app).unwrap();
+            app.world_mut().write_message(MenuPressed { item, step: 1 });
+            app.update();
+            app.world_mut().resource_mut::<Messages<AccountAsk>>().drain().collect()
+        }
+        let mut app = app(|_| {});
+        open(&mut app);
+        assert_eq!(button(&mut app), None, "neither the web nor a computer has one");
+
+        let mut app = self::app(|_| {});
+        app.insert_resource(GameAccount { service: Some(Service::PlayGames), ..default() });
+        open(&mut app);
+        assert!(texts(&mut app).contains(&"LINK GOOGLE PLAY GAMES".to_owned()));
+        assert_eq!(press(&mut app), [AccountAsk::Link]);
+        for (standing, caption) in
+            [(Standing::Linking, "LINKING..."), (Standing::Linked, "SHOW IN GOOGLE PLAY GAMES")]
+        {
+            app.world_mut().resource_mut::<GameAccount>().standing = standing;
+            app.update();
+            assert!(texts(&mut app).contains(&caption.to_owned()), "{caption}");
+        }
+        assert_eq!(press(&mut app), [AccountAsk::Show]);
     }
 
     /// On a phone (design pixels drawn at half size) the list moves as far as

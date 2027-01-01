@@ -7,6 +7,7 @@ use super::{Key, Lang};
 use crate::achievements::AchievementId as Feat;
 use crate::bestiary::{BossKind, MonsterKind};
 use crate::boons::{self, Boon};
+use crate::game_account::Service;
 use crate::gear::{self, GearId, Slot};
 use crate::grudge::GrudgeName as Vengeful;
 use crate::looks::{Dye, Skin, SkinTier};
@@ -543,6 +544,17 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         AchievementProgress => ["{0} / {1}", "{0} / {1}"],
         AchievementsThisRun => ["Achievements unlocked", "Açılan başarımlar"],
         AchievementGearReward => ["Item: {0}", "Eşya: {0}"],
+        // The services' own names, which are not translated.
+        ServiceName(Service::PlayGames) => same("Google Play Games"),
+        ServiceName(Service::GameCenter) => same("Game Center"),
+        LinkTo(Service::PlayGames) => ["Link Google Play Games", "Google Play Games'e bağla"],
+        LinkTo(Service::GameCenter) => ["Link Game Center", "Game Center'a bağla"],
+        ShowIn(Service::PlayGames) => ["Show in Google Play Games", "Google Play Games'de göster"],
+        ShowIn(Service::GameCenter) => ["Show in Game Center", "Game Center'da göster"],
+        AccountLinked => ["Linked", "Bağlı"],
+        AccountNotLinked => ["Not linked", "Bağlı değil"],
+        AccountLinking => ["Linking...", "Bağlanıyor..."],
+        AccountFailed => ["Could not link", "Bağlanamadı"],
         GearFound => ["Item found!", "Eşya bulundu!"],
         GearDuplicate => ["{0} (already owned: +¤{1})", "{0} (zaten sende: +¤{1})"],
         ForgeUpgrade(upgrade) => match upgrade {

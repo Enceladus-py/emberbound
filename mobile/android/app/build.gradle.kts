@@ -36,6 +36,17 @@ val gameVersion = Regex("""(?m)^version = "(\d+)\.(\d+)\.(\d+)"""")
     ?.groupValues
     ?: error("no version in Cargo.toml")
 
+// Google's IDs of the game and its achievements, as the Play Console gives them
+// (docs/mobile.md). Without the file the game doesn't speak of Google Play Games.
+val gamesIds: Map<String, String> = rootDir.resolve("games-ids.xml")
+    .takeIf(File::exists)
+    ?.let { file ->
+        Regex("""<string name="(\w+)"[^>]*>([\w-]+)</string>""").findAll(file.readText())
+            .associate { it.groupValues[1] to it.groupValues[2] }
+    }
+    ?: emptyMap()
+val gamesProject = gamesIds["app_id"].orEmpty()
+
 android {
     namespace = "io.github.enceladuspy.alaz"
     compileSdk = 36
@@ -56,6 +67,15 @@ android {
             firstVersionCode + buildNumber.toInt()
         }
         ndk { abiFilters += abis }
+        resValue("string", "play_games_project", gamesProject.ifEmpty { "0" })
+        buildConfigField("String", "PLAY_GAMES_PROJECT", "\"$gamesProject\"")
+        buildConfigField(
+            "String",
+            "PLAY_GAMES_ACHIEVEMENTS",
+            gamesIds.filterKeys { it.startsWith("achievement_") }
+                .map { (name, id) -> "$name=$id" }
+                .joinToString("\\n", "\"", "\""),
+        )
     }
 
     signingConfigs {
@@ -109,6 +129,8 @@ dependencies {
     implementation("androidx.games:games-activity:4.4.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.core:core:1.15.0")
+    // Google Play Games, for players who link the game to it (PlayGamesAccount).
+    implementation("com.google.android.gms:play-services-games-v2:22.1.0")
     // One Kotlin library for all of the above: older ones ask for parts since merged.
     implementation(platform("org.jetbrains.kotlin:kotlin-bom:1.8.22"))
 }
@@ -175,4 +197,37 @@ val loadingArt = tasks.register<LoadingArt>("loadingArt") {
 androidComponents.onVariants { variant ->
     variant.sources.jniLibs?.addGeneratedSourceDirectory(cargoNdk, CargoNdk::libraries)
     variant.sources.assets?.addGeneratedSourceDirectory(loadingArt, LoadingArt::assets)
+}
+
+/** Checks what the libraries add to the app: the privacy policy names the only
+ * permissions it has, and nothing may sign a player in unasked. */
+abstract class CheckManifest : DefaultTask() {
+    @get:InputFile abstract val manifest: RegularFileProperty
+    @get:Input abstract val applicationId: Property<String>
+
+    @TaskAction
+    fun look() {
+        val text = manifest.get().asFile.readText()
+        val own = applicationId.get()
+        val asks = Regex("""<uses-permission[^>]*android:name="([^"]+)"""").findAll(text)
+            .map { it.groupValues[1] }
+            .filterNot { it.startsWith(own) }
+            .toSet()
+        val known = setOf("android.permission.VIBRATE", "android.permission.INTERNET")
+        check(asks == known) { "the app asks for $asks: the privacy policy (docs/store) names $known" }
+        val starters = Regex("""<provider[^>]*android:name="(com\.google\.android\.gms\.games[^"]*)"""").findAll(text)
+            .map { it.groupValues[1] }
+            .toList()
+        check(starters.isEmpty()) { "$starters would start Google Play Games with the app: take it out in AndroidManifest.xml" }
+    }
+}
+
+androidComponents.onVariants { variant ->
+    val name = variant.name.replaceFirstChar(Char::uppercase)
+    // Not check…Manifest, which the Android plugin has of its own.
+    tasks.register<CheckManifest>("inspect${name}Manifest") {
+        description = "Checks the permissions and providers of the finished manifest."
+        manifest.set(variant.artifacts.get(com.android.build.api.artifact.SingleArtifact.MERGED_MANIFEST))
+        applicationId.set(variant.applicationId)
+    }
 }

@@ -31,6 +31,8 @@ pub mod data_dir;
 #[cfg(feature = "presentation")]
 mod diagnostics;
 #[cfg(feature = "presentation")]
+pub mod game_account;
+#[cfg(feature = "presentation")]
 mod gear_drops;
 mod grudge;
 #[cfg(feature = "presentation")]
@@ -122,6 +124,7 @@ impl PluginGroup for PresentationPlugins {
             .add(resume::ResumePlugin)
             // Presentation and profile only: never part of a run.
             .add(achievements::AchievementsPlugin)
+            .add(game_account::GameAccountPlugin)
             .add(analytics::AnalyticsPlugin)
             .add(daily::DailyPlugin)
             .add(ranking::RankingPlugin)

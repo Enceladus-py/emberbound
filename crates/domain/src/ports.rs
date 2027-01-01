@@ -1,6 +1,6 @@
 //! Ports: abstractions the domain depends on and outer layers implement.
 
-use crate::achievements::AchievementId;
+use crate::game_account::{Mark, Service};
 
 /// Source of randomness. The domain never picks a concrete generator.
 pub trait RandomSource {
@@ -61,35 +61,45 @@ impl Store for NoStore {
     }
 }
 
-/// The platform's achievements (Google Play Games, Game Center: #143), so
-/// a platform SDK can plug in later without touching gameplay. The game
-/// keeps its own record in the profile and tells the port what changed;
-/// both calls do nothing by default.
-pub trait Achievements {
-    /// The achievement was unlocked.
-    fn unlock(&mut self, _id: AchievementId) {}
-
-    /// A counter achievement has got to `progress` (of the target its
-    /// condition names).
-    fn set_progress(&mut self, _id: AchievementId, _progress: u64) {}
+/// Whether the player is signed in at the phone's game service.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SignIn {
+    /// Not signed in, or the service can't be had.
+    #[default]
+    Out,
+    /// Asked, and not answered yet.
+    Asking,
+    In,
 }
 
-/// The achievements of a platform without any: every call does nothing.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct NoAchievements;
+/// The player's account at the phone's game service (Google Play Games, Game
+/// Center: #143). A platform without one has no such port. Only a player who
+/// linked the game is ever signed in, and nothing is told before that.
+pub trait GameService {
+    /// Which one this phone has.
+    fn service(&self) -> Service;
 
-impl Achievements for NoAchievements {}
+    /// Signs the player in. `asked` when they just pressed the button, so that
+    /// the service may show its own screens; else it only looks whether they
+    /// still are.
+    fn sign_in(&mut self, asked: bool);
+
+    fn signed_in(&mut self) -> SignIn;
+
+    /// The player took the link back. Neither service lets a game sign a player
+    /// out, so this only stops what was asked and not answered yet.
+    fn forget(&mut self) {}
+
+    /// Tells how achievements stand. Telling the same again changes nothing.
+    fn report(&mut self, marks: &[Mark]);
+
+    /// Opens the service's own list of the game's achievements.
+    fn show(&mut self);
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn without_platform_achievements_every_call_does_nothing() {
-        let mut port: Box<dyn Achievements> = Box::new(NoAchievements);
-        port.unlock(AchievementId::FirstSteps);
-        port.set_progress(AchievementId::MonsterBane, 10);
-    }
 
     #[test]
     fn without_a_store_nothing_is_on_sale() {

@@ -1,8 +1,9 @@
 //! Achievements (#141), as the app tracks them: a frame system follows the
 //! run (its stats, the hero, the hits and the dragons that fell) and the
 //! profile, asks the table (`Tuning::achievements`) what is newly met, and
-//! records each unlock in the profile, tells the platform
-//! ([`PlatformAchievements`]) and analytics, and asks `ui` for a toast.
+//! records each unlock in the profile, tells analytics, and asks `ui` for a
+//! toast. The phone's game service hears of them from the profile
+//! (`crate::game_account`).
 //! A run's end is seen on its end screen, whose list
 //! ([`RunAchievements`]) it fills.
 //!
@@ -17,8 +18,6 @@
 //! so it is saved with the profile straight away; a duplicate's gold waits
 //! with the rest.
 
-use std::collections::BTreeMap;
-
 use bevy::prelude::*;
 use emberbound_core::{
     AchievementUnlocked, ActorDied, ActorKind, AnalyticsSink, DamageApplied, GameState, HeroState,
@@ -27,15 +26,11 @@ use emberbound_core::{
 use emberbound_domain::achievements::{AchievementId, RunFeats, Tracker};
 use emberbound_domain::analytics::{GameEvent, RunOutcome};
 use emberbound_domain::boons::Boon;
-use emberbound_domain::ports::{Achievements, NoAchievements};
 
 pub struct AchievementsPlugin;
 
 impl Plugin for AchievementsPlugin {
     fn build(&self, app: &mut App) {
-        if !app.world().contains_resource::<PlatformAchievements>() {
-            app.insert_resource(PlatformAchievements::default());
-        }
         app.init_resource::<Tracking>()
             .init_resource::<RunAchievements>()
             .init_resource::<RunGear>()
@@ -51,22 +46,10 @@ impl Plugin for AchievementsPlugin {
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct AchievementsTracked;
 
-/// The platform's achievements (Google Play Games, Game Center: #143):
-/// [`NoAchievements`] until a platform plugs one in.
-#[derive(Resource)]
-pub struct PlatformAchievements(pub Box<dyn Achievements + Send + Sync>);
-
-impl Default for PlatformAchievements {
-    fn default() -> Self {
-        PlatformAchievements(Box::new(NoAchievements))
-    }
-}
-
-/// The session's tracker, and the counters' progress last told the platform.
+/// The session's tracker.
 #[derive(Resource, Default)]
 struct Tracking {
     tracker: Tracker,
-    reported: BTreeMap<AchievementId, u64>,
     /// When this frame's last hit on the hero landed, and its first dragon
     /// fell, in seconds of the run.
     hit_at: Option<f32>,
@@ -97,7 +80,6 @@ pub(crate) fn last_hit_at(world: &World) -> Option<f32> {
 
 /// What a frame's unlocks are told to.
 struct Outlets<'a, 'w> {
-    port: &'a mut PlatformAchievements,
     analytics: &'a mut AnalyticsSink,
     toasts: &'a mut MessageWriter<'w, AchievementUnlocked>,
 }
@@ -106,7 +88,6 @@ impl Outlets<'_, '_> {
     fn unlocked(&mut self, ids: &[AchievementId], at_run_end: bool) {
         for &id in ids {
             info!("Achievement unlocked: {}", id.slug());
-            self.port.0.unlock(id);
             self.analytics.record(GameEvent::AchievementUnlocked { id });
             self.toasts.write(AchievementUnlocked { id, at_run_end });
         }
@@ -142,14 +123,13 @@ fn track(
     mut tracking: ResMut<Tracking>,
     mut this_run: ResMut<RunAchievements>,
     mut run_gear: ResMut<RunGear>,
-    mut port: ResMut<PlatformAchievements>,
     mut analytics: ResMut<AnalyticsSink>,
     mut toasts: MessageWriter<AchievementUnlocked>,
     resuming: Option<Res<crate::resume::Resuming>>,
 ) {
     let (table, gear) = (&tuning.achievements, &tuning.gear);
-    let Tracking { tracker, reported, hit_at, dragon_at } = &mut *tracking;
-    let mut outlets = Outlets { port: &mut port, analytics: &mut analytics, toasts: &mut toasts };
+    let Tracking { tracker, hit_at, dragon_at } = &mut *tracking;
+    let mut outlets = Outlets { analytics: &mut analytics, toasts: &mut toasts };
     let in_run = *state.get() == GameState::InRun;
     if in_run && tracker.run().is_none() {
         // A run cut short plays over on a stand-in: the player's own counts it.
@@ -236,61 +216,36 @@ fn track(
         // A new run: nothing unlocked in it yet.
         this_run.0 = tracker.this_run().to_vec();
     }
-
-    if profile.is_changed() || tuning.is_changed() {
-        for achievement in table.all() {
-            if let Some((now, _)) = achievement.condition.progress(&profile)
-                && reported.get(&achievement.id).copied().unwrap_or(0) != now
-            {
-                reported.insert(achievement.id, now);
-                outlets.port.0.set_progress(achievement.id, now);
-            }
-        }
-    }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::sync::{Arc, Mutex};
-
     use emberbound_core::CommandQueue;
     use emberbound_domain::command::Command;
 
     use super::*;
 
-    /// A port that writes down every call.
-    #[derive(Clone, Default)]
-    struct Recorder(Arc<Mutex<Vec<Call>>>);
-
-    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    enum Call {
-        Unlock(AchievementId),
-        Progress(AchievementId, u64),
-    }
-
-    impl Achievements for Recorder {
-        fn unlock(&mut self, id: AchievementId) {
-            self.0.lock().unwrap().push(Call::Unlock(id));
-        }
-
-        fn set_progress(&mut self, id: AchievementId, progress: u64) {
-            self.0.lock().unwrap().push(Call::Progress(id, progress));
-        }
-    }
-
-    impl Recorder {
-        fn calls(&self) -> Vec<Call> {
-            self.0.lock().unwrap().clone()
-        }
-    }
+    /// Every unlock the app told of, in order.
+    #[derive(Resource, Default)]
+    struct Unlocked(Vec<AchievementId>);
 
     /// The headless gameplay (no window, renderer or audio) with
-    /// achievements tracked and the platform calls recorded.
-    fn app(recorder: &Recorder) -> App {
+    /// achievements tracked and the unlocks written down.
+    fn app() -> App {
         let mut app = crate::headless_gameplay();
-        app.insert_resource(PlatformAchievements(Box::new(recorder.clone()))).add_plugins(AchievementsPlugin);
+        app.add_plugins(AchievementsPlugin).init_resource::<Unlocked>().add_systems(
+            Update,
+            (|mut told: MessageReader<AchievementUnlocked>, mut unlocked: ResMut<Unlocked>| {
+                unlocked.0.extend(told.read().map(|told| told.id));
+            })
+            .after(AchievementsTracked),
+        );
         app.update();
         app
+    }
+
+    fn unlocks(app: &App) -> &[AchievementId] {
+        &app.world().resource::<Unlocked>().0
     }
 
     fn toasts(app: &mut App) -> Vec<AchievementUnlocked> {
@@ -310,9 +265,8 @@ mod tests {
     }
 
     #[test]
-    fn a_menu_unlock_is_saved_passed_to_the_port_toasted_and_paid() {
-        let recorder = Recorder::default();
-        let mut app = app(&recorder);
+    fn a_menu_unlock_is_saved_toasted_and_paid() {
+        let mut app = app();
         assert!(toasts(&mut app).is_empty(), "a fresh profile has unlocked nothing");
         {
             let mut profile = app.world_mut().resource_mut::<PlayerProfile>();
@@ -324,10 +278,6 @@ mod tests {
         assert_eq!(profile.achievements[&AchievementId::MonsterBane].at_run, 2);
         assert!(profile.has_achievement(AchievementId::FirstSteps));
         assert_eq!(profile.gold, 100, "Monster Bane pays 100 gold at once");
-        let calls = recorder.calls();
-        assert!(calls.contains(&Call::Unlock(AchievementId::MonsterBane)), "{calls:?}");
-        assert!(calls.contains(&Call::Progress(AchievementId::MonsterBane, 1000)), "{calls:?}");
-        assert!(calls.contains(&Call::Progress(AchievementId::LegionBreaker, 1500)), "{calls:?}");
         assert_eq!(
             toasts(&mut app),
             [
@@ -339,14 +289,12 @@ mod tests {
         app.update();
         app.update();
         assert!(toasts(&mut app).is_empty(), "nothing unlocks twice");
-        let unlocks = recorder.calls().iter().filter(|call| matches!(call, Call::Unlock(_))).count();
-        assert_eq!(unlocks, 2);
+        assert_eq!(unlocks(&app).len(), 2);
     }
 
     #[test]
     fn an_in_run_feat_toasts_and_pays_when_the_run_ends() {
-        let recorder = Recorder::default();
-        let mut app = app(&recorder);
+        let mut app = app();
         start_run(&mut app);
         app.world_mut().resource_mut::<HeroState>().progress.add_xp(1_000_000);
         app.update();
@@ -362,7 +310,7 @@ mod tests {
             app.world().resource::<RunAchievements>().0,
             [AchievementId::RisingFlame, AchievementId::Blazing]
         );
-        assert!(recorder.calls().contains(&Call::Unlock(AchievementId::Blazing)));
+        assert!(unlocks(&app).contains(&AchievementId::Blazing));
 
         // The hero falls; with no gold for a revive, the run ends.
         app.world_mut().resource_mut::<CommandQueue>().push_back(Command::Hurt { amount: 100_000.0 });
@@ -392,15 +340,14 @@ mod tests {
 
     #[test]
     fn gold_held_by_a_run_the_game_closed_on_is_paid_on_the_next_launch() {
-        let recorder = Recorder::default();
-        let mut app = app(&recorder);
+        let mut app = app();
         start_run(&mut app);
         app.world_mut().resource_mut::<HeroState>().progress.add_xp(1_000_000);
         app.update();
         // The game closes mid-run: what the store saved is read back.
         let saved = app.world().resource::<PlayerProfile>().to_text();
 
-        let mut app = self::app(&recorder);
+        let mut app = self::app();
         *app.world_mut().resource_mut::<PlayerProfile>() =
             PlayerProfile(emberbound_domain::profile::Profile::from_text(&saved));
         app.update();
@@ -415,8 +362,7 @@ mod tests {
     fn an_item_earned_mid_run_is_kept_at_once_and_survives_the_game_closing() {
         use emberbound_domain::gear::GearId;
 
-        let recorder = Recorder::default();
-        let mut app = app(&recorder);
+        let mut app = app();
         start_run(&mut app);
         let boons = app.world().resource::<Tuning>().boons.clone();
         {
@@ -433,15 +379,15 @@ mod tests {
         assert_eq!(listed, [GearId::EmberRing], "for the end screen");
         // The game closes mid-run: what the store saved is read back.
         let saved = app.world().resource::<PlayerProfile>().to_text();
-        let mut app = self::app(&recorder);
+        let mut app = self::app();
         *app.world_mut().resource_mut::<PlayerProfile>() =
             PlayerProfile(emberbound_domain::profile::Profile::from_text(&saved));
         app.update();
         assert!(app.world().resource::<PlayerProfile>().owns_gear(GearId::EmberRing));
     }
 
-    fn unlocks_of(recorder: &Recorder, id: AchievementId) -> usize {
-        recorder.calls().iter().filter(|&&call| call == Call::Unlock(id)).count()
+    fn unlocks_of(app: &App, id: AchievementId) -> usize {
+        unlocks(app).iter().filter(|&&unlocked| unlocked == id).count()
     }
 
     fn run_commands(app: &mut App, commands: &[Command]) {
@@ -456,8 +402,7 @@ mod tests {
     fn gear_found_or_worn_in_the_menus_unlocks_its_achievements_once() {
         use emberbound_domain::gear::{GearId, Slot};
 
-        let recorder = Recorder::default();
-        let mut app = app(&recorder);
+        let mut app = app();
         run_commands(&mut app, &[Command::GrantGear { item: GearId::CopperRing }]);
         let profile = app.world().resource::<PlayerProfile>();
         assert!(profile.has_achievement(AchievementId::FirstSpoils), "the first find");
@@ -488,14 +433,13 @@ mod tests {
         app.update();
         app.update();
         for id in [AchievementId::FirstSpoils, AchievementId::Heirloom, AchievementId::FullyGirded] {
-            assert_eq!(unlocks_of(&recorder, id), 1, "{id:?} unlocks once");
+            assert_eq!(unlocks_of(&app, id), 1, "{id:?} unlocks once");
         }
     }
 
     #[test]
     fn an_item_found_at_a_run_end_unlocks_with_the_run_end_once() {
-        let recorder = Recorder::default();
-        let mut app = app(&recorder);
+        let mut app = app();
         app.add_plugins(crate::gear_drops::GearDropsPlugin);
         app.world_mut().resource_mut::<Tuning>().gear.drops.chance = 1.0;
         start_run(&mut app);
@@ -526,7 +470,7 @@ mod tests {
         assert!(app.world().resource::<RunAchievements>().0.contains(&AchievementId::FirstSpoils));
         app.update();
         app.update();
-        assert_eq!(unlocks_of(&recorder, AchievementId::FirstSpoils), 1);
+        assert_eq!(unlocks_of(&app, AchievementId::FirstSpoils), 1);
         assert_eq!(app.world().resource::<PlayerProfile>().achievement_gold, 0, "all paid");
     }
 
@@ -534,8 +478,7 @@ mod tests {
     fn an_item_a_run_end_reward_gives_counts_with_that_end() {
         use emberbound_domain::profile::RealmId;
 
-        let recorder = Recorder::default();
-        let mut app = app(&recorder);
+        let mut app = app();
         {
             let mut profile = app.world_mut().resource_mut::<PlayerProfile>();
             for realm in [RealmId::Emberwood, RealmId::Frostfang, RealmId::Sunscar, RealmId::Marsh] {
@@ -570,7 +513,7 @@ mod tests {
             AchievementId::Heirloom,
         ] {
             assert!(listed.contains(&id), "{id:?} in {listed:?}");
-            assert_eq!(unlocks_of(&recorder, id), 1, "{id:?}");
+            assert_eq!(unlocks_of(&app, id), 1, "{id:?}");
         }
         let profile = app.world().resource::<PlayerProfile>();
         assert!(profile.owns_gear(emberbound_domain::gear::GearId::AlazarSignet), "Five Realms' reward");

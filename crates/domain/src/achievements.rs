@@ -1,6 +1,6 @@
 //! Achievements context (#141): lasting feats the player unlocks once, from
-//! what the game already tracks. Each has a stable slug id (later mapped to
-//! a platform's achievement id, #143), a [`Condition`], an optional reward
+//! what the game already tracks. Each has a stable slug id (mapped to the
+//! phone's game service in `crate::game_account`), a [`Condition`], an optional reward
 //! and a hidden flag for secret ones. The table is data
 //! (`assets/data/achievements.ron`); names and descriptions are in the
 //! lexicon.
@@ -20,7 +20,7 @@ use crate::profile::{HeroId, Profile, RealmId, slug_id};
 use crate::tuning::TuningError;
 
 slug_id! {
-    /// An achievement. The slug is its save key and, later, its platform id.
+    /// An achievement. The slug is its save key and its ID at Apple's Game Center.
     AchievementId {
         #[default]
         FirstSteps => "first_steps",

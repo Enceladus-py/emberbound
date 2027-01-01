@@ -18,6 +18,13 @@ purchases or cloud saves are added (#76, #77), all of this and the privacy polic
 | Privacy policy | `https://enceladus-py.github.io/emberbound/privacy.html` ([README](README.md)) | It must be a public web page, not a PDF, and linked **inside the app** too: Settings does so |
 | Account creation | None | |
 
+**With Google Play Games** (once `mobile/android/games-ids.xml` is in the repository), what Google's library collects
+counts as the app's ([Google's list](https://developer.android.com/games/pgs/data-collection)): add *Personal info: User
+IDs* (the player's gamer name and picture), *App activity: Other actions* (achievements), and *App info and performance:
+Diagnostics*, for App functionality and Analytics. Optional, as the library starts only for a player who links the game.
+Encrypted in transit. Players delete it in their Play Games profile. It is no account of the game's own, so *Account
+creation* stays *None*.
+
 An app built without the repository's `STATS_URL` sends nothing, never asks, and has no ranking to show.
 
 ## Google Play: other declarations
@@ -34,7 +41,7 @@ An app built without the repository's `STATS_URL` sends nothing, never asks, and
 
 Usage Data: Product Interaction, for Analytics. Identifiers: User ID (the ranking's made-up name and the day's key), and
 User Content: Gameplay Content (the result shown there), for App Functionality. None linked to the user; none used for
-tracking.
+tracking. Game Center adds nothing: what a player who links it shares goes to Apple, and we receive none of it.
 
 ## Age rating (both stores)
 
@@ -46,5 +53,5 @@ tracking.
 | Sexual content, nudity, bad language | None |
 | Drugs, alcohol, tobacco | None. The camp's alchemist sells magic potions |
 | Gambling, loot boxes | None. Chests are found in play or bought with gold from play, never with money |
-| Players talking or sharing with each other | None. The Share button opens the phone's own share sheet. The day's ranking shows other players' points under names the game makes up: nobody can type one |
+| Players talking or sharing with each other | None. The Share button opens the phone's own share sheet. The day's ranking shows other players' points under names the game makes up: nobody can type one. Who links Google Play Games or Game Center shows achievements to others as they have set it there |
 | Purchases | None |

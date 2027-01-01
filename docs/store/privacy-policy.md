@@ -6,10 +6,11 @@ alazdragonbond@gmail.com.
 
 ## In short
 
-The game has no accounts, no ads and no purchases. It does not ask who you are or where you are. It can send
-anonymous play stats, only if you say yes, and it can show your best run in the day's ranking, only if you join. Opening
-that ranking asks our server for it, and tells it how many realms you have open. Otherwise the apps send nothing about you
-or your play over the internet.
+The game has no accounts of its own, no ads and no purchases. It does not ask who you are or where you are. It can
+send anonymous play stats, only if you say yes, and it can show your best run in the day's ranking, only if you join.
+Opening that ranking asks our server for it, and tells it how many realms you have open. Where your phone's version
+offers it, you can link the game to your Google Play Games or Game Center account, and only then are your achievements
+sent there. Otherwise the apps send nothing about you or your play over the internet.
 
 ## Where the browser version comes from
 
@@ -68,13 +69,30 @@ Opening the ranking, whether you are in it or not, asks our server for it: the g
 have open and, only while you are in it, the day's key, to find your place. The same server as for the play stats, run by Cloudflare, receives and stores all this; what is said above about
 your internet address, encryption and the server's own backups holds here too.
 
+## Google Play Games and Game Center (only if you link them)
+
+The Android app may offer to link the game to your Google Play Games account, and the iOS app to your Game Center
+account. The game is the same without it. Until you link it, the game does not contact either of them.
+
+While it is linked, you are signed in there when the game starts, and the game tells Google or Apple which of its
+achievements you have unlocked and how far you have got with the others. They show them in your profile there, to
+whomever your settings there allow. Google's library in the Android app also collects data for analytics and
+diagnostics of its own. Google and Apple handle all this under their own privacy policies and may do so outside your
+country. We do not store your name, picture or ID from there, and none of it reaches our server or is joined with the
+play stats or the ranking.
+
+You end it in Settings by pressing the same line again: from then on the game tells them nothing more and no longer
+signs you in; Google's library stops once the app is closed. What is already in your profile stays there, and *Reset
+progress* does not change it; you can delete it in the settings of your Google Play Games or Game Center account.
+
 ## Your choice and your rights
 
-We handle the play stats and your results in the ranking, and your internet address while they are on their way, only with
-your consent (under the GDPR, Article 6(1)(a); under the Turkish law on personal data, KVKK No. 6698, your explicit
-consent). You take it back by turning *Share play stats* off or pressing *Leave* in the ranking, after which no more
-stats or results are sent and no place is asked for. What opening the ranking sends is used only to show you the list you opened; if you never open it, nothing is
-sent for it. The game plays the same either way.
+We handle the play stats and your results in the ranking, and your internet address while they are on their way, only
+with your consent (under the GDPR, Article 6(1)(a); under the Turkish law on personal data, KVKK No. 6698, your
+explicit consent). You take it back by turning *Share play stats* off or pressing *Leave* in the ranking, after which
+no more stats or results are sent and no place is asked for. Your achievements go to Google or Apple only with your consent too, until you end
+the link in Settings. What opening the ranking sends is used only to show you the list you opened; if you never open
+it, nothing is sent for it. The game plays the same either way.
 
 The law may give you the right to ask what data we hold about you, to have it corrected, deleted or handed over, and to
 object to its use. Write to the address at the top. As nothing in the stats says whose they are, we cannot find or delete
@@ -83,8 +101,9 @@ Verileri Koruma Kurumu.
 
 ## Permissions
 
-The Android app has two permissions, and Android asks you about neither: to vibrate the phone, and to use the internet,
-only for the play stats and the ranking above. *Privacy policy* in Settings opens this page in your phone's browser.
+The Android app has two permissions, and Android asks you about neither: to vibrate the phone, and to use the
+internet, only for the play stats, the ranking and Google Play Games above. *Privacy policy* in Settings opens this
+page in your phone's browser.
 
 ## Children
 

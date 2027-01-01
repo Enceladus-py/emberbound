@@ -35,6 +35,9 @@
 pub mod activity;
 mod components;
 mod dragon_charge;
+mod game_account;
+#[cfg(target_os = "ios")]
+pub mod game_center;
 pub mod ground;
 mod interpolate;
 #[cfg(target_os = "ios")]
@@ -50,6 +53,7 @@ mod view;
 
 pub use components::*;
 pub use dragon_charge::DragonCharge;
+pub use game_account::{AccountAsk, GameAccount, Standing};
 pub use interpolate::{FIXED_HZ, Interpolated};
 pub use looks::{dye_colors, fed_tint, hero_sprites, look_sheet, meal_tint, skin_outfit};
 pub use messages::*;

@@ -235,6 +235,9 @@ pub struct Settings {
     /// Whether the player chose about the play stats: they are asked once,
     /// in the camp after their first run ([`super::Profile::asks_to_share`]).
     pub analytics_asked: bool,
+    /// The player linked the game to their account at the phone's game service
+    /// (#143, `crate::game_account`). Off until they do.
+    pub game_account: bool,
     pub volumes: Volumes,
     /// High unless the player or the game's one look at the frame rate
     /// lowered it (#70). A save from before it loads as High, unset.
@@ -305,6 +308,7 @@ impl Default for Settings {
             simple_menu: false,
             analytics: false,
             analytics_asked: false,
+            game_account: false,
             volumes: Volumes::default(),
             graphics: GraphicsQuality::High,
             graphics_set_by: QualitySetBy::Default,

@@ -3,7 +3,7 @@
 // `<dir>/achievements.ron` instead.
 //
 // `id` is the achievement's stable snake case slug: its save key
-// (`achievement.<id>=` in the profile) and, later, its platform id (#143).
+// (`achievement.<id>=` in the profile) and its ID at Game Center (#143).
 // Ids are declared in code (`AchievementId`), with their names and
 // descriptions in the lexicon; an id this file leaves out is not offered.
 // The list order is the order the Achievements screen shows them in.

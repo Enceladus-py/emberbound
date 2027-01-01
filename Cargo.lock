@@ -2548,6 +2548,7 @@ dependencies = [
 name = "emberbound_domain"
 version = "0.9.0"
 dependencies = [
+ "emberbound_pixelart",
  "libm",
  "ron",
  "serde",

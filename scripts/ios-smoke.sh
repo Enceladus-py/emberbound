@@ -112,8 +112,11 @@ for part in 1 2 3 4 5 6 7 8 9 10 11 12; do
     esac
     step "run-$part" 10
 done
-# Again from the start.
+# Again from the start, by a player who linked the game to Game Center: this app is not signed for it, so
+# nobody gets signed in, and the game must go on all the same.
 xcrun simctl terminate "$device" "$id"
+save="$(xcrun simctl get_app_container "$device" "$id" data)/Library/Application Support/emberbound/emberbound-profile.txt"
+echo "settings.game_account=1" >> "$save"
 launch second-start
 wait
 step reopened 1

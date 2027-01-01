@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.VIBRATE" />
-    <!-- Only for the play stats of players who share them (src/analytics.rs). -->
+    <!-- For the play stats of players who share them (src/analytics.rs), the day's ranking
+         (src/ranking.rs) and Google Play Games for who links it (src/game_account.rs). -->
     <uses-permission android:name="android.permission.INTERNET" />
 
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
@@ -17,6 +19,16 @@
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:theme="@style/Theme.Alaz">
+
+        <!-- Google Play Games (#143). Its provider would start it with the app and sign the player in
+             unasked: PlayGamesAccount starts it once the player has linked the game. -->
+        <meta-data
+            android:name="com.google.android.gms.games.APP_ID"
+            android:value="@string/play_games_project" />
+        <provider
+            android:name="com.google.android.gms.games.provider.PlayGamesInitProvider"
+            android:authorities="${applicationId}.playgamesinitprovider"
+            tools:node="remove" />
 
         <!-- The game draws itself at any size, so no change of configuration
              may restart the activity: that would end the run. -->

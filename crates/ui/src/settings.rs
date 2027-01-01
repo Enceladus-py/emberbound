@@ -12,9 +12,10 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    ChangeScreen, GameState, InputMode, Language, MenuInput, PauseScreen, PlayerProfile, RunPhase,
-    SpriteLibrary,
+    AccountAsk, ChangeScreen, GameAccount, GameState, InputMode, Language, MenuInput, PauseScreen,
+    PlayerProfile, RunPhase, SpriteLibrary, Standing,
 };
+use emberbound_domain::game_account::Service;
 use emberbound_domain::lexicon::{Key, Lang};
 use emberbound_domain::privacy;
 use emberbound_domain::profile::{
@@ -32,6 +33,8 @@ use crate::widgets::{
 
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<SettingsTab>()
+        .init_resource::<GameAccount>()
+        .add_message::<AccountAsk>()
         .add_systems(OnEnter(GameState::Settings), spawn_settings)
         .add_systems(OnExit(GameState::Settings), |mut commands: Commands, mut open: ResMut<SettingsTab>| {
             commands.remove_resource::<ResetArmed>();
@@ -140,6 +143,9 @@ enum Row {
     LeftHanded,
     /// Share anonymous play stats (#71); off until the player turns it on.
     Analytics,
+    /// Links the game to the player's account at the phone's game service
+    /// (#143), or ends that. Named by the service.
+    GameAccount(Service),
     ShowFps,
     /// The old grid menu instead of the Hearth camp (#424).
     SimpleMenu,
@@ -202,6 +208,7 @@ impl Row {
             Row::StickSize => Key::SettingStickSize,
             Row::LeftHanded => Key::SettingLeftHanded,
             Row::Analytics => Key::SettingAnalytics,
+            Row::GameAccount(service) => Key::ServiceName(service),
             Row::ShowFps => Key::SettingShowFps,
             Row::SimpleMenu => Key::SettingSimpleMenu,
             Row::Volume => Key::SettingMasterVolume,
@@ -252,12 +259,36 @@ impl Row {
             // In small letters, which the font draws as capitals: Turkish ones
             // would dot the I of "gmail", which is another address.
             Row::Contact => Some(privacy::CONTACT.to_owned()),
+            // The app knows how it stands, not the profile: `account_value`.
+            Row::GameAccount(_) => None,
             Row::Reset | Row::Privacy | Row::Licences | Row::Back => None,
         }
     }
 
     fn adjustable(self) -> bool {
-        !matches!(self, Row::Reset | Row::Privacy | Row::Contact | Row::Licences | Row::Back)
+        !matches!(
+            self,
+            Row::GameAccount(_) | Row::Reset | Row::Privacy | Row::Contact | Row::Licences | Row::Back
+        )
+    }
+}
+
+/// How the account of [`Row::GameAccount`] stands.
+fn account_value(standing: Standing, lang: Lang) -> String {
+    let key = match standing {
+        Standing::NotLinked => Key::AccountNotLinked,
+        Standing::Linking => Key::AccountLinking,
+        Standing::Linked => Key::AccountLinked,
+        Standing::Failed => Key::AccountFailed,
+    };
+    say(lang, key)
+}
+
+/// The value at the end of any row.
+fn shown_value(row: Row, profile: &Profile, account: &GameAccount, lang: Lang) -> String {
+    match row {
+        Row::GameAccount(_) => account_value(account.standing, lang),
+        row => row.value(profile, lang).unwrap_or_default(),
     }
 }
 
@@ -289,7 +320,13 @@ fn adjusted(row: Row, settings: &mut Settings, step: i32) {
         Row::Volume => volume(&mut settings.volumes.master),
         Row::BusVolume(bus) => volume(settings.volumes.bus_mut(bus)),
         Row::Mute => settings.volumes.muted = !settings.volumes.muted,
-        Row::Tutorial | Row::Reset | Row::Privacy | Row::Contact | Row::Licences | Row::Back => {}
+        Row::Tutorial
+        | Row::GameAccount(_)
+        | Row::Reset
+        | Row::Privacy
+        | Row::Contact
+        | Row::Licences
+        | Row::Back => {}
     }
 }
 
@@ -352,6 +389,7 @@ fn spawn_settings(
     library: Res<SpriteLibrary>,
     state: Res<State<GameState>>,
     open: Res<SettingsTab>,
+    account: Res<GameAccount>,
     old_rows: Query<&Row>,
     mut focus: ResMut<MenuFocus>,
 ) {
@@ -406,8 +444,14 @@ fn spawn_settings(
             }
         });
         root.spawn(Node { min_height: px(BODY_HEIGHT), ..column() }).with_children(|list| {
-            for (order, row) in (10..).zip(Row::shown(open, *mode, over_run)) {
-                let id = list.spawn(row_bundle(order, row, &profile, lang)).id();
+            let mut rows = Row::shown(open, *mode, over_run);
+            if let (SettingsTab::Game, false, Some(service)) = (open, over_run, account.service) {
+                // Over Reset progress, which stays last.
+                rows.insert(rows.len() - 1, Row::GameAccount(service));
+            }
+            for (order, row) in (10..).zip(rows) {
+                let value = shown_value(row, &profile, &account, lang);
+                let id = list.spawn(row_bundle(order, row, value, lang)).id();
                 if focused == Some(row) {
                     focus_on = Some(id);
                 }
@@ -491,8 +535,7 @@ fn credits(library: &SpriteLibrary, lang: Lang) -> impl Bundle + use<> {
     )
 }
 
-fn row_bundle(order: u32, row: Row, profile: &Profile, lang: Lang) -> impl Bundle + use<> {
-    let value = row.value(profile, lang).unwrap_or_default();
+fn row_bundle(order: u32, row: Row, value: String, lang: Lang) -> impl Bundle + use<> {
     let name_color = if row == Row::Reset { theme::HEALTH } else { theme::PARCHMENT };
     (
         row,
@@ -553,6 +596,7 @@ fn adjust(
     mut commands: Commands,
     mut profile: ResMut<PlayerProfile>,
     mut leaving: Leaving,
+    mut asks: MessageWriter<AccountAsk>,
     mut notice: Query<&mut Text, With<Notice>>,
     language: Res<Language>,
 ) {
@@ -600,6 +644,10 @@ fn adjust(
                 crate::share::open_page(&privacy::contact_mail(&build_version()));
             }
             Row::Licences => leaving.read_licences(),
+            Row::GameAccount(_) => {
+                let linked = profile.settings.game_account;
+                asks.write(if linked { AccountAsk::Unlink } else { AccountAsk::Link });
+            }
             Row::Tutorial => profile.tutorial_done = !profile.tutorial_done,
             _ => adjusted(row, &mut profile.settings, press.step),
         }
@@ -654,15 +702,15 @@ fn disarm_reset(
 
 fn refresh_values(
     profile: Res<PlayerProfile>,
+    account: Res<GameAccount>,
     language: Res<Language>,
     mut values: Query<(&RowValue, &mut Text)>,
 ) {
-    if !profile.is_changed() {
+    if !profile.is_changed() && !account.is_changed() {
         return;
     }
     for (value, mut text) in &mut values {
-        let shown = value.0.value(&profile, language.0).unwrap_or_default();
-        set_text(&mut text, shown);
+        set_text(&mut text, shown_value(value.0, &profile, &account, language.0));
     }
 }
 
@@ -810,6 +858,34 @@ mod tests {
         press(&mut app, Row::Reset);
         assert_eq!(gold(&app), 0);
         assert!(!app.world().contains_resource::<ResetArmed>());
+    }
+
+    #[test]
+    fn a_phone_with_a_game_service_has_a_row_for_it() {
+        let mut app = settings_app();
+        app.insert_resource(GameAccount { service: Some(Service::GameCenter), ..default() });
+        app.insert_state(GameState::Settings);
+        app.update();
+        app.update();
+        let row = Row::GameAccount(Service::GameCenter);
+        let rows = on_show(&mut app);
+        assert_eq!(rows[rows.len() - 2..], [row, Row::Reset]);
+        let value = |app: &mut App| {
+            let mut values = app.world_mut().query::<(&RowValue, &Text)>();
+            values.iter(app.world()).find(|(value, _)| value.0 == row).unwrap().1.0.clone()
+        };
+        assert_eq!(value(&mut app), "NOT LINKED");
+        let asked = |app: &mut App| -> Vec<AccountAsk> {
+            app.world_mut().resource_mut::<Messages<AccountAsk>>().drain().collect()
+        };
+        press(&mut app, row);
+        assert_eq!(asked(&mut app), [AccountAsk::Link]);
+        app.world_mut().resource_mut::<PlayerProfile>().settings.game_account = true;
+        app.world_mut().resource_mut::<GameAccount>().standing = Standing::Linked;
+        app.update();
+        assert_eq!(value(&mut app), "LINKED");
+        press(&mut app, row);
+        assert_eq!(asked(&mut app), [AccountAsk::Unlink]);
     }
 
     #[test]

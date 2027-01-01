@@ -9,4 +9,5 @@ Check: `scripts/check.sh domain` (seconds).
 - Harness: `command.rs` (every input as a `Command`, RON), `scenario.rs` (expectations, `Snapshot`), `replay.rs`, `bot.rs` (balance bots).
 - Text: `lexicon/` (`mod.rs` keys, `table.rs` EN/TR entries). Every player-facing line goes here.
 - Bestiary: `bestiary.rs` + `bestiary/` (`monsters.rs`, `bosses.rs`, `ai.rs`, `boss_rules.rs`). Roster: `roster.rs` + `roster/` (`heroes.rs`, `weapons.rs`).
+- `game_account.rs` (#143): how the achievements stand at Google Play Games and Game Center, and what those stores ask about them (`scripts/achievements.sh`).
 - `analytics.rs` + `analytics/`: game events and the opt-in batch (#71).

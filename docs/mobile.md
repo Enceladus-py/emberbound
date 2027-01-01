@@ -157,7 +157,9 @@ end of their logs, and *Share report* sends that text to an app you choose. Read
 - **Vibration** goes through `MainActivity.vibrate` (`src/haptics.rs`).
 - **Play stats** of players who share them go through `MainActivity.sendStats` (`src/analytics.rs`), when the build has the
   repository's `STATS_URL`. The day's ranking goes through `MainActivity.askRanking` and `rankingAnswer`
-  (`src/ranking.rs`) to the same server. The two are all the app's internet permission is for.
+  (`src/ranking.rs`) to the same server. These and Google Play Games are all the app's internet permission is for;
+  `inspectGameReleaseManifest` (CI) fails if a library brings another permission.
+- **Google Play Games**, for players who link the game to it, is `PlayGamesAccount` ([below](#google-play-games-and-game-center)).
 - **Sharing** a run's result opens the system's share sheet through `MainActivity.share` (`crates/ui/src/share.rs`).
 - **Back** does what Escape does: it pauses a fight and leaves a menu. The manifest turns `enableOnBackInvokedCallback`
   off for it: with a `targetSdk` of 36, Android 16 and later would not send the key.
@@ -221,3 +223,58 @@ edges of the menus move in by it (`crates/ui/src/notch.rs`). `?notch=62` (`EMBER
 Screenshots workflow does for its phone.
 
 **Still missing** (#75): signing with an upload to TestFlight.
+
+## Google Play Games and Game Center
+
+A player can link the game to their account at the phone's game service, and then sees its achievements there (#143).
+It is off until they press *Link* in Settings or over the achievements; how it works is in [systems.md](systems.md). Each
+store has to know the game and its achievements first, which takes its owner's account. Until then the game does not
+speak of it, and nothing else is missing.
+
+Both companies advise signing players in as the game starts. This game asks first, as it does for the play stats.
+
+`scripts/achievements.sh` writes what both stores ask about the achievements, pictures included, into `target/store`.
+
+### Google Play Games
+
+Google's own guide is [Set up Google Play Games Services](https://developer.android.com/games/pgs/console/setup). The
+game has to be an app in the Play Console first, as a game, with a bundle uploaded (an internal test will do): only then
+does Google show the key it signs with.
+
+1. In the [Play Console](https://play.google.com/console), under *Grow users → Play Games Services → Setup and management
+   → Configuration*, say that the game uses no Google APIs yet and create it. Its texts are to be in **English (United
+   States)** first: the import takes the English ones for the default language.
+2. In *Credentials* there, *Configure* leads to the consent screen in Google Cloud: for everyone (external), with the
+   scopes `games` and `games_lite`. Publish it.
+3. *Add credential → Android → Create OAuth client*, for the package `com.kozragames.alazar`, twice:
+   - with the SHA-1 of the *app signing key certificate* (*Test and release → Setup → App signing*), for the game from
+     Google Play;
+   - with that of our own key, for the APK from the pre-release:
+     `52:6C:8F:3B:4E:DB:40:51:05:21:8A:D9:EB:65:EC:38:D7:06:69:57`
+     (`keytool -printcert -jarfile alaz-play.aab` prints it).
+
+   After each, back in the Play Console: *Done*, pick the new client in the list, *Save changes*.
+
+   With any other key, and in the `.debug` app, Google refuses the sign-in.
+4. Under *Achievements*, *Import achievements* takes `play-achievements.zip`. If they come without pictures, take
+   `play-achievements-2.zip`: two help pages of Google's spell the name of one file differently. An achievement that is
+   published can't be deleted, or changed between steps and none, or between hidden and not.
+5. Under *Testers*, add who tries it before it is published, yourself too. It can take two hours to count.
+6. Take the IDs as Android's XML (*Get resources*, on the achievements page) and save them as
+   `mobile/android/games-ids.xml`. They are no secret. A test checks that every achievement has one. From the next
+   build on, the game offers the link.
+7. When the game goes out, publish the Play Games project (*Publishing*) at least two hours before it. That page lists
+   what it still lacks: a description, a category and pictures, as on the store page.
+
+A new achievement needs an entry there and a new `games-ids.xml`; so does a new English name, which Google's file goes by.
+
+### Game Center
+
+Needs the paid Apple Developer Program and a build signed for it (#75), for Apple refuses any other.
+
+1. In App Store Connect, add the app (`com.kozragames.alazar`) and turn Game Center on for it, and for the app ID.
+2. Add each achievement from `achievements/game-center/achievements.tsv`. The ID must be the one in the table.
+3. Sign the app with `mobile/ios/Alazar.entitlements`.
+4. Set the repository variable `GAME_CENTER` to `1`: from the next build on, the game offers the link.
+
+Simulator builds always offer it, so that the code runs somewhere, but nobody can sign in there.
