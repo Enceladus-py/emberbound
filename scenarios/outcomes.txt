@@ -7,7 +7,7 @@ aurelion.ron: GameOver hero=- lv=1 kills=0 slain=0 monsters=0 bosses=[] objectiv
 aurelion_beam.ron: InRun hero=85/98 lv=2 kills=9 slain=0 monsters=31 bosses=[] objectives=0
 balbal_beaten.ron: InRun hero=100/100 lv=1 kills=3 slain=0 monsters=4 bosses=[] objectives=0
 balbal_passed_by.ron: InRun hero=100/100 lv=1 kills=0 slain=0 monsters=6 bosses=[] objectives=0
-bastion.ron: InRun hero=121/140 lv=2 kills=16 slain=0 monsters=24 bosses=[] objectives=0
+bastion.ron: InRun hero=131/140 lv=2 kills=15 slain=0 monsters=25 bosses=[] objectives=0
 bog_witch.ron: InRun hero=130/130 lv=13 kills=136 slain=2 monsters=8 bosses=[] objectives=2
 boss_calls_weather.ron: InRun hero=127/175 lv=13 kills=77 slain=1 monsters=16 bosses=[] objectives=1
 boss_waits.ron: InRun hero=101/125 lv=2 kills=181 slain=0 monsters=9 bosses=[] objectives=1
