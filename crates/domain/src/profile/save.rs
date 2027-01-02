@@ -90,6 +90,9 @@ impl Profile {
         if s.simple_menu {
             lines.push("settings.simple_menu=1".to_owned());
         }
+        if self.sends_data() {
+            lines.push(format!("consent.notice={}", Profile::NOTICE));
+        }
         lines.push(format!("settings.analytics={}", flag(s.analytics)));
         if s.analytics_asked {
             lines.push("settings.analytics_asked=1".to_owned());
@@ -171,6 +174,7 @@ impl Profile {
         }
         lines.extend(self.daily.to_lines());
         lines.extend(self.ranking.to_lines());
+        lines.extend(self.shared_stats.to_lines());
         lines.extend(self.wardrobe.to_lines());
         lines.extend(self.satchel.to_lines());
         // A newer build's grudge or shade is kept until this one holds its own.
@@ -199,11 +203,17 @@ impl Profile {
         let mut best_run = String::new();
         let mut best_run_extra = Vec::new();
         let (mut tutorial_saved, mut guide_saved) = (false, false);
+        // Saves from before the notice had a number have none.
+        let mut notice = 0;
         for line in text.lines() {
             let Some((key, value)) = line.split_once('=') else { continue };
             let (key, value) = (key.trim(), value.trim());
             tutorial_saved |= key == "tutorial_done";
             guide_saved |= key == "guide.story";
+            if key == "consent.notice" {
+                notice = value.parse().unwrap_or(0);
+                continue;
+            }
             match key.strip_prefix("best_run.") {
                 Some(field) if BestRun::FIELDS.contains(&field) => {
                     best_run.push_str(&format!("{field}={value}\n"))
@@ -231,6 +241,9 @@ impl Profile {
         if !guide_saved && profile.stats.runs > 0 {
             // Likewise the guide: they know everyone in camp.
             profile.guide = crate::guide::Guide::known();
+        }
+        if notice < Profile::NOTICE {
+            profile.ask_for_consent_again();
         }
         // The realm needs the tuning's threshold: run setup checks it.
         profile.selected = profile.playable_with(profile.selected, None, TESTING_UNLOCK_ALL);
@@ -277,6 +290,11 @@ impl Profile {
         }
         if let Some(field) = key.strip_prefix("ranking.")
             && self.ranking.read(field, value)
+        {
+            return;
+        }
+        if let Some(field) = key.strip_prefix("shared.")
+            && self.shared_stats.read(field, value)
         {
             return;
         }

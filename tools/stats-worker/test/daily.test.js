@@ -222,6 +222,8 @@ test("who holds its keys has a player's stats deleted, and nobody else's", async
   assert.deepEqual([answer.status, await answer.text()], [200, "erased\n"]);
   assert.deepEqual(await kept(env), [[2, key(2)], [4, null]]);
   assert.ok((await asker(env)({ ask: "look" })).text.includes("players 1\n"));
+  // As the game writes it (crates/domain/src/analytics/shared.rs).
+  assert.deepEqual(parseAsk(read("erase.txt")), { kind: "erase", keys: [key(1), "000000000000000a0000000000000002"] });
   // Asked again, as after an answer that was lost.
   const again = await post(env, "/v1/daily", { schema: 1, ask: "erase", keys: [key(1)] });
   assert.equal(await again.text(), "erased\n");
@@ -259,5 +261,7 @@ test("a database from before the keys takes them after the upgrade", async () =>
     "INSERT INTO batches (day, version, body) VALUES ('2026-12-21', '0.8.0', '{\"seq\":5}')";
   const env = { DB: database(before, "../upgrade-1-keys.sql") };
   await post(env, "/v1/batch", batch(6, { key: key(1) }));
-  assert.deepEqual(await kept(env), [[5, null], [6, key(1)]]);
+  // The Worker from before, until the new one is up.
+  await env.DB.prepare("INSERT INTO batches (day, version, body) VALUES (?1, ?2, ?3)").bind("2027-01-02", "0.9.0", '{"seq":7}').run();
+  assert.deepEqual(await kept(env), [[5, null], [6, key(1)], [7, null]]);
 });

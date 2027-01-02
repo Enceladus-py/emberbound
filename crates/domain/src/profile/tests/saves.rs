@@ -464,8 +464,52 @@ fn sharing_play_stats_is_asked_once_after_a_run_and_stays_off_until_then() {
     profile.settings.choose_analytics(false);
     let read = Profile::from_text(&profile.to_text());
     assert!(!read.asks_to_share() && !read.settings.analytics, "no is an answer");
-    let sharing = Profile::from_text("stats.runs=4\nsettings.analytics=1\n");
-    assert!(!sharing.asks_to_share(), "they turned it on themselves");
+    profile.settings = Settings { analytics: true, ..Settings::default() };
+    let sharing = Profile::from_text(&profile.to_text());
+    assert!(!sharing.asks_to_share() && sharing.settings.analytics, "they turned it on themselves");
+}
+
+#[test]
+fn a_yes_to_an_older_notice_is_asked_for_again_and_a_no_is_not() {
+    let mut profile = Profile::default();
+    profile.stats.runs = 1;
+    profile.settings.choose_analytics(true);
+    profile.ranking.join();
+    let text = profile.to_text();
+    assert!(Profile::from_text(&text).sends_data());
+    let line = format!("consent.notice={}\n", Profile::NOTICE);
+    assert!(text.contains(&line));
+    for older in ["", "consent.notice=0\n", "consent.notice=what\n"] {
+        let read = Profile::from_text(&text.replace(&line, older));
+        assert!(!read.sends_data() && read.asks_to_share(), "{older}");
+    }
+    profile.settings.choose_analytics(false);
+    let read = Profile::from_text(&profile.to_text().replace(&line, ""));
+    assert!(!read.settings.analytics && !read.asks_to_share());
+}
+
+#[test]
+fn who_takes_their_data_back_shares_nothing_more_and_keeps_their_progress() {
+    use crate::ranking::{RankName, key_of};
+
+    let mut profile = Profile { gold: 70, ..Profile::default() };
+    profile.settings.choose_analytics(true);
+    assert!(!profile.data_to_delete());
+    profile.shared_stats.begin(3, key_of(1, 1));
+    profile.ranking.join();
+    profile.ranking.name = Some(RankName::from_roll(5));
+    (profile.ranking.day, profile.ranking.key) = (Some(3), Some(key_of(2, 2)));
+    // Starting over forgets no key: the stats can still be deleted.
+    let fresh = Profile::from_text(&profile.erased().to_text());
+    assert_eq!((fresh.gold, fresh.shared_stats.key()), (0, Some(key_of(1, 1).as_str())));
+
+    profile.take_back_data();
+    let read = Profile::from_text(&profile.to_text());
+    assert_eq!((read.gold, read.settings.analytics, read.ranking.joined), (70, false, false));
+    assert!(read.ranking.name.is_none() && !read.asks_to_share());
+    assert!(read.data_to_delete() && !read.sends_data(), "kept until the server has heard");
+    assert_eq!(read.shared_stats.to_erase(3).unwrap(), [key_of(1, 1)]);
+    assert_eq!(read.ranking.leaving, [(3, key_of(2, 2))]);
 }
 
 #[test]

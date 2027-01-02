@@ -244,6 +244,8 @@ pub struct Profile {
     pub daily: crate::daily::DailyRecord,
     /// The best run of the day and the player's place in the day's ranking.
     pub ranking: crate::ranking::RankRecord,
+    /// The keys of the play stats shared, to have them deleted by.
+    pub shared_stats: crate::analytics::SharedStats,
     /// The looks bought with Scales and the one each hero wears.
     pub wardrobe: crate::looks::Wardrobe,
     /// The potions bought and the belt picked for runs (#421).
@@ -280,6 +282,7 @@ impl Default for Profile {
             guide: Guide::default(),
             daily: crate::daily::DailyRecord::default(),
             ranking: crate::ranking::RankRecord::default(),
+            shared_stats: crate::analytics::SharedStats::default(),
             wardrobe: crate::looks::Wardrobe::default(),
             satchel: crate::potions::Satchel::default(),
             owned_gear: crate::gear::Inventory::default(),
@@ -294,6 +297,11 @@ impl Default for Profile {
 impl Profile {
     /// The format [`Profile::to_text`] writes.
     pub const VERSION: u32 = 1;
+
+    /// Which notice the players' yeses to the play stats and the ranking are
+    /// given to. Raise it when what the game sends, keeps or uses it for
+    /// changes, so that they are asked again.
+    pub const NOTICE: u32 = 1;
 
     /// The profile to start with, from what storage holds: the saved profile
     /// if there is one, otherwise a fresh one that keeps the best run saved
@@ -321,6 +329,56 @@ impl Profile {
     /// run, if they have not chosen by themselves.
     pub fn asks_to_share(&self) -> bool {
         self.stats.runs > 0 && !self.settings.analytics && !self.settings.analytics_asked
+    }
+
+    /// The player wants what the server has of them deleted: no stats and no
+    /// results are sent from now on, and the keys of those sent wait for the
+    /// server to hear of them (`src/ranking.rs`). What is on the device stays,
+    /// but for the name they showed under.
+    pub fn take_back_data(&mut self) {
+        self.settings.choose_analytics(false);
+        self.shared_stats.erase();
+        self.ranking.leave();
+        self.ranking.name = None;
+    }
+
+    /// Whether the server is yet to hear that something is to be deleted.
+    pub fn data_to_delete(&self) -> bool {
+        self.shared_stats.erasing() || !self.ranking.leaving.is_empty()
+    }
+
+    /// Whether the player agreed to send anything: play stats, or results to
+    /// the day's ranking.
+    pub fn sends_data(&self) -> bool {
+        self.settings.analytics || self.ranking.joined
+    }
+
+    /// The saved yeses were given to an older notice than this build's, so they
+    /// don't count for what it does: no stats and no results are sent until the
+    /// player is asked again. Who had said no to the play stats is not. A day
+    /// that is over is still asked about, to pay what the player won.
+    fn ask_for_consent_again(&mut self) {
+        if std::mem::take(&mut self.settings.analytics) {
+            self.settings.analytics_asked = false;
+        }
+        self.ranking.joined = false;
+    }
+
+    /// What is left when the player erases their progress. Everything earned
+    /// is gone, but the player's preferences stay, and so does the save's
+    /// version, so a newer build doesn't take it for an old one. Dragon Scales
+    /// stay too: a store fills them, so they may have been paid for. What the
+    /// day's ranking shows of the player is still to be taken off, and the keys
+    /// of the play stats stay, so that those can still be deleted.
+    pub fn erased(&self) -> Profile {
+        Profile {
+            version: self.version,
+            settings: self.settings,
+            scales: self.scales,
+            ranking: self.ranking.erased(),
+            shared_stats: self.shared_stats.clone(),
+            ..Profile::default()
+        }
     }
 
     /// The runs the camp goes by, for who has arrived and which pages of the

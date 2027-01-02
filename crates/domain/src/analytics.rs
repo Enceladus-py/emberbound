@@ -20,9 +20,11 @@ use crate::synergy::Synergy;
 use crate::tutorial::{Lesson, TutorialOutcome};
 
 mod batch;
+mod shared;
 mod spending;
 
 pub use batch::{Batch, BatchUploader, Collector, NoUpload, Summary};
+pub use shared::SharedStats;
 pub use spending::{CAUSE_BOSS_REACH, CAUSE_MONSTER_REACH, Foe, Holdings, Spending, likely_cause};
 
 /// Port: where gameplay events are sent. Implemented by outer layers.

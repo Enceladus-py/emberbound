@@ -14,11 +14,13 @@ use emberbound_core::{
 use emberbound_domain::guide::{STORY_PAGES, Topic};
 use emberbound_domain::hub::{NpcId, PlaceId};
 use emberbound_domain::lexicon::{Key, Lang};
+use emberbound_domain::privacy;
 use emberbound_domain::profile::Profile;
 use emberbound_domain::ranking::Finish;
 use emberbound_pixelart::UiIcon;
 
 use crate::menu::{MenuFocus, MenuItem, MenuPressed, MenuRow, RowEntry, button};
+use crate::settings::PRIVACY_LINKED;
 use crate::theme::{self, font};
 use crate::widgets::{label, say, say_with, text_shadow, ui_icon};
 
@@ -99,6 +101,8 @@ pub(super) enum Turn {
     Open(GuidePage),
     /// Answers [`GuidePage::Share`].
     Share(bool),
+    /// Opens the privacy policy in a browser; the page stays.
+    Policy,
 }
 
 /// The page on the screen, and its button that Enter presses first.
@@ -159,6 +163,7 @@ fn turn(
     mut guide: ResMut<CampGuide>,
     mut profile: ResMut<PlayerProfile>,
     can_send: Option<Res<CanSendStats>>,
+    language: Res<Language>,
     mut cues: MessageWriter<GameCue>,
 ) {
     let busy = guide.open.is_some();
@@ -175,6 +180,10 @@ fn turn(
         turned = Some(Turn::On);
     }
     let Some(turned) = turned else { return };
+    if turned == Turn::Policy {
+        crate::share::open_page(&privacy::address(language.0));
+        return;
+    }
     if turned == Turn::On && !guide.whole {
         guide.whole = true;
         return;
@@ -249,12 +258,22 @@ fn lay_out(
                 root.spawn(column()).with_children(|side| {
                     let text = say(lang, Key::ShareStatsText);
                     side.spawn(parchment(say(lang, Key::ShareStatsTitle), text, 0.0));
+                    // Apart from what it is about, as the law wants it.
+                    side.spawn((
+                        label(say(lang, Key::ShareStatsConsent), font::BODY, theme::PARCHMENT),
+                        Node { max_width: px(PAGE_WIDTH), ..default() },
+                    ));
                     side.spawn(Node { column_gap: px(20), ..default() }).with_children(|row| {
                         let yes = button(110, say(lang, Key::ShareStatsYes), font::BODY, ANSWER_WIDTH);
                         row.spawn((Turn::Share(true), MenuRow(0), yes));
                         let no = button(111, say(lang, Key::ShareStatsNo), font::BODY, ANSWER_WIDTH);
                         // Enter pressed in passing shares nothing.
                         row.spawn((Turn::Share(false), Main, MenuRow(0), RowEntry, no));
+                        if PRIVACY_LINKED {
+                            let policy = say(lang, Key::PrivacyPolicy);
+                            let policy = button(112, policy, font::SMALL, ANSWER_WIDTH);
+                            row.spawn((Turn::Policy, MenuRow(0), policy));
+                        }
                     });
                 });
             }

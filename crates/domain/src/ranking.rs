@@ -406,12 +406,12 @@ fn read_leagues(text: &str) -> Vec<u8> {
 }
 
 /// A day and a key, as `day,key`.
-fn read_keyed(text: &str) -> Option<(u32, String)> {
+pub(crate) fn read_keyed(text: &str) -> Option<(u32, String)> {
     let (day, key) = text.split_once(',').filter(|(_, key)| is_key(key))?;
     Some((day.parse().ok()?, key.to_owned()))
 }
 
-fn is_key(text: &str) -> bool {
+pub(crate) fn is_key(text: &str) -> bool {
     text.len() == 32 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 

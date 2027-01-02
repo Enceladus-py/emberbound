@@ -230,7 +230,7 @@ pub struct Settings {
     pub show_fps: bool,
     /// The old grid menu instead of the Hearth camp (#424).
     pub simple_menu: bool,
-    /// Share anonymous play stats (#71). Off until the player turns it on.
+    /// Share play stats (#71). Off until the player turns it on.
     pub analytics: bool,
     /// Whether the player chose about the play stats: they are asked once,
     /// in the camp after their first run ([`super::Profile::asks_to_share`]).

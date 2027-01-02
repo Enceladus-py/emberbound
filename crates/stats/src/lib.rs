@@ -290,7 +290,7 @@ mod tests {
         for event in events {
             collector.record(event);
         }
-        collector.take_batch().expect("a batch").to_json("0.1.1")
+        collector.take_batch().expect("a batch").to_json("0.1.1", "00ff")
     }
 
     fn run_end(realm: RealmId, seconds: f32, dragons_slain: u32, outcome: RunOutcome) -> GameEvent {
