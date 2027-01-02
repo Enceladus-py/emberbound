@@ -90,7 +90,9 @@ impl Profile {
         if s.simple_menu {
             lines.push("settings.simple_menu=1".to_owned());
         }
-        lines.push(format!("consent.notice={}", Profile::NOTICE));
+        if self.sends_data() {
+            lines.push(format!("consent.notice={}", Profile::NOTICE));
+        }
         lines.push(format!("settings.analytics={}", flag(s.analytics)));
         if s.analytics_asked {
             lines.push("settings.analytics_asked=1".to_owned());

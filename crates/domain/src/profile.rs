@@ -354,8 +354,9 @@ impl Profile {
     }
 
     /// The saved yeses were given to an older notice than this build's, so they
-    /// don't count for what it does: nothing is sent until the player is asked
-    /// again. Who had said no to the play stats is not.
+    /// don't count for what it does: no stats and no results are sent until the
+    /// player is asked again. Who had said no to the play stats is not. A day
+    /// that is over is still asked about, to pay what the player won.
     fn ask_for_consent_again(&mut self) {
         if std::mem::take(&mut self.settings.analytics) {
             self.settings.analytics_asked = false;
