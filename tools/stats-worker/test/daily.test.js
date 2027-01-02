@@ -12,9 +12,9 @@ import { answerDaily, dayOf, isInTime, parseAsk } from "../src/daily.js";
 const read = (name) => readFileSync(new URL(name, import.meta.url), "utf8");
 
 // As much of D1 as the Worker uses.
-function database() {
+function database(...files) {
   const db = new DatabaseSync(":memory:");
-  db.exec(read("../schema.sql"));
+  for (const file of [...files, "../schema.sql"]) db.exec(file.endsWith(".sql") ? read(file) : file);
   return {
     prepare: (sql) => ({
       values: [],
@@ -162,7 +162,7 @@ test("what can't be is refused", async () => {
   for (const text of ["", "null", "[]", "day 365"]) assert.equal(parseAsk(text), null);
   const ask = asker({ DB: database() });
   assert.equal((await ask("nonsense")).status, 400);
-  assert.equal((await ask("x".repeat(2_000))).status, 413);
+  assert.equal((await ask("x".repeat(5_000))).status, 413);
   assert.equal((await ask({ ...run(1, "1.1.1", 9, 60), day: 364 })).status, 409);
 });
 
@@ -198,4 +198,66 @@ test("the route answers any page's game, and the stats' routes stay", async () =
   const batch = '{"schema":1,"game_version":"0.9.0","seq":0,"summary":{},"events":[]}';
   assert.equal((await post("/v1/batch", batch)).status, 204);
   assert.equal((await post("/v1/else", "")).status, 404);
+});
+
+const post = (env, path, body) =>
+  worker.fetch(new Request(`https://stats.example${path}`, { method: "POST", body: JSON.stringify(body) }), env);
+const batch = (seq, more) => ({ schema: 1, game_version: "0.9.0", seq, summary: {}, events: [], ...more });
+const kept = async (env) =>
+  (await env.DB.prepare("SELECT body, key FROM batches ORDER BY id").all()).results.map(
+    (row) => [JSON.parse(row.body).seq, row.key],
+  );
+
+test("who holds its keys has a player's stats deleted, and nobody else's", async () => {
+  const env = { DB: database() };
+  for (const [seq, n] of [[0, 1], [1, 1], [2, 2], [3, 3]]) {
+    assert.equal((await post(env, "/v1/batch", batch(seq, { key: key(n) }))).status, 204);
+  }
+  // A game from before the keys.
+  assert.equal((await post(env, "/v1/batch", batch(4))).status, 204);
+  assert.deepEqual(await kept(env), [[0, key(1)], [1, key(1)], [2, key(2)], [3, key(3)], [4, null]]);
+  // A ranking's key of the same player is another one, and its row stays.
+  await asker(env)(run(1, "1.1.1", 800, 600));
+  const answer = await post(env, "/v1/daily", { schema: 1, ask: "erase", keys: [key(1), key(3), key(9)] });
+  assert.deepEqual([answer.status, await answer.text()], [200, "erased\n"]);
+  assert.deepEqual(await kept(env), [[2, key(2)], [4, null]]);
+  assert.ok((await asker(env)({ ask: "look" })).text.includes("players 1\n"));
+  // Asked again, as after an answer that was lost.
+  const again = await post(env, "/v1/daily", { schema: 1, ask: "erase", keys: [key(1)] });
+  assert.equal(await again.text(), "erased\n");
+});
+
+test("a full request to erase fits, and one that is no list of keys is refused", async () => {
+  const env = { DB: database() };
+  const keys = Array.from({ length: 100 }, (_, n) => key(n + 1));
+  await post(env, "/v1/batch", batch(0, { key: key(100) }));
+  assert.equal((await post(env, "/v1/daily", { schema: 1, ask: "erase", keys })).status, 200);
+  assert.deepEqual(await kept(env), []);
+  for (const wrong of [undefined, [], key(1), [null], [key(1), "x"], [key(1).toUpperCase().replace("0", "A")], [...keys, key(101)]]) {
+    const refused = await post(env, "/v1/daily", { schema: 1, ask: "erase", keys: wrong });
+    assert.equal(refused.status, 400, JSON.stringify(wrong));
+  }
+  for (const wrong of ["x", 1, null]) {
+    assert.equal((await post(env, "/v1/batch", batch(0, { key: wrong }))).status, 400);
+  }
+});
+
+test("the nightly export leaves the keys out", async () => {
+  const env = { DB: database(), EXPORT_TOKEN: "0123456789abcdef" };
+  await post(env, "/v1/batch", batch(7, { key: key(1) }));
+  const day = new Date().toISOString().slice(0, 10);
+  const request = new Request(`https://stats.example/v1/day?d=${day}`, {
+    headers: { Authorization: "Bearer 0123456789abcdef" },
+  });
+  const text = await (await worker.fetch(request, env)).text();
+  assert.ok(text.includes('"seq":7') && !text.includes("key"), text);
+});
+
+test("a database from before the keys takes them after the upgrade", async () => {
+  const before =
+    "CREATE TABLE batches (id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT NOT NULL, version TEXT NOT NULL, body TEXT NOT NULL);" +
+    "INSERT INTO batches (day, version, body) VALUES ('2026-12-21', '0.8.0', '{\"seq\":5}')";
+  const env = { DB: database(before, "../upgrade-1-keys.sql") };
+  await post(env, "/v1/batch", batch(6, { key: key(1) }));
+  assert.deepEqual(await kept(env), [[5, null], [6, key(1)]]);
 });

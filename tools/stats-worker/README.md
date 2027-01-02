@@ -3,9 +3,13 @@
 A Cloudflare Worker that keeps the play stats players choose to share (#71).
 The game sends a batch now and then, only for a player who turned "Share
 play stats" on in Settings. A batch holds what happened in the game (runs,
-falls, gold, purchases) and the game's version; no player, device or install
-ID. The Worker never reads or keeps the sender's address. Batches older than
-12 months are deleted once a day, as the privacy policy says.
+falls, gold, purchases), the game's version and a random key the device drew for
+that day alone; no player, device or install ID. The device remembers its keys,
+and a player who deletes their data has it send them (`erase`): the Worker then
+deletes the batches that came with them. Nothing else uses the keys, and the
+nightly export leaves them out. The Worker never reads or keeps the sender's
+address. Batches older than 12 months are deleted once a day, as the privacy
+policy says.
 
 Each night the `Play stats` workflow (`.github/workflows/stats.yml`) fetches
 the day before and writes its totals (run length, first-boss wins by realm,
@@ -50,9 +54,13 @@ Actions:
 
 After a change to `schema.sql` or `src/`, in this folder:
 
+0. Only for a database from before 2027-01-02, once:
+   `npx wrangler d1 execute alaz-stats --remote --file=upgrade-1-keys.sql`
 1. `npx wrangler d1 execute alaz-stats --remote --file=schema.sql`
    (only adds what is missing; what is there stays).
 2. `npx wrangler deploy`
+
+In this order: the Worker from before runs on with the new column.
 
 To see that the ranking answers (`players 0` on a quiet day):
 
