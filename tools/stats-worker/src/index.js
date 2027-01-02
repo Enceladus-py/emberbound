@@ -3,18 +3,21 @@
 // POST /v1/batch  One batch from the game (src/analytics.rs), as JSON in a
 //                 plain-text body (the browser's beacon). Checked against the
 //                 batch's shape, then kept with the day it arrived and the
-//                 game's version. The sender's address is never read or kept.
+//                 game's version, and with the key the device drew for that
+//                 day, if it sent one: only who holds it can have the batch
+//                 deleted (daily.js, `erase`), and nothing else uses it. The
+//                 sender's address is never read or kept.
 // GET  /v1/day?d=YYYY-MM-DD
 //                 That day's batches, one JSON document a line, for the
 //                 nightly totals (tools/stats). Needs the header
-//                 `Authorization: Bearer <EXPORT_TOKEN>`.
+//                 `Authorization: Bearer <EXPORT_TOKEN>`. Without the keys.
 // POST /v1/daily  The day's ranking (daily.js).
 //
 // Once a day (wrangler.toml) it deletes the batches older than the 12 months
 // and the ranking's rows older than the three days that the privacy policy
 // promises (docs/store/privacy-policy.md).
 
-import { DELETE_OLD_RUNS, KEPT_DAYS, answerDaily, dayOf } from "./daily.js";
+import { DELETE_OLD_RUNS, KEPT_DAYS, answerDaily, dayOf, isKey } from "./daily.js";
 
 const MAX_BODY = 64 * 1024;
 const MAX_EVENTS = 512;
@@ -66,8 +69,9 @@ async function receive(request, env) {
     return new Response("not a batch", { status: 400, headers: CORS });
   }
   const day = new Date().toISOString().slice(0, 10);
-  await env.DB.prepare("INSERT INTO batches (day, version, body) VALUES (?1, ?2, ?3)")
-    .bind(day, batch.game_version, JSON.stringify(batch))
+  const { key, ...body } = batch;
+  await env.DB.prepare("INSERT INTO batches (day, version, body, key) VALUES (?1, ?2, ?3, ?4)")
+    .bind(day, batch.game_version, JSON.stringify(body), key)
     .run();
   return new Response(null, { status: 204, headers: CORS });
 }
@@ -87,8 +91,11 @@ export function parseBatch(text) {
   if (!isObject(batch.summary)) return null;
   if (!Array.isArray(batch.events) || batch.events.length > MAX_EVENTS) return null;
   if (!batch.events.every((event) => isObject(event) && typeof event.event === "string")) return null;
+  // Games from before 2027-01-02 send none.
+  if (batch.key !== undefined && !isKey(batch.key)) return null;
   // Keep only the fields the game sends, so nothing else can ride along.
   return {
+    key: batch.key ?? null,
     schema: 1,
     game_version: batch.game_version,
     seq: batch.seq,

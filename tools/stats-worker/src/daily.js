@@ -8,6 +8,8 @@
 //   send   keeps the better of this result and the one `key` has, its name
 //          and its league
 //   leave  takes the result of `key` off
+//   erase  deletes the play stats that came with any of `keys` (index.js), and
+//          is answered with "erased" alone
 //
 // The day after, the game looks at the day that is over with that day's key,
 // and pays its player for the place they came in. So a day's rows stay for two
@@ -21,7 +23,9 @@
 // The game reckons the points (assets/data/ranking.ron). They are not proven
 // here, only checked to be possible for what the run is said to have done.
 
-const MAX_BODY = 1024;
+const MAX_BODY = 4096;
+// How many keys one request to erase may hold; the game asks again for more.
+const MOST_KEYS = 100;
 const DAY_SECONDS = 86_400;
 // Days count from 2026-01-01 UTC, day 0 (`daily::EPOCH_DAY`).
 const EPOCH_DAY = 20_454;
@@ -45,6 +49,8 @@ const MOST_SHARE = 20;
 
 export const dayOf = (ms) => Math.floor(ms / 1000 / DAY_SECONDS) - EPOCH_DAY;
 
+// A key the device drew: nobody else can name it.
+export const isKey = (value) => typeof value === "string" && /^[0-9a-f]{32}$/.test(value);
 const isCount = (value, most) => Number.isInteger(value) && value >= 0 && value <= most;
 
 // The request, if `text` holds one; anything else is dropped.
@@ -56,10 +62,14 @@ export function parseAsk(text) {
     return null;
   }
   if (ask === null || typeof ask !== "object" || ask.schema !== 1) return null;
-  const { ask: kind, day, league, key } = ask;
+  const { ask: kind, day, league, key, keys } = ask;
+  if (kind === "erase") {
+    const some = Array.isArray(keys) && keys.length > 0 && keys.length <= MOST_KEYS;
+    return some && keys.every(isKey) ? { kind, keys } : null;
+  }
   if (!["look", "send", "leave"].includes(kind) || !isCount(day, 100_000)) return null;
   if (!isCount(league, MOST_LEAGUE) || league < 1) return null;
-  const keyed = typeof key === "string" && /^[0-9a-f]{32}$/.test(key);
+  const keyed = isKey(key);
   if (!keyed && (key !== undefined || kind !== "look")) return null;
   if (kind !== "send") return { kind, day, league, key: keyed ? key : null };
   const { name, realm, points, kills, bosses, objectives, seconds } = ask;
@@ -97,6 +107,9 @@ const SEND = `
     seconds = CASE WHEN ${BETTER} THEN excluded.seconds ELSE seconds END,
     points = MAX(excluded.points, points)`;
 
+// What came without a key, from games older than this, is nobody's to name.
+const ERASE = "DELETE FROM batches WHERE key IN (SELECT value FROM json_each(?1))";
+
 // How many days a day's rows stay after it.
 export const KEPT_DAYS = 2;
 export const DELETE_OLD_RUNS = "DELETE FROM daily_runs WHERE day < ?1";
@@ -126,6 +139,10 @@ export async function answerDaily(request, env, headers, now = Date.now()) {
   if (text.length > MAX_BODY) return reply("too large", 413);
   const ask = parseAsk(text);
   if (!ask) return reply("not a request", 400);
+  if (ask.kind === "erase") {
+    await env.DB.prepare(ERASE).bind(JSON.stringify(ask.keys)).run();
+    return reply("erased\n", 200);
+  }
   if (ask.kind === "send") {
     if (!isInTime(ask.day, ask.score, now)) return reply("not today", 409);
     const { points, seconds } = ask.score;
