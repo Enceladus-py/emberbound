@@ -1196,7 +1196,7 @@ fn promo_bosses(hero: HeroId, dragon: DragonId, realm: RealmId, bosses: usize) -
                 Step::Send(picks()),
                 Step::Wait(12),
             ]);
-            if frame >= 10 && frame % 2 == 0 {
+            if frame >= 7 && frame % 2 == 1 {
                 steps.extend([Step::Send(picks()), Step::Wait(2)]);
                 steps.push(Step::Shot(format!("boss-{realm:?}-{boss}-{frame}").to_lowercase()));
             }
@@ -1235,8 +1235,8 @@ fn promo_camp() -> Vec<Step> {
         Step::Arrive,
         Step::Wait(SETTLE),
     ];
-    for frame in 1..=3 {
-        steps.extend([shot(&format!("meadow-{frame}")), Step::Wait(90)]);
+    for frame in 1..=12 {
+        steps.extend([shot(&format!("meadow-{frame}")), Step::Wait(70)]);
     }
     for (state, name) in [
         (GameState::Dragons, "dragons"),
@@ -2010,6 +2010,37 @@ fn run_tour(
     }
 }
 
+/// The store page's fights are ones the hero wins (temporary branch).
+fn stay_well(mut hero: Query<&mut emberbound_core::Health, With<emberbound_core::Player>>) {
+    if std::env::var("SHOTS_CLOSE").is_ok() {
+        for mut health in &mut hero {
+            if !health.is_dead() {
+                health.heal(99_999.0);
+            }
+        }
+    }
+}
+
+/// Keeps the boss near enough to be in the picture (temporary branch).
+fn near_boss(
+    hero: Query<&Transform, (With<emberbound_core::Player>, Without<emberbound_core::Dragon>)>,
+    mut bosses: Query<&mut Transform, With<emberbound_core::Dragon>>,
+) {
+    let Ok(hero) = hero.single() else { return };
+    if std::env::var("SHOTS_CLOSE").is_err() {
+        return;
+    }
+    let hero = hero.translation.truncate();
+    for mut boss in &mut bosses {
+        let off = boss.translation.truncate() - hero;
+        if off.length() > 62.0 {
+            let pos = hero + off.normalize_or(Vec2::X) * 60.0;
+            boss.translation.x = pos.x;
+            boss.translation.y = pos.y;
+        }
+    }
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     let out = std::path::PathBuf::from(args.next().unwrap_or_else(|| "shots".into()));
@@ -2055,7 +2086,7 @@ fn main() {
         Some("promo-snow") => promo_bosses(HeroId::Emberseer, DragonId::Cinder, RealmId::Frostfang, 3),
         Some("promo-desert") => promo_bosses(HeroId::Warrior, DragonId::Rime, RealmId::Sunscar, 3),
         Some("promo-marsh") => promo_bosses(HeroId::Ranger, DragonId::Volta, RealmId::Marsh, 4),
-        Some("promo-lava") => promo_bosses(HeroId::Bastion, DragonId::Rime, RealmId::Caldera, 7),
+        Some("promo-lava") => promo_bosses(HeroId::Bastion, DragonId::Rime, RealmId::Caldera, 4),
         Some("promo-camp") => promo_camp(),
         Some("promo-dragons") => promo_dragons(),
         Some("store-tr") => store(Lang::Tr),
@@ -2083,5 +2114,6 @@ fn main() {
         .insert_resource(Tour { steps, at: 0, frames: 0, since: 0.0, out })
         .add_systems(PostStartup, skip_tutorial)
         .add_systems(Update, run_tour)
+        .add_systems(PreUpdate, (stay_well, near_boss))
         .run();
 }

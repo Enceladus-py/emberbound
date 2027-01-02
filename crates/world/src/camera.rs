@@ -87,6 +87,8 @@ fn fit_view(
     } else {
         run
     };
+    // The store page's pictures, taken from closer by (temporary branch).
+    let height = std::env::var("SHOTS_CLOSE").ok().and_then(|v| v.parse().ok()).unwrap_or(height);
     if let Projection::Orthographic(ortho) = camera.as_mut()
         && !matches!(ortho.scaling_mode, ScalingMode::FixedVertical { viewport_height } if viewport_height == height)
     {
