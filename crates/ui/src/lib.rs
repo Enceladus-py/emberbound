@@ -63,6 +63,7 @@ mod wishes;
 pub use end_screens::ShowSeed;
 pub use hub::CampHero;
 pub use hub::guide::{CampGuide, GuidePage};
+pub use ranking::Joining;
 pub use settings::SettingsTab;
 pub use undercity::Visitor;
 pub use vale::Flyer;

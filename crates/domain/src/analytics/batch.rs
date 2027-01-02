@@ -5,7 +5,8 @@
 //! Nothing is collected until the player has turned sharing on; turning it
 //! off drops whatever was waiting. A batch carries no install, device or
 //! player ID: only the game's version, the batch's number this session, the
-//! events and their totals.
+//! events and their totals, and the day's key to have it deleted by
+//! ([`super::SharedStats`]).
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -133,10 +134,13 @@ pub struct Batch {
 
 impl Batch {
     /// The batch as one JSON document. `game_version` is the build's
-    /// version; nothing else about the device or the player goes in.
-    pub fn to_json(&self, game_version: &str) -> String {
+    /// version and `key` the day's; nothing else about the device or the
+    /// player goes in.
+    pub fn to_json(&self, game_version: &str, key: &str) -> String {
         let mut out = String::from("{\"schema\":1,\"game_version\":");
         push_json_string(&mut out, game_version);
+        out.push_str(",\"key\":");
+        push_json_string(&mut out, key);
         let _ = write!(out, ",\"seq\":{},\"summary\":{},\"events\":[", self.seq, self.summary.to_json());
         for (i, event) in self.events.iter().enumerate() {
             if i > 0 {
@@ -343,14 +347,14 @@ mod tests {
     }
 
     #[test]
-    fn a_batch_reads_as_json_with_no_id_in_it() {
+    fn a_batch_reads_as_json_with_no_id_but_the_days_key() {
         let mut summary = Summary::default();
         summary.add(&GameEvent::SessionStart);
         summary.add(&death());
         let batch = Batch { seq: 3, events: vec![GameEvent::SessionStart], summary };
         assert_eq!(
-            batch.to_json("0.1.1"),
-            r#"{"schema":1,"game_version":"0.1.1","seq":3,"summary":{"sessions":1,"runs_started":0,"runs_ended":0,"victories":0,"seconds_played":0,"gold_earned":0,"gold_spent":0,"revives":0,"deaths":{"frostfang/monster/snow_wolf":1},"purchases":{},"gear_found":{}},"events":[{"event":"session_start"}]}"#
+            batch.to_json("0.1.1", "00ff"),
+            r#"{"schema":1,"game_version":"0.1.1","key":"00ff","seq":3,"summary":{"sessions":1,"runs_started":0,"runs_ended":0,"victories":0,"seconds_played":0,"gold_earned":0,"gold_spent":0,"revives":0,"deaths":{"frostfang/monster/snow_wolf":1},"purchases":{},"gear_found":{}},"events":[{"event":"session_start"}]}"#
         );
     }
 }

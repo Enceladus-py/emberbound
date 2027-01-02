@@ -13,12 +13,18 @@
 //! arrive behind the word to take it off. One that is not answered is let go,
 //! and what it was to say stays in the profile to go with the next. Presentation
 //! only: nothing here reaches a run.
+//!
+//! The same line brings over that the player wants their data deleted
+//! (`Profile::take_back_data`): the keys of their play stats, before anything
+//! else, and the results as for who leaves. Both are said until the server has
+//! answered.
 
 use std::time::Duration;
 
 use bevy::asset::uuid::Uuid;
 use bevy::prelude::*;
 use emberbound_core::{CatchingUp, GameState, PlayerProfile, Ranking, RankingAsk, Today, Tuning};
+use emberbound_domain::analytics::SharedStats;
 use emberbound_domain::ranking::{Request, Standings, league};
 
 use crate::analytics::STATS_URL;
@@ -67,10 +73,17 @@ pub trait Line: Send + Sync {
 #[derive(Resource)]
 pub struct RankingLine(pub Box<dyn Line>);
 
+/// What goes to the server.
+enum Said {
+    Ranking(Request),
+    /// Delete the play stats that came with these keys.
+    Erase(Vec<String>),
+}
+
 /// What was asked last and not answered yet, and when it is given up.
 #[derive(Resource, Default)]
 struct OnItsWay {
-    request: Option<(Request, Duration)>,
+    request: Option<(Said, Duration)>,
     /// There is more to say after it.
     again: bool,
     /// The player wants to see how the day stands. Without that nothing is
@@ -78,6 +91,9 @@ struct OnItsWay {
     look: bool,
     /// The server did not take the last result: see how the day stands without.
     refused: bool,
+    /// The server did not say that the stats are deleted: the rest goes first,
+    /// until something is asked for again.
+    not_erased: bool,
 }
 
 /// What the server says to a result of a day that is over or not yet begun by
@@ -92,14 +108,14 @@ fn ranking_url(stats: &str) -> Option<String> {
 }
 
 /// A roll of dice nobody can guess.
-fn roll() -> u64 {
+pub(crate) fn roll() -> u64 {
     let (high, low) = Uuid::new_v4().as_u64_pair();
     // Six bits of it are always the same, but not in the same places.
     high.rotate_left(32) ^ low
 }
 
-/// Sends what waits to be sent: a run's result, or what an earlier try did not
-/// bring over.
+/// Sends what waits to be sent: a run's result, what is to be deleted, or what
+/// an earlier try did not bring over.
 fn catch_up(resuming: Option<Res<CatchingUp>>, mut asks: MessageWriter<RankingAsk>) {
     if resuming.is_none() {
         asks.write(RankingAsk::CatchUp);
@@ -124,10 +140,10 @@ fn take_asks(
         profile.set_changed();
     }
     for &ask in asks.read() {
-        if ask == RankingAsk::CatchUp && !profile.ranking.waits(today.day, today.seconds_left, league) {
+        if ask == RankingAsk::CatchUp && !waits(&profile, &today, league) {
             continue;
         }
-        on_its_way.again = true;
+        (on_its_way.again, on_its_way.not_erased) = (true, false);
         on_its_way.look |= ask != RankingAsk::CatchUp;
         let record = &mut profile.ranking;
         // So that the screen can say what joining would show.
@@ -146,6 +162,12 @@ fn take_asks(
         ranking.unreachable = true;
         return;
     };
+    if let Some(keys) = profile.shared_stats.to_erase().filter(|_| !on_its_way.not_erased) {
+        line.0.post(SharedStats::request(&keys));
+        on_its_way.request = Some((Said::Erase(keys), time.elapsed() + PATIENCE));
+        (ranking.asking, ranking.unreachable) = (true, false);
+        return;
+    }
     let request = if std::mem::take(&mut on_its_way.refused) {
         profile.ranking.look(today.day, league)
     } else {
@@ -156,8 +178,13 @@ fn take_asks(
         return;
     }
     line.0.post(request.to_json());
-    on_its_way.request = Some((request, time.elapsed() + PATIENCE));
+    on_its_way.request = Some((Said::Ranking(request), time.elapsed() + PATIENCE));
     (ranking.asking, ranking.unreachable) = (true, false);
+}
+
+/// Whether the server is yet to hear of something.
+fn waits(profile: &PlayerProfile, today: &Today, league: u8) -> bool {
+    profile.shared_stats.to_erase().is_some() || profile.ranking.waits(today.day, today.seconds_left, league)
 }
 
 fn hear(
@@ -176,6 +203,19 @@ fn hear(
         None if time.elapsed() >= *until => None,
         None => return,
     };
+    let league = league(&profile, tuning.realms.objectives_to_unlock);
+    let request = match request {
+        Said::Ranking(request) => request,
+        Said::Erase(keys) => {
+            let erased = text.is_some_and(|text| profile.shared_stats.answered(keys, &text));
+            (on_its_way.request, on_its_way.not_erased) = (None, !erased);
+            on_its_way.again |= on_its_way.look
+                || profile.ranking.waits(today.day, today.seconds_left, league)
+                || erased && profile.shared_stats.to_erase().is_some();
+            (ranking.asking, ranking.unreachable) = (on_its_way.again, !erased);
+            return;
+        }
+    };
     let look = matches!(request, Request::Look { .. });
     let refused =
         matches!(request, Request::Send { .. }) && text.as_ref().is_some_and(|text| text.trim() == NOT_TODAY);
@@ -188,7 +228,6 @@ fn hear(
     on_its_way.request = None;
     if answer.is_some() {
         on_its_way.look &= !of_today;
-        let league = league(&profile, tuning.realms.objectives_to_unlock);
         // What still waits behind a look was refused just before, or is asked
         // for since.
         let more = if look {
@@ -547,6 +586,78 @@ mod tests {
         assert!(server.asked().is_empty());
         ask(&mut app, RankingAsk::Look);
         assert!(!server.answers(&mut app).contains("key"));
+    }
+
+    /// Who has shared stats on `days` days and is in the ranking, and wants all
+    /// of it deleted.
+    fn taken_back(server: &Server, days: u32) -> App {
+        let mut app = joined(server);
+        server.answers(&mut app);
+        for day in 0..days {
+            let key = emberbound_domain::ranking::key_of(7, day.into());
+            app.world_mut().resource_mut::<PlayerProfile>().shared_stats.begin(day, key);
+        }
+        app.world_mut().resource_mut::<PlayerProfile>().take_back_data();
+        ask(&mut app, RankingAsk::CatchUp);
+        app
+    }
+
+    fn to_delete(app: &App) -> bool {
+        app.world().resource::<PlayerProfile>().data_to_delete()
+    }
+
+    #[test]
+    fn what_is_to_be_deleted_goes_until_the_server_has_deleted_it_all() {
+        let server = Server::default();
+        // Two requests full of keys, then the day's result.
+        let mut app = taken_back(&server, 130);
+        for _ in 0..2 {
+            assert!(ranking(&app).asking && to_delete(&app));
+            let asked = server.asked();
+            assert!(asked.len() == 1 && is(&asked[0], "erase"), "{asked:?}");
+            server.says(Ok("erased\n"));
+            app.update();
+            app.update();
+        }
+        assert!(is(&server.answers(&mut app), "leave"));
+        app.update();
+        assert!(!to_delete(&app) && !ranking(&app).asking && server.asked().is_empty());
+        ask(&mut app, RankingAsk::CatchUp);
+        assert!(server.asked().is_empty());
+    }
+
+    #[test]
+    fn a_server_that_cant_delete_stats_still_takes_the_result_off_and_shows_the_day() {
+        for refusal in [Ok("not a request"), Err(())] {
+            let server = Server::default();
+            let mut app = taken_back(&server, 1);
+            assert!(is(&server.asked()[0], "erase"));
+            server.says(refusal);
+            app.update();
+            app.update();
+            assert!(is(&server.answers(&mut app), "leave"));
+            app.update();
+            app.update();
+            assert!(server.asked().is_empty(), "it does not go round and round");
+            assert!(to_delete(&app) && !ranking(&app).asking);
+            // The ranking's screen tries again, and shows the day all the same.
+            ask(&mut app, RankingAsk::Look);
+            assert!(is(&server.asked()[0], "erase"));
+            server.says(refusal);
+            app.update();
+            app.update();
+            assert!(is(&server.answers(&mut app), "look"));
+            assert!(ranking(&app).standings.is_some() && to_delete(&app));
+            app.update();
+            assert!(server.asked().is_empty());
+            // And the next main menu, by when the server may know how.
+            ask(&mut app, RankingAsk::CatchUp);
+            assert!(is(&server.asked()[0], "erase"));
+            server.says(Ok("erased"));
+            app.update();
+            app.update();
+            assert!(!to_delete(&app) && !ranking(&app).asking && server.asked().is_empty());
+        }
     }
 
     #[test]

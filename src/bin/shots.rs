@@ -50,8 +50,8 @@ use emberbound::game_account::GameServicePort;
 use emberbound::ranking::{Line, RankingLine};
 use emberbound::{GameplayPlugins, KeyValueStore, PresentationPlugins, ProfileStore};
 use emberbound_core::{
-    CommandQueue, GameState, HeroState, InputMode, PauseScreen, PlayerProfile, RunGear, RunPhase, RunStats,
-    Tuning,
+    CanSendStats, CommandQueue, GameState, HeroState, InputMode, PauseScreen, PlayerProfile, RunGear,
+    RunPhase, RunStats, Tuning,
 };
 use emberbound_domain::bestiary::{BossKind, Foe, MonsterKind};
 use emberbound_domain::boons::Boon;
@@ -71,7 +71,7 @@ use emberbound_domain::profile::{DragonId, GraphicsQuality, HeroId, Profile, Rea
 use emberbound_domain::ranking::{Finish, RankName, Score};
 use emberbound_domain::realm::Realms;
 use emberbound_domain::roster::WeaponId;
-use emberbound_ui::{CampGuide, CampHero, Flyer, GuidePage, SettingsTab, Visitor};
+use emberbound_ui::{CampGuide, CampHero, Flyer, GuidePage, Joining, SettingsTab, Visitor};
 
 /// One step of the tour.
 #[derive(Debug, Clone)]
@@ -143,6 +143,8 @@ enum Step {
     Fed(Vec<Meal>),
     /// Open a tab of the settings.
     Tab(SettingsTab),
+    /// Ask on the ranking's screen whether the player agrees to be in it.
+    AskToJoin,
     /// Show this over the paused run.
     Pause(PauseScreen),
     /// Give the player a skin in a dye, or its own colours, and wear it.
@@ -1250,6 +1252,7 @@ fn turkish() -> Vec<Step> {
         (GuidePage::Story(3), "story"),
         (GuidePage::Meet(NpcId::DragonKeeper), "introduction"),
         (GuidePage::Topic(Topic::Fight), "guide"),
+        (GuidePage::Share, "share"),
     ] {
         // The first scene's backdrop waits for its shader.
         steps.extend([Step::Guide(Some(page)), Step::Wait(40), Step::Shot(format!("camp-{name}-tr"))]);
@@ -1271,9 +1274,30 @@ fn turkish() -> Vec<Step> {
     }
     steps.extend(menus("-tr"));
     steps.extend(settings("-tr"));
+    steps.extend([Step::Go(GameState::Ranking), Step::Wait(40), Step::AskToJoin, Step::Wait(10)]);
+    steps.push(Step::Shot("menu-ranking-consent-tr".into()));
     // The fullest ranking, with its text as large as it gets.
     steps.extend([Step::SmallText(TextSize::Large), Step::Go(GameState::Ranking), Step::Wait(40)]);
     steps.push(Step::Shot("menu-ranking-large-tr".into()));
+    steps.extend([Step::AskToJoin, Step::Wait(10), Step::Shot("menu-ranking-consent-large-tr".into())]);
+    for tab in [SettingsTab::Game, SettingsTab::About] {
+        let name = format!("menu-settings-{tab:?}-large-tr").to_lowercase();
+        steps.extend([
+            Step::Go(GameState::Settings),
+            Step::Wait(40),
+            Step::Tab(tab),
+            Step::Wait(20),
+            Step::Shot(name),
+        ]);
+    }
+    steps.extend([
+        Step::Go(GameState::MainMenu),
+        Step::Wait(40),
+        Step::Guide(Some(GuidePage::Share)),
+        Step::Wait(20),
+    ]);
+    steps.extend([Step::Shot("camp-share-large-tr".into()), Step::Guide(None)]);
+    steps.extend([Step::Go(GameState::Ranking), Step::Wait(40)]);
     steps.extend([Step::Finished(Some(3)), Step::Wait(20)]);
     steps.push(Step::Shot("menu-ranking-prize-large-tr".into()));
     steps.extend([Step::Finished(None), Step::SmallText(TextSize::Normal)]);
@@ -1820,6 +1844,10 @@ fn run_tour(
             commands.insert_resource(screen);
             true
         }
+        Step::AskToJoin => {
+            commands.insert_resource(Joining(true));
+            true
+        }
         Step::Tab(tab) => {
             commands.queue(move |world: &mut World| *world.resource_mut::<SettingsTab>() = tab);
             true
@@ -1957,6 +1985,8 @@ fn main() {
         .insert_resource(ClearColor(Color::srgb_u8(0x12, 0x10, 0x1a)))
         .insert_resource(ProfileStore(Box::new(NoSave)))
         .insert_resource(RankingLine(Box::new(FullRanking)))
+        // Rows that only a build with a server has.
+        .insert_resource(CanSendStats)
         .insert_resource(GameServicePort(Box::new(UnlinkedGames)))
         .add_plugins(GameplayPlugins)
         .add_plugins(PresentationPlugins)

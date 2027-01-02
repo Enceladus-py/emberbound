@@ -171,6 +171,7 @@ impl Profile {
         }
         lines.extend(self.daily.to_lines());
         lines.extend(self.ranking.to_lines());
+        lines.extend(self.shared_stats.to_lines());
         lines.extend(self.wardrobe.to_lines());
         lines.extend(self.satchel.to_lines());
         // A newer build's grudge or shade is kept until this one holds its own.
@@ -277,6 +278,11 @@ impl Profile {
         }
         if let Some(field) = key.strip_prefix("ranking.")
             && self.ranking.read(field, value)
+        {
+            return;
+        }
+        if let Some(field) = key.strip_prefix("shared.")
+            && self.shared_stats.read(field, value)
         {
             return;
         }

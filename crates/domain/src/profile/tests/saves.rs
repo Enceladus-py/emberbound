@@ -469,6 +469,30 @@ fn sharing_play_stats_is_asked_once_after_a_run_and_stays_off_until_then() {
 }
 
 #[test]
+fn who_takes_their_data_back_shares_nothing_more_and_keeps_their_progress() {
+    use crate::ranking::{RankName, key_of};
+
+    let mut profile = Profile { gold: 70, ..Profile::default() };
+    profile.settings.choose_analytics(true);
+    assert!(!profile.data_to_delete());
+    profile.shared_stats.begin(3, key_of(1, 1));
+    profile.ranking.join();
+    profile.ranking.name = Some(RankName::from_roll(5));
+    (profile.ranking.day, profile.ranking.key) = (Some(3), Some(key_of(2, 2)));
+    // Starting over forgets no key: the stats can still be deleted.
+    let fresh = Profile::from_text(&profile.erased().to_text());
+    assert_eq!((fresh.gold, fresh.shared_stats.key()), (0, Some(key_of(1, 1).as_str())));
+
+    profile.take_back_data();
+    let read = Profile::from_text(&profile.to_text());
+    assert_eq!((read.gold, read.settings.analytics, read.ranking.joined), (70, false, false));
+    assert!(read.ranking.name.is_none() && !read.asks_to_share());
+    assert!(read.data_to_delete(), "kept until the server has heard");
+    assert_eq!(read.shared_stats.to_erase().unwrap(), [key_of(1, 1)]);
+    assert_eq!(read.ranking.leaving, [(3, key_of(2, 2))]);
+}
+
+#[test]
 fn the_guide_remembers_who_was_met_and_spares_returning_players() {
     use crate::hub::NpcId;
 

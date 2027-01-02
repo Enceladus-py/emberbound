@@ -12,8 +12,8 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    AccountAsk, ChangeScreen, GameAccount, GameState, InputMode, Language, MenuInput, PauseScreen,
-    PlayerProfile, RunPhase, SpriteLibrary, Standing,
+    AccountAsk, CanSendStats, ChangeScreen, GameAccount, GameState, InputMode, Language, MenuInput,
+    PauseScreen, PlayerProfile, Ranking, RankingAsk, RunPhase, SpriteLibrary, Standing,
 };
 use emberbound_domain::game_account::Service;
 use emberbound_domain::lexicon::{Key, Lang};
@@ -34,10 +34,13 @@ use crate::widgets::{
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<SettingsTab>()
         .init_resource::<GameAccount>()
+        .init_resource::<Ranking>()
+        .init_resource::<DataTakenBack>()
         .add_message::<AccountAsk>()
+        .add_message::<RankingAsk>()
         .add_systems(OnEnter(GameState::Settings), spawn_settings)
         .add_systems(OnExit(GameState::Settings), |mut commands: Commands, mut open: ResMut<SettingsTab>| {
-            commands.remove_resource::<ResetArmed>();
+            commands.remove_resource::<Armed>();
             *open = SettingsTab::Game;
         })
         // Back where they were opened from.
@@ -69,10 +72,12 @@ fn version_line(version: &str, build: Option<&str>) -> String {
 }
 
 /// The privacy policy has a page to link to, and the device a browser for it.
-const PRIVACY_LINKED: bool = crate::share::OPENS_PAGES && privacy::READY;
+pub(crate) const PRIVACY_LINKED: bool = crate::share::OPENS_PAGES && privacy::READY;
 
-/// Seconds Reset progress stays armed, waiting for a second press.
+/// Seconds Reset progress and Delete my data stay armed, waiting for a second
+/// press: as long as it takes to read what the press will do.
 const RESET_ARM_SECONDS: f32 = 4.0;
+const DELETE_ARM_SECONDS: f32 = 12.0;
 /// Seconds after the first press before the second counts: a double click is
 /// one press, made before the warning could be read.
 const RESET_SETTLES: f32 = 0.4;
@@ -141,7 +146,7 @@ enum Row {
     Haptics,
     StickSize,
     LeftHanded,
-    /// Share anonymous play stats (#71); off until the player turns it on.
+    /// Share play stats (#71); off until the player turns it on.
     Analytics,
     /// Links the game to the player's account at the phone's game service
     /// (#143), or ends that. Named by the service.
@@ -158,6 +163,10 @@ enum Row {
     /// Opens the privacy policy's page (#593): the stores want it linked in
     /// the app.
     Privacy,
+    /// Has the server delete the play stats and the results in the ranking
+    /// that the player sent, and sends no more. Shown where the game can send
+    /// any.
+    DeleteData,
     /// Shows where to write to who made the game, and opens a mail to it.
     Contact,
     /// Opens the notices of the open-source software in the game.
@@ -187,7 +196,7 @@ impl Row {
                 vec![Row::StickSize, Row::LeftHanded, Row::Haptics]
             }
             SettingsTab::Controls => Vec::new(),
-            SettingsTab::About => vec![Row::Contact, Row::Privacy, Row::Licences],
+            SettingsTab::About => vec![Row::Contact, Row::Privacy, Row::DeleteData, Row::Licences],
         };
         rows.retain(|row| match row {
             Row::Privacy => PRIVACY_LINKED,
@@ -217,6 +226,7 @@ impl Row {
             Row::Tutorial => Key::SettingTutorial,
             Row::Reset => Key::ResetProgress,
             Row::Privacy => Key::PrivacyPolicy,
+            Row::DeleteData => Key::DeleteData,
             Row::Contact => Key::Contact,
             Row::Licences => Key::Licences,
             Row::Back => Key::Back,
@@ -261,6 +271,8 @@ impl Row {
             Row::Contact => Some(privacy::CONTACT.to_owned()),
             // The app knows how it stands, not the profile: `account_value`.
             Row::GameAccount(_) => None,
+            // Nor how far the server has got: `deletion_value`.
+            Row::DeleteData => None,
             Row::Reset | Row::Privacy | Row::Licences | Row::Back => None,
         }
     }
@@ -268,7 +280,13 @@ impl Row {
     fn adjustable(self) -> bool {
         !matches!(
             self,
-            Row::GameAccount(_) | Row::Reset | Row::Privacy | Row::Contact | Row::Licences | Row::Back
+            Row::GameAccount(_)
+                | Row::Reset
+                | Row::Privacy
+                | Row::DeleteData
+                | Row::Contact
+                | Row::Licences
+                | Row::Back
         )
     }
 }
@@ -284,10 +302,35 @@ fn account_value(standing: Standing, lang: Lang) -> String {
     say(lang, key)
 }
 
+/// The player asked for their data to be deleted since the game was opened.
+#[derive(Resource, Default)]
+struct DataTakenBack(bool);
+
+/// How far the deletion the player asked for has got.
+fn deletion_value(profile: &Profile, outside: &Outside, lang: Lang) -> String {
+    match (profile.data_to_delete(), outside.ranking.asking, outside.taken_back.0) {
+        (true, true, _) => say(lang, Key::DeleteDataAsking),
+        // The game tells the server at the next main menu, or as it opens.
+        (true, false, _) => say(lang, Key::DeleteDataWaits),
+        (false, _, true) => say(lang, Key::DeleteDataDone),
+        (false, _, false) => String::new(),
+    }
+}
+
+/// What some rows tell of that is not the profile's: the phone's game service
+/// and the server.
+#[derive(bevy::ecs::system::SystemParam)]
+struct Outside<'w> {
+    account: Res<'w, GameAccount>,
+    ranking: Res<'w, Ranking>,
+    taken_back: Res<'w, DataTakenBack>,
+}
+
 /// The value at the end of any row.
-fn shown_value(row: Row, profile: &Profile, account: &GameAccount, lang: Lang) -> String {
+fn shown_value(row: Row, profile: &Profile, outside: &Outside, lang: Lang) -> String {
     match row {
-        Row::GameAccount(_) => account_value(account.standing, lang),
+        Row::GameAccount(_) => account_value(outside.account.standing, lang),
+        Row::DeleteData => deletion_value(profile, outside, lang),
         row => row.value(profile, lang).unwrap_or_default(),
     }
 }
@@ -324,23 +367,10 @@ fn adjusted(row: Row, settings: &mut Settings, step: i32) {
         | Row::GameAccount(_)
         | Row::Reset
         | Row::Privacy
+        | Row::DeleteData
         | Row::Contact
         | Row::Licences
         | Row::Back => {}
-    }
-}
-
-/// Everything earned is gone, but the player's preferences stay, and so
-/// does the save's version, so a newer build doesn't take it for an old one.
-/// Dragon Scales stay too: a store fills them, so they may have been paid for.
-/// And what the day's ranking shows of the player is still to be taken off.
-fn erased(profile: &Profile) -> Profile {
-    Profile {
-        version: profile.version,
-        settings: profile.settings,
-        scales: profile.scales,
-        ranking: profile.ranking.erased(),
-        ..Profile::default()
     }
 }
 
@@ -372,13 +402,15 @@ fn over_the_run(
 #[derive(Component)]
 struct RowValue(Row);
 
-/// The line under the game's rows: the reset warning, then its outcome.
+/// The line under the rows of a tab with one that erases something: the
+/// warning, then its outcome.
 #[derive(Component)]
 struct Notice;
 
-/// Reset progress was pressed once; a second press within the time erases.
+/// A row that erases something was pressed once; a second press within the time
+/// does it.
 #[derive(Resource)]
-struct ResetArmed(Timer);
+struct Armed(Row, Timer);
 
 fn spawn_settings(
     mut commands: Commands,
@@ -389,7 +421,8 @@ fn spawn_settings(
     library: Res<SpriteLibrary>,
     state: Res<State<GameState>>,
     open: Res<SettingsTab>,
-    account: Res<GameAccount>,
+    outside: Outside,
+    can_send: Option<Res<CanSendStats>>,
     old_rows: Query<&Row>,
     mut focus: ResMut<MenuFocus>,
 ) {
@@ -445,12 +478,15 @@ fn spawn_settings(
         });
         root.spawn(Node { min_height: px(BODY_HEIGHT), ..column() }).with_children(|list| {
             let mut rows = Row::shown(open, *mode, over_run);
-            if let (SettingsTab::Game, false, Some(service)) = (open, over_run, account.service) {
+            if let (SettingsTab::Game, false, Some(service)) = (open, over_run, outside.account.service) {
                 // Over Reset progress, which stays last.
                 rows.insert(rows.len() - 1, Row::GameAccount(service));
             }
+            if can_send.is_none() && !profile.data_to_delete() {
+                rows.retain(|row| *row != Row::DeleteData);
+            }
             for (order, row) in (10..).zip(rows) {
-                let value = shown_value(row, &profile, &account, lang);
+                let value = shown_value(row, &profile, &outside, lang);
                 let id = list.spawn(row_bundle(order, row, value, lang)).id();
                 if focused == Some(row) {
                     focus_on = Some(id);
@@ -458,12 +494,18 @@ fn spawn_settings(
             }
             match open {
                 SettingsTab::Game => {
-                    // What sharing play stats sends, in plain words.
+                    // What sharing play stats sends, in plain words, and apart
+                    // from that what turning it on says: the law wants the two
+                    // kept separate.
                     list.spawn(note(say(lang, Key::AnalyticsNote), theme::MUTED));
+                    list.spawn(note(say(lang, Key::AnalyticsConsent), theme::PARCHMENT));
                     list.spawn((Notice, note(String::new(), theme::HEALTH)));
                 }
                 SettingsTab::Controls => _ = list.spawn(how_to_play(lang)),
-                SettingsTab::About => _ = list.spawn(credits(&library, lang)),
+                SettingsTab::About => {
+                    list.spawn((Notice, note(String::new(), theme::HEALTH)));
+                    list.spawn(credits(&library, lang));
+                }
                 SettingsTab::Display | SettingsTab::Sound => {}
             }
         });
@@ -536,7 +578,8 @@ fn credits(library: &SpriteLibrary, lang: Lang) -> impl Bundle + use<> {
 }
 
 fn row_bundle(order: u32, row: Row, value: String, lang: Lang) -> impl Bundle + use<> {
-    let name_color = if row == Row::Reset { theme::HEALTH } else { theme::PARCHMENT };
+    let name_color =
+        if matches!(row, Row::Reset | Row::DeleteData) { theme::HEALTH } else { theme::PARCHMENT };
     (
         row,
         MenuItem { order, adjustable: row.adjustable() },
@@ -592,23 +635,25 @@ fn adjust(
     rows: Query<&Row>,
     tabs: Query<&TabButton>,
     mut open: ResMut<SettingsTab>,
-    armed: Option<Res<ResetArmed>>,
+    armed: Option<Res<Armed>>,
     mut commands: Commands,
     mut profile: ResMut<PlayerProfile>,
     mut leaving: Leaving,
     mut asks: MessageWriter<AccountAsk>,
+    mut server: MessageWriter<RankingAsk>,
+    mut taken_back: ResMut<DataTakenBack>,
     mut notice: Query<&mut Text, With<Notice>>,
     language: Res<Language>,
 ) {
-    let mut is_armed = armed.is_some();
-    let settled = armed.is_some_and(|armed| armed.0.elapsed_secs() >= RESET_SETTLES);
+    let settled = armed.as_ref().is_some_and(|armed| armed.1.elapsed_secs() >= RESET_SETTLES);
+    let mut armed = armed.map(|armed| armed.0);
     for press in pressed.read() {
         if let Ok(&TabButton(tab)) = tabs.get(press.item)
             && open.set_if_neq(tab)
         {
             // The warning goes with its tab, so the reset it is about does too.
-            commands.remove_resource::<ResetArmed>();
-            is_armed = false;
+            commands.remove_resource::<Armed>();
+            armed = None;
         }
         let Ok(&row) = rows.get(press.item) else { continue };
         let say_notice = |notice: &mut Query<&mut Text, With<Notice>>, key: Key| {
@@ -616,26 +661,40 @@ fn adjust(
                 set_text(&mut text, say(language.0, key));
             }
         };
-        // Any other row calls the reset off, and its warning with it.
-        if is_armed && row != Row::Reset {
-            commands.remove_resource::<ResetArmed>();
-            is_armed = false;
+        // Any other row calls it off, and its warning with it.
+        if armed.is_some_and(|armed| armed != row) {
+            commands.remove_resource::<Armed>();
+            armed = None;
             if let Ok(mut text) = notice.single_mut() {
                 set_text(&mut text, String::new());
             }
         }
         match row {
             Row::Back => leaving.leave(),
-            Row::Reset if is_armed && !settled => {}
-            Row::Reset if is_armed => {
-                is_armed = false;
-                profile.0 = erased(&profile);
-                commands.remove_resource::<ResetArmed>();
+            Row::Reset | Row::DeleteData if armed.is_some() && !settled => {}
+            Row::Reset if armed.is_some() => {
+                armed = None;
+                profile.0 = profile.erased();
+                commands.remove_resource::<Armed>();
                 say_notice(&mut notice, Key::ProgressErased);
             }
-            Row::Reset => {
-                commands.insert_resource(ResetArmed(Timer::from_seconds(RESET_ARM_SECONDS, TimerMode::Once)));
-                say_notice(&mut notice, Key::ResetConfirm);
+            Row::DeleteData if armed.is_some() => {
+                armed = None;
+                profile.take_back_data();
+                taken_back.0 = true;
+                server.write(RankingAsk::CatchUp);
+                commands.remove_resource::<Armed>();
+                if let Ok(mut text) = notice.single_mut() {
+                    set_text(&mut text, String::new());
+                }
+            }
+            Row::Reset | Row::DeleteData => {
+                let (seconds, warning) = match row {
+                    Row::Reset => (RESET_ARM_SECONDS, Key::ResetConfirm),
+                    _ => (DELETE_ARM_SECONDS, Key::DeleteDataConfirm),
+                };
+                commands.insert_resource(Armed(row, Timer::from_seconds(seconds, TimerMode::Once)));
+                say_notice(&mut notice, warning);
             }
             Row::Privacy => {
                 crate::share::open_page(&privacy::address(language.0));
@@ -683,17 +742,17 @@ impl Leaving<'_> {
     }
 }
 
-/// An armed reset that isn't confirmed in time stands down.
+/// An armed row that isn't pressed again in time stands down.
 fn disarm_reset(
     time: Res<Time>,
-    armed: Option<ResMut<ResetArmed>>,
+    armed: Option<ResMut<Armed>>,
     mut commands: Commands,
     mut notice: Query<&mut Text, With<Notice>>,
 ) {
     if let Some(mut armed) = armed
-        && armed.0.tick(time.delta()).just_finished()
+        && armed.1.tick(time.delta()).just_finished()
     {
-        commands.remove_resource::<ResetArmed>();
+        commands.remove_resource::<Armed>();
         if let Ok(mut text) = notice.single_mut() {
             set_text(&mut text, String::new());
         }
@@ -702,15 +761,15 @@ fn disarm_reset(
 
 fn refresh_values(
     profile: Res<PlayerProfile>,
-    account: Res<GameAccount>,
+    outside: Outside,
     language: Res<Language>,
     mut values: Query<(&RowValue, &mut Text)>,
 ) {
-    if !profile.is_changed() && !account.is_changed() {
+    if !profile.is_changed() && !outside.account.is_changed() && !outside.ranking.is_changed() {
         return;
     }
     for (value, mut text) in &mut values {
-        set_text(&mut text, shown_value(value.0, &profile, &account, language.0));
+        set_text(&mut text, shown_value(value.0, &profile, &outside, language.0));
     }
 }
 
@@ -815,9 +874,9 @@ mod tests {
         app.update();
         assert!(on_show(&mut app).contains(&Row::Language));
         press(&mut app, Row::Reset);
-        assert!(app.world().contains_resource::<ResetArmed>());
+        assert!(app.world().contains_resource::<Armed>());
         press(&mut app, TabButton(SettingsTab::Sound));
-        assert!(!app.world().contains_resource::<ResetArmed>());
+        assert!(!app.world().contains_resource::<Armed>());
         assert_eq!(on_show(&mut app), Row::shown(SettingsTab::Sound, InputMode::Keyboard, false));
         let focus = app.world().resource::<MenuFocus>().0.unwrap();
         assert_eq!(
@@ -842,10 +901,10 @@ mod tests {
         };
         for other in [Row::Language, Row::Tutorial] {
             press(&mut app, Row::Reset);
-            assert!(app.world().contains_resource::<ResetArmed>());
+            assert!(app.world().contains_resource::<Armed>());
             assert!(!warning(&mut app).is_empty());
             press(&mut app, other);
-            assert!(!app.world().contains_resource::<ResetArmed>(), "{other:?} calls it off");
+            assert!(!app.world().contains_resource::<Armed>(), "{other:?} calls it off");
             assert!(warning(&mut app).is_empty());
         }
 
@@ -857,7 +916,56 @@ mod tests {
         }
         press(&mut app, Row::Reset);
         assert_eq!(gold(&app), 0);
-        assert!(!app.world().contains_resource::<ResetArmed>());
+        assert!(!app.world().contains_resource::<Armed>());
+    }
+
+    #[test]
+    fn deleting_ones_data_takes_a_second_look_and_says_how_far_it_has_got() {
+        use emberbound_domain::ranking::key_of;
+
+        let mut app = settings_app();
+        app.insert_resource(SettingsTab::About).insert_state(GameState::Settings);
+        let frame = std::time::Duration::from_millis(500);
+        app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(frame));
+        app.update();
+        app.update();
+        assert!(!on_show(&mut app).contains(&Row::DeleteData), "this build sends nothing");
+        app.insert_resource(CanSendStats);
+        press(&mut app, TabButton(SettingsTab::Sound));
+        press(&mut app, TabButton(SettingsTab::About));
+        assert!(on_show(&mut app).contains(&Row::DeleteData));
+        {
+            let mut profile = app.world_mut().resource_mut::<PlayerProfile>();
+            profile.gold = 70;
+            profile.settings.choose_analytics(true);
+            profile.shared_stats.begin(3, key_of(1, 1));
+        }
+        let value = |app: &mut App| {
+            let mut values = app.world_mut().query::<(&RowValue, &Text)>();
+            values.iter(app.world()).find(|(value, _)| value.0 == Row::DeleteData).unwrap().1.0.clone()
+        };
+        let asked = |app: &mut App| -> Vec<RankingAsk> {
+            app.world_mut().resource_mut::<Messages<RankingAsk>>().drain().collect()
+        };
+        press(&mut app, Row::DeleteData);
+        press(&mut app, Row::Privacy);
+        press(&mut app, Row::DeleteData);
+        assert!(asked(&mut app).is_empty() && !app.world().resource::<PlayerProfile>().data_to_delete());
+        assert_eq!(value(&mut app), "");
+        press(&mut app, Row::DeleteData);
+        assert_eq!(asked(&mut app), [RankingAsk::CatchUp]);
+        let profile = app.world().resource::<PlayerProfile>();
+        assert!(profile.data_to_delete() && !profile.settings.analytics && profile.gold == 70);
+        assert_eq!(value(&mut app), "WHEN ONLINE");
+        app.world_mut().resource_mut::<Ranking>().asking = true;
+        app.update();
+        assert_eq!(value(&mut app), "DELETING...");
+        app.world_mut().resource_mut::<Ranking>().asking = false;
+        let mut profile = app.world_mut().resource_mut::<PlayerProfile>();
+        let keys = profile.shared_stats.to_erase().unwrap();
+        profile.shared_stats.answered(&keys, "erased");
+        app.update();
+        assert_eq!(value(&mut app), "DELETED");
     }
 
     #[test]
@@ -1009,7 +1117,7 @@ mod tests {
         assert_eq!(profile.settings.hud_size, HudSize::Large, "and back");
         let large = say(Lang::Tr, Key::HudSize(HudSize::Large));
         assert_eq!(Row::HudSize.value(&profile, Lang::Tr), Some(large));
-        assert_eq!(erased(&profile).settings.hud_size, HudSize::Large, "a reset keeps it");
+        assert_eq!(profile.erased().settings.hud_size, HudSize::Large, "a reset keeps it");
     }
 
     #[test]
@@ -1075,7 +1183,7 @@ mod tests {
         for mode in [InputMode::Keyboard, InputMode::Touch] {
             assert!(rows(mode, false).contains(&Row::Tutorial));
         }
-        assert!(!erased(&profile).tutorial_done, "a fresh start plays it again");
+        assert!(!profile.erased().tutorial_done, "a fresh start plays it again");
     }
 
     #[test]
@@ -1089,7 +1197,7 @@ mod tests {
             elapsed: 30.0,
             chain: BestRun::USUAL_CHAIN,
         });
-        let fresh = erased(&profile);
+        let fresh = profile.erased();
         assert_eq!(fresh.settings, profile.settings);
         assert_eq!(
             fresh,

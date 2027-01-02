@@ -354,6 +354,11 @@ pub enum Key {
     /// The button to join, and what joining does, under the name `{0}`.
     RankingJoin,
     RankingJoinHint,
+    /// What joining sends and what becomes of it; the player's name.
+    RankingJoinText,
+    RankingConsent,
+    RankingConsentYes,
+    RankingConsentNo,
     /// For who joined: their name `{0}`, the button for another, the one to
     /// leave.
     RankingJoined,
@@ -833,15 +838,17 @@ pub enum Key {
     GraphicsQuality(GraphicsQuality),
     /// A setting the game picked by itself, `{0}` the value.
     AutoPicked,
-    /// Sharing anonymous play stats (#71), off until turned on.
+    /// Sharing play stats (#71), off until turned on.
     SettingAnalytics,
     /// What sharing play stats sends, under the settings rows.
     AnalyticsNote,
+    AnalyticsConsent,
     /// Over the screen while a run cut short is made ready to go on with.
     BackToRun,
     /// The question about play stats, asked once in the camp, and its answers.
     ShareStatsTitle,
     ShareStatsText,
+    ShareStatsConsent,
     ShareStatsYes,
     ShareStatsNo,
     SettingMasterVolume,
@@ -852,6 +859,12 @@ pub enum Key {
     On,
     Off,
     PrivacyPolicy,
+    /// Has the server delete what the player sent (`Profile::take_back_data`).
+    DeleteData,
+    DeleteDataConfirm,
+    DeleteDataAsking,
+    DeleteDataWaits,
+    DeleteDataDone,
     /// The settings' way to write to who made the game.
     Contact,
     /// The notices of the open-source software in the game.
@@ -1199,9 +1212,11 @@ impl Key {
             Key::AutoPicked,
             Key::SettingAnalytics,
             Key::AnalyticsNote,
+            Key::AnalyticsConsent,
             Key::BackToRun,
             Key::ShareStatsTitle,
             Key::ShareStatsText,
+            Key::ShareStatsConsent,
             Key::ShareStatsYes,
             Key::ShareStatsNo,
             SettingMasterVolume,
@@ -1213,6 +1228,11 @@ impl Key {
             ResetConfirm,
             ProgressErased,
             PrivacyPolicy,
+            Key::DeleteData,
+            Key::DeleteDataConfirm,
+            Key::DeleteDataAsking,
+            Key::DeleteDataWaits,
+            Key::DeleteDataDone,
             Key::Contact,
             Key::TabGame,
             Key::TabDisplay,
@@ -1267,6 +1287,10 @@ impl Key {
             Key::RankingEmpty,
             Key::RankingJoin,
             Key::RankingJoinHint,
+            Key::RankingJoinText,
+            Key::RankingConsent,
+            Key::RankingConsentYes,
+            Key::RankingConsentNo,
             Key::RankingJoined,
             Key::RankingRename,
             Key::RankingLeave,

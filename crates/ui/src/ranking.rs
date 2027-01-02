@@ -15,11 +15,13 @@ use emberbound_core::{
     Today, Tuning,
 };
 use emberbound_domain::lexicon::{Key, Lang, fill, rank_name, text, upper};
+use emberbound_domain::privacy;
 use emberbound_domain::ranking::{Finish, Prizes, RankName, RankRecord, RankingRules, Row, Score, league};
 use emberbound_pixelart::UiIcon;
 
 use crate::hearth::{HearthFire, MENU_DIM, backdrop};
 use crate::menu::{MenuPressed, MenuRow, back_button, button, primary_button_sized};
+use crate::settings::PRIVACY_LINKED;
 use crate::theme::{self, font};
 use crate::widgets::{DeviceText, label, panel, say, say_with, text_shadow, title_beside_back, ui_icon};
 
@@ -27,7 +29,9 @@ pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<Ranking>()
         .add_message::<RankingAsk>()
         .add_message::<GameCue>()
+        .init_resource::<Joining>()
         .add_systems(OnEnter(GameState::Ranking), (ask, spawn_screen))
+        .add_systems(OnExit(GameState::Ranking), |mut joining: ResMut<Joining>| joining.0 = false)
         .add_systems(Update, (choose, go_back, fill_board).run_if(in_state(GameState::Ranking)));
 }
 
@@ -35,10 +39,19 @@ pub(crate) fn plugin(app: &mut App) {
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 enum Item {
     Ask(RankingAsk),
+    /// Asks for the player's consent before they are in, or takes that back.
+    Consent(bool),
+    /// Opens the privacy policy in a browser.
+    Policy,
     /// Takes the gold that waits for a place.
     Take,
     Back,
 }
+
+/// The player pressed Join and is asked for their consent, in the place of
+/// their own panel.
+#[derive(Resource, Default)]
+pub struct Joining(pub bool);
 
 /// Holds both panels, each filled anew when something on it changes.
 #[derive(Component)]
@@ -53,7 +66,7 @@ struct ListPanel;
 /// What each panel last showed, and the day.
 #[derive(Default)]
 struct Shown {
-    own: Option<(bool, Option<RankName>, Option<Score>, Option<Finish>, Option<Finish>)>,
+    own: Option<(bool, bool, Option<RankName>, Option<Score>, Option<Finish>, Option<Finish>)>,
     list: Option<(Ranking, u8)>,
     day: u32,
 }
@@ -128,6 +141,7 @@ fn fill_board(
     today: Res<Today>,
     language: Res<Language>,
     library: Res<SpriteLibrary>,
+    joining: Res<Joining>,
     mut asks: MessageWriter<RankingAsk>,
     mut shown: Local<Shown>,
 ) {
@@ -142,10 +156,13 @@ fn fill_board(
     }
     let best = profile.ranking.best_on(today.day);
     let (yesterday, prize) = (profile.ranking.yesterday(today.day), profile.ranking.prize());
-    let of_own = Some((profile.ranking.joined, profile.ranking.name, best, yesterday, prize));
+    let of_own = Some((joining.0, profile.ranking.joined, profile.ranking.name, best, yesterday, prize));
     if shown.own != of_own {
         shown.own = of_own;
         commands.entity(own).despawn_related::<Children>().with_children(|own| {
+            if joining.0 {
+                return consent(own, &profile.ranking, lang);
+            }
             own.spawn(heading(say(lang, Key::RankingBest), theme::EMBER));
             match best {
                 Some(best) => {
@@ -290,13 +307,33 @@ fn reckoning(score: &Score, rules: &RankingRules, lang: Lang) -> Vec<(String, St
     ]
 }
 
+/// What joining sends and what becomes of it, and apart from that the question
+/// whether the player agrees.
+fn consent(own: &mut ChildSpawnerCommands, record: &RankRecord, lang: Lang) {
+    let name = record.name.map(|name| rank_name(lang, name)).unwrap_or_default();
+    own.spawn(heading(say(lang, Key::RankingJoin), theme::EMBER));
+    own.spawn(wrapped(say_with(lang, Key::RankingJoinText, &[&name]), theme::PARCHMENT));
+    own.spawn(Node { flex_grow: 1.0, ..default() });
+    own.spawn(wrapped(say(lang, Key::RankingConsent), theme::XP));
+    own.spawn(Node { column_gap: px(12), ..default() }).with_children(|row| {
+        let yes = button(1, say(lang, Key::RankingConsentYes), font::SMALL, 220.0);
+        row.spawn((Item::Ask(RankingAsk::Join), MenuRow(0), yes));
+        let no = button(2, say(lang, Key::RankingConsentNo), font::SMALL, 144.0);
+        row.spawn((Item::Consent(false), MenuRow(0), no));
+    });
+    if PRIVACY_LINKED {
+        let policy = button(3, say(lang, Key::PrivacyPolicy), font::SMALL, 376.0);
+        own.spawn((Item::Policy, policy));
+    }
+}
+
 /// Joining, or what who joined can do.
 fn membership(own: &mut ChildSpawnerCommands, record: &RankRecord, lang: Lang) {
     let name = record.name.map(|name| rank_name(lang, name)).unwrap_or_default();
     if !record.joined {
         own.spawn(wrapped(say_with(lang, Key::RankingJoinHint, &[&name]), theme::MUTED));
         own.spawn((
-            Item::Ask(RankingAsk::Join),
+            Item::Consent(true),
             primary_button_sized(1, say(lang, Key::RankingJoin), font::BODY, OWN_WIDTH - 44.0),
         ));
         return;
@@ -382,6 +419,8 @@ fn choose(
     time: Res<Time<Real>>,
     mut settled: Local<Duration>,
     mut profile: ResMut<PlayerProfile>,
+    mut joining: ResMut<Joining>,
+    language: Res<Language>,
     mut cues: MessageWriter<GameCue>,
     mut asks: MessageWriter<RankingAsk>,
     mut screens: MessageWriter<ChangeScreen>,
@@ -395,8 +434,16 @@ fn choose(
                 if matches!(ask, RankingAsk::Join | RankingAsk::Leave) {
                     *settled = time.elapsed() + SECOND_THOUGHT;
                 }
+                joining.0 = false;
                 asks.write(ask);
             }
+            Ok(&Item::Consent(asked)) => {
+                if time.elapsed() >= *settled {
+                    *settled = time.elapsed() + SECOND_THOUGHT;
+                    joining.0 = asked;
+                }
+            }
+            Ok(Item::Policy) => _ = crate::share::open_page(&privacy::address(language.0)),
             Ok(Item::Take) => {
                 take_prize(&mut profile, &mut cues);
                 *settled = time.elapsed() + SECOND_THOUGHT;
@@ -524,6 +571,19 @@ mod tests {
         let mut app = app(|_| {});
         asked(&mut app);
         assert!(says(&mut app, "NO RUN FINISHED YET TODAY") && says(&mut app, "NO ACCOUNT"));
+        press(&mut app, Item::Consent(true));
+        assert!(says(&mut app, "EXPLICIT CONSENT") && !says(&mut app, "NO RUN FINISHED"));
+        press(&mut app, Item::Ask(RankingAsk::Join));
+        assert_eq!(asked(&mut app), [], "a double tap agrees to nothing");
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(SECOND_THOUGHT));
+        app.update();
+        app.update();
+        press(&mut app, Item::Consent(false));
+        assert!(says(&mut app, "NO RUN FINISHED") && asked(&mut app).is_empty());
+        app.update();
+        press(&mut app, Item::Consent(true));
+        app.update();
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::ZERO));
         press(&mut app, Item::Ask(RankingAsk::Join));
         assert_eq!(asked(&mut app), [RankingAsk::Join]);
         app.world_mut().resource_mut::<PlayerProfile>().ranking.join();

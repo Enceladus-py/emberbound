@@ -1,4 +1,4 @@
-//! Analytics (#71), as the app collects them: anonymous play stats for
+//! Analytics (#71), as the app collects them: play stats for
 //! tuning difficulty and the economy, only for a player who has turned
 //! "Share play stats" on in Settings (off by default).
 //!
@@ -14,7 +14,9 @@
 //! Events are batched on the device with their totals ([`Batch`]) and
 //! handed to an [`AnalyticsUpload`] when a fight is paused, an end screen
 //! is left, the window loses focus or the app closes, or a batch is full.
-//! No batch carries an install, device or player ID. Where a batch goes is
+//! No batch carries an install, device or player ID, but for a key drawn anew
+//! each day, which the device keeps so that the player can have the stats
+//! deleted (`SharedStats`, asked for by `ranking`). Where a batch goes is
 //! configuration, not code: `?analytics=` on the web, `EMBERBOUND_ANALYTICS`
 //! natively, `log` (the app's log, nothing leaves the device), `off`, or
 //! natively `file:<path>` (one JSON line a batch). By default the web build
@@ -35,11 +37,12 @@ use bevy::prelude::*;
 use bevy::window::{AppLifecycle, WindowFocused, WindowOccluded};
 use emberbound_core::{
     ActorKind, AnalyticsSink, CanSendStats, CatchingUp, DamageApplied, Dragon, GameState, HeroState, Monster,
-    Player, PlayerProfile, Poisoned, RunPhase, RunStats,
+    Player, PlayerProfile, Poisoned, RunPhase, RunStats, Today,
 };
 use emberbound_domain::analytics::{
     Analytics, Batch, BatchUploader, Collector, Foe, GameEvent, Holdings, NoUpload, likely_cause,
 };
+use emberbound_domain::ranking::key_of;
 
 pub struct AnalyticsPlugin;
 
@@ -233,15 +236,20 @@ fn sends_somewhere(setting: Option<&str>) -> bool {
 /// The gate follows the player's choice in Settings.
 ///
 /// While a run cut short is played over nothing is kept: it was all told as
-/// it happened.
+/// it happened. Who shares has the day's key drawn here, well before the first
+/// batch goes, so that it is saved by then.
 fn follow_consent(
-    profile: Res<PlayerProfile>,
+    mut profile: ResMut<PlayerProfile>,
+    today: Res<Today>,
     gate: Res<SharedCollector>,
     resuming: Option<Res<CatchingUp>>,
     mut resumed: Local<bool>,
 ) {
     let mut collector = gate.lock();
     let given = profile.settings.analytics && resuming.is_none();
+    if given && profile.shared_stats.wants_key(today.day) {
+        profile.shared_stats.begin(today.day, key_of(crate::ranking::roll(), crate::ranking::roll()));
+    }
     let back = std::mem::replace(&mut *resumed, resuming.is_some()) && resuming.is_none();
     if collector.consent() != Some(given) {
         if given {
@@ -324,13 +332,22 @@ fn note_spending(
 }
 
 impl AnalyticsUpload {
-    fn send(&mut self, batch: Batch) {
-        self.0.upload(&batch.to_json(crate::GAME_VERSION));
+    /// Sends `batch` with the day's key. Without one it is let go: the player
+    /// has just asked for their stats to be deleted, and nobody could delete
+    /// this.
+    fn send(&mut self, batch: Batch, profile: &PlayerProfile) {
+        if let Some(key) = profile.shared_stats.key() {
+            self.0.upload(&batch.to_json(crate::GAME_VERSION, key));
+        }
     }
 }
 
 /// A full batch goes at once.
-fn send_full_batch(gate: Res<SharedCollector>, mut upload: ResMut<AnalyticsUpload>) {
+fn send_full_batch(
+    gate: Res<SharedCollector>,
+    profile: Res<PlayerProfile>,
+    mut upload: ResMut<AnalyticsUpload>,
+) {
     let batch = {
         let mut collector = gate.lock();
         if !collector.is_full() {
@@ -339,15 +356,15 @@ fn send_full_batch(gate: Res<SharedCollector>, mut upload: ResMut<AnalyticsUploa
         collector.take_batch()
     };
     if let Some(batch) = batch {
-        upload.send(batch);
+        upload.send(batch, &profile);
     }
 }
 
 /// Sends whatever is waiting (a pause, an end screen left).
-fn send_batch(gate: Res<SharedCollector>, mut upload: ResMut<AnalyticsUpload>) {
+fn send_batch(gate: Res<SharedCollector>, profile: Res<PlayerProfile>, mut upload: ResMut<AnalyticsUpload>) {
     let batch = gate.lock().take_batch();
     if let Some(batch) = batch {
-        upload.send(batch);
+        upload.send(batch, &profile);
     }
 }
 
@@ -359,6 +376,7 @@ fn send_before_leaving(
     mut occlusion: MessageReader<WindowOccluded>,
     mut lifecycle: MessageReader<AppLifecycle>,
     gate: Res<SharedCollector>,
+    profile: Res<PlayerProfile>,
     upload: ResMut<AnalyticsUpload>,
 ) {
     // Read them all, so old messages never send a later batch.
@@ -367,7 +385,7 @@ fn send_before_leaving(
     let hidden = occlusion.read().filter(|event| event.occluded).count() > 0;
     let suspending = lifecycle.read().filter(|event| matches!(event, AppLifecycle::WillSuspend)).count() > 0;
     if exiting || lost_focus || hidden || suspending {
-        send_batch(gate, upload);
+        send_batch(gate, profile, upload);
     }
 }
 
@@ -481,6 +499,44 @@ mod tests {
         app.world_mut().write_message(AppExit::Success);
         app.update();
         assert!(uploaded(&kept).is_empty(), "{:?}", uploaded(&kept));
+    }
+
+    #[test]
+    fn every_batch_goes_with_the_days_key_which_the_profile_keeps() {
+        let kept = Kept::default();
+        let mut app = app(true, &kept);
+        let key = |app: &App| app.world().resource::<PlayerProfile>().shared_stats.key().unwrap().to_owned();
+        let first = key(&app);
+        play_a_run(&mut app);
+        app.world_mut().resource_mut::<Today>().day += 1;
+        app.update();
+        let second = key(&app);
+        play_a_run(&mut app);
+        assert_ne!(first, second);
+        let batches = uploaded(&kept);
+        assert_eq!(batches.len(), 2, "{batches:?}");
+        for (batch, key) in batches.iter().zip([&first, &second]) {
+            assert!(batch.contains(&format!(r#""key":"{key}""#)), "{key}: {batch}");
+        }
+        assert_eq!(
+            app.world().resource::<PlayerProfile>().shared_stats.to_erase(),
+            None,
+            "nothing is deleted unasked"
+        );
+    }
+
+    #[test]
+    fn nothing_leaves_once_the_player_wants_it_deleted() {
+        let kept = Kept::default();
+        let mut app = app(true, &kept);
+        // In the very frame the game is left, with an event waiting.
+        app.world_mut().resource_mut::<PlayerProfile>().take_back_data();
+        app.world_mut().write_message(AppExit::Success);
+        app.update();
+        play_a_run(&mut app);
+        assert!(uploaded(&kept).is_empty(), "{:?}", uploaded(&kept));
+        let profile = app.world().resource::<PlayerProfile>();
+        assert!(profile.shared_stats.to_erase().is_some() && profile.shared_stats.key().is_none());
     }
 
     #[test]

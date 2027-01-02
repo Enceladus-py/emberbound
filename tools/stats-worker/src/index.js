@@ -11,7 +11,7 @@
 //                 That day's batches, one JSON document a line, for the
 //                 nightly totals (tools/stats). Needs the header
 //                 `Authorization: Bearer <EXPORT_TOKEN>`. Without the keys.
-// POST /v1/daily  The day's ranking (daily.js).
+// POST /v1/daily  The day's ranking, and `erase` (daily.js).
 //
 // Once a day (wrangler.toml) it deletes the batches older than the 12 months
 // and the ranking's rows older than the three days that the privacy policy

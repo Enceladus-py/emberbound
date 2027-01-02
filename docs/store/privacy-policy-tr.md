@@ -1,115 +1,138 @@
-# Alazar: Dragon of Embers gizlilik politikası
+# Alazar: Dragon of Embers gizlilik politikası ve aydınlatma metni
 
-Son değişiklik: 1 Ocak 2027. Bu politika *Alazar: Dragon of Embers* oyununun web, Android ve iOS sürümlerini kapsar. Oyunu
-yapan ve burada anlatılan verilerden sorumlu olan kişi (aşağıda "biz") Berat Dalsuna'dır. Sorular ve verilerinle ilgili
-istekler için: alazdragonbond@gmail.com.
+Son değişiklik: 2 Ocak 2027. Bu metin *Alazar: Dragon of Embers* oyununun web, Android ve iOS sürümlerinde hangi verilerin
+neden işlendiğini anlatır; 6698 sayılı Kişisel Verilerin Korunması Kanunu'nun (KVKK) 10. maddesindeki aydınlatma metnidir.
+Veri sorumlusu, oyunu yapan Berat Dalsuna'dır (aşağıda "biz"). Bize alazdragonbond@gmail.com adresinden ulaşabilirsin.
 
 ## Kısaca
 
-Oyunun kendi hesabı, reklamı ve satın alması yoktur. Oyun kim olduğunu ya da nerede olduğunu sormaz. Yalnızca sen evet
-dersen anonim oyun istatistikleri gönderebilir, yalnızca sen katılırsan en iyi turunu günün sıralamasında
-gösterebilir. Sıralamayı açtığında oyun listeyi sunucumuzdan ister ve kaç diyar açtığını bildirir. Telefonundaki sürüm
-sunuyorsa oyunu Google Play Games ya da Game Center hesabına bağlayabilirsin; başarımların ancak o zaman oraya
-gönderilir. Bunun dışında uygulamalar internete seninle ya da oyununla ilgili hiçbir şey göndermez.
+- Oyunun kendi hesabı, reklamı ve satın alması yoktur. Adını, yaşını, konumunu ya da telefonunun kimliğini istemez.
+- Oyun istatistikleri yalnızca sen paylaşmayı açarsan, sıralama sonuçların yalnızca sen sıralamaya katılırsan bize gelir.
+- Gönderdiklerini oyunun içinden silersin: *Ayarlar*, *Hakkında*, *Verilerimi sil*.
+- Sunucumuz Türkiye'de değildir; onu bizim için Cloudflare çalıştırır.
 
-## Tarayıcı sürümü nereden gelir
+## Verilerini nasıl silersin
 
-Tarayıcı sürümü GitHub Pages üzerinde barındırılır; GitHub, ziyaretçilerin internet adreslerini kendi politikası
-uyarınca kaydedebilir.
+Oyunda *Ayarlar*'ı aç, *Hakkında* sekmesine geç, *Verilerimi sil*'e iki kez bas. Paylaştığın oyun istatistikleri ve
+sıralamadaki sonuçların sunucumuzdan silinir; istatistik paylaşımı kapanır, sıralamadan çıkarsın ve oradaki adın
+telefonundan da silinir. Oyundaki ilerlemen kalır.
+Bağlantın yoksa oyun isteği saklar ve bağlantı olduğunda ana menüye dönünce ya da bir sonraki açılışta yeniden gönderir. Silinen
+veriler sunucunun kendi yedeklerinden de en geç 30 gün sonra çıkar.
+
+Hangi verilerin sana ait olduğunu yalnızca cihazındaki anahtarlar gösterir. Bu yüzden uygulamayı kaldırmadan ya da
+tarayıcıda sitenin verilerini temizlemeden önce sil: anahtarlar da onlarla gider ve istatistiklerini artık ne sen ne biz
+bulabiliriz. Anahtarlar 2 Ocak 2027'de eklendi; oyunun daha eski sürümlerinin gönderdiği istatistiklerde yoktur, onlar
+yalnızca süreleri dolunca silinir.
+
+Silmek için bize email de yazabilirsin. Sıralamadaki adını ve günü yazarsan o sonucu biz sileriz. Sonuçlar zaten yaklaşık
+üç gün sonra kendiliğinden silinir.
 
 ## Cihazında kalanlar
 
-İlerlemen, ayarların (sahip oldukların, rekorlar, dil, ses ve benzerleri) ve yarım kalan turun cihazında saklanır:
-Android ve iOS'ta uygulamanın özel alanında, web'de tarayıcının yerel deposunda. Biz bunları göremeyiz. Ayarlar'daki *İlerlemeyi sıfırla* ilerlemeni
-siler. Uygulamayı kaldırmak ya da tarayıcıda sitenin verilerini temizlemek saklananları siler.
+İlerlemen, ayarların, yarım kalan turun ve yukarıdaki anahtarlar cihazında durur: Android ve iOS'ta uygulamanın özel
+alanında, web'de tarayıcının yerel deposunda. Biz bunları göremeyiz. *İlerlemeyi sıfırla* ilerlemeni siler ve sıralamadaki
+sonuçlarını da sunucudan kaldırır. Uygulamayı kaldırmak cihazındakilerin hepsini siler.
 
-Telefonunun kendi ayarlarında yedekleme açıksa Android Google hesabında, iOS iCloud'da uygulama verilerinin bir kopyasını
-yeni telefonuna geri gelsin diye tutabilir. Bu kopya Google'ın ya da Apple'ın kendi politikasına bağlıdır; bizim
-erişimimiz yoktur.
+Telefonunda yedekleme açıksa Android Google hesabında, iOS iCloud'da bunların bir kopyasını tutabilir. Bu kopya Google'ın ya
+da Apple'ın politikasına bağlıdır; bizim erişimimiz yoktur. *Paylaş* düğmesi turunla ilgili kısa bir metni telefonunun
+paylaşım ekranında açar; nereye gideceğini sen seçersin.
 
-Oyunun *Paylaş* düğmesini kullanırsan telefonunun paylaşım ekranı turunla ilgili kısa bir metinle açılır; nereye
-gideceğini sen seçersin.
+## Oyun istatistikleri
 
-## Oyun istatistikleri (sen açmadıkça kapalı)
+Oyun ilk turundan sonra bir kez sorar; *Ayarlar*'daki *İstatistikleri paylaş* ile de açıp kapatabilirsin. Sen açana kadar
+kapalıdır.
 
-Ayarlar'da *İstatistikleri paylaş* seçeneği vardır. Sen açana kadar kapalıdır ve istediğin zaman kapatabilirsin. Oyun ilk
-turundan sonra bir kez de sorar; evet demedikçe hiçbir şey gönderilmez.
+- **Ne:** turların (kahraman, diyar, süre, seviye, yenilen düşmanlar), düşüşlerin ve nedenleri, kutların, ekipmanın ve
+  başarımların, kazandığın ve harcadığın altın, eğitim adımları, oyunun sürümü, geldikleri gün ve o gün için cihazının
+  ürettiği rastgele bir anahtar. Anahtar her gün değişir ve yalnızca silebilmen içindir. Ad, hesap, cihaz ya da oyuncu kimliği
+  yoktur.
+- **Neden:** yalnızca oyunu dengelemek için.
+- **Nasıl:** sen oynarken oyun tarafından, internet üzerinden, otomatik olarak.
+- **Hukuki sebep:** açık rızan (KVKK madde 5/1; GDPR madde 6(1)(a)). Rızanı oyunda ayrıca sorarız. Ayarı kapatınca geri
+  almış olursun; bundan sonra hiçbir şey gönderilmez, önce gönderilenleri *Verilerimi sil* ile silersin.
+- **Ne kadar:** 12 ay, sonra sileriz. Kime ait olduğu anlaşılmayan toplamlar kalabilir.
+- **Kime:** sunucuyu çalıştıran Cloudflare'e. Her gece bir önceki günün istatistikleri, anahtarlar olmadan, toplamları
+  hesaplamak için GitHub'ın bir bilgisayarına geçici olarak indirilir. Turların ortalama süresi gibi, bütün oyuncuların
+  toplamları herkese açık gösterilir. Tek bir oyuncunun gönderdikleri başka kimseyle paylaşılmaz ve satılmaz.
 
-Açık olduğu sürece oyunda olanlar bize gönderilir: turlar (kahraman, diyar, süre, seviye, yenilen düşmanlar), düşüşler ve
-nedenleri, kutlar ve ekipman, başarımlar, kazanılan ve harcanan altın, eğitim adımları ve oyunun sürümü. Ad, hesap, cihaz
-ya da oyuncu kimliği içermez; hangi cihazda oynadığını da söylemez.
+## Günün sıralaması
 
-İstatistikleri yalnızca oyunu dengelemek için kullanırız. Geldikleri günle birlikte saklanırlar. Turların ne kadar
-sürdüğü gibi, tüm oyuncuların toplamları herkese açık gösterilebilir; tek bir oyuncunun gönderdikleri kimseyle
-paylaşılmaz ve asla satılmaz. İstatistikler, sunucuyu bizim için çalıştıran ve bunu ülkenin dışında da yapabilen
-Cloudflare tarafından alınır ve saklanır. Her sunucu gibi, cihazın bağlandığında internet adresini görür; biz bu adresi ne
-okur ne de saklarız. Bağlantı şifrelidir (HTTPS). İstatistikleri 12 ay saklar, sonra sileriz; toplamlar kalabilir,
-sunucunun kendi yedekleri de en geç bir ay sonra silinir.
+*Sıralamaya katıl*'a basıp onaylayana kadar sıralamada yer almazsın. *Çık* seni istediğin an çıkarır.
 
-## Günün sıralaması (yalnızca katılırsan)
+- **Ne:** günün en iyi turun (puanın, diyarın, süren, kaç canavar, boss ve görev içerdiği), kaç diyar açtığın, oyunun senin için
+  ürettiği "Altın Tilki 42" gibi bir ad ve her gün yenilenen rastgele bir anahtar. Canavar, boss ve görev sayıları yalnızca
+  puanı denetlemeye yarar, saklanmaz. Gün bitince oyun, ödülünü verebilmek için o günün anahtarıyla kaçıncı olduğunu sorar.
+- **Neden:** yalnızca günün sıralamasını göstermek ve ilk ona oyun içi altın vermek için. Bu altının oyun dışında değeri
+  yoktur.
+- **Nasıl:** sıralamada olduğun sürece oyun tarafından, internet üzerinden, otomatik olarak.
+- **Hukuki sebep:** açık rızan (KVKK madde 5/1; GDPR madde 6(1)(a)). Katılırken ayrıca sorarız. *Çık*'a basınca geri almış
+  olursun ve sonuçların silinir.
+- **Ne kadar:** yaklaşık üç gün, sonra kendiliğinden silinir.
+- **Kime:** sunucuyu çalıştıran Cloudflare'e. Ayrıca sıralamayı açan herkes ilk on kişinin adını, puanını, diyarını ve
+  süresini görür; bir günün birincisi ertesi gün de gösterilir. Adın sen değiştirene kadar aynı kalır, bu yüzden başkaları
+  onu tanıyabilir; arkasında kimin olduğunu gösteren bir şey yoktur.
 
-Oyunda günün en iyi turlarının bir sıralaması vardır. *Sıralamaya katıl* düğmesine basana kadar orada yer almazsın; *Çık*
-düğmesi seni istediğin zaman çıkarır.
+Sıralama ekranını açtığında, katılmamış olsan da, oyun listeyi sunucudan ister. Bunun için günü ve kaç diyar açtığını,
+katıldıysan o günün anahtarını gönderir. Bunlar yalnızca istediğin listeyi göstermek içindir ve saklanmaz. Hukuki sebebi,
+istediğin sayfayı sana gösterebilmekteki meşru menfaatimizdir (KVKK madde 5/2-f; GDPR madde 6(1)(f)). Ekranı hiç açmazsan bunun için
+bir şey gönderilmez.
 
-Sıralamada olduğun sürece oyun bize günün en iyi turunu gönderir (gün UTC'ye göre gece yarısı döner; hemen sonrasında bir
-önceki günün en iyisi de gidebilir): puanını, diyarını, süresini, kaç canavar, boss ve görev
-içerdiğini, kaç diyar açtığını, oyunun senin için ürettiği bir adı (iki sözcük ve bir sayı, "Altın Tilki 42" gibi;
-yenisini ürettirebilirsin ama kendin yazamazsın) ve rastgele bir anahtarı. Anahtar her gün yeniden üretilir ve yalnızca
-kendi sonucunu yükseltebilmen ya da silebilmen ve ertesi gün sıranın ödülünü alabilmen içindir. Puanı, diyarı, süreyi, açık diyar sayısını, adı ve anahtarı saklarız.
+*Verilerimi sil*'e bastığında oyun, sileceklerimizi bulabilmemiz için anahtarları gönderir. Bunun hukuki sebebi, silme
+isteğini yerine getirme yükümlülüğümüzdür (KVKK madde 5/2-ç; GDPR madde 6(1)(c)).
 
-Sıralamayı açan herkes ilk on kişinin adını, puanını, diyarını ve turunun süresini görebilir. Ad, sen değiştirene kadar günden güne aynı
-kalır, bu yüzden başkaları onu tanıyabilir; arkasında kimin olduğunu gösteren bir şey yoktur. *Çık* o günün sonucunu hemen,
-bağlantı yoksa oyun sunucuya yeniden ulaşır ulaşmaz siler. *İlerlemeyi sıfırla* da öyle yapar. İkisi de önceki günlerden sunucuda duran sonuçlarını da siler. Bütün sonuçlar yaklaşık üç gün sonra kendiliğinden silinir.
+## Sunucumuz ve yurt dışı
 
-Günün ilk on oyuncusu oyun içi altın kazanır; bu altının oyun dışında bir değeri yoktur. Bunun için oyun, sıralamada olduğun sürece, gün bitince
-kaçıncı olduğunu sunucumuza sorar: o günü, o günün anahtarını ve o gün kaç diyar açtığını gönderir. Bunun için yeni bir şey saklanmaz. Bir günün
-birincisi, ertesi gün sıralamayı açan herkese puanı, diyarı ve turunun süresiyle gösterilir ve orada adının yanında bir taç olur.
+Sunucuyu bizim için merkezi ABD'de olan Cloudflare şirketi çalıştırır. Veritabanı şu an Doğu Avrupa'dadır; bağlantın
+Cloudflare'in başka ülkelerdeki merkezlerinden de geçebilir. Yani paylaştığın veriler Türkiye dışına çıkar ve orada saklanır.
 
-Sıralamayı açtığında, içinde olsan da olmasan da, oyun listeyi sunucumuzdan ister. Bunun için günü ve kaç diyar açtığını,
-sıralamadaysan yerini bulmak için o günün anahtarını da gönderir. Bunların
-hepsini istatistiklerle aynı, Cloudflare'in çalıştırdığı sunucu alır ve saklar; internet adresin, şifreleme ve sunucunun
-yedekleri için yukarıda yazanlar burada da geçerlidir.
+Her sunucu gibi Cloudflare de bağlandığında internet adresini görür; biz bu adresi ne okur ne saklarız. Bağlantı
+şifrelidir (HTTPS).
 
-## Google Play Games ve Game Center (yalnızca bağlarsan)
+Tarayıcı sürümü GitHub Pages üzerindedir; GitHub, ziyaretçilerin internet adreslerini kendi politikasına göre kaydedebilir.
 
-Android uygulaması oyunu Google Play Games hesabına, iOS uygulaması Game Center hesabına bağlamayı önerebilir.
-Bağlamasan da oyun aynıdır. Sen bağlayana kadar oyun ikisiyle de iletişim kurmaz.
+## Google Play Games ve Game Center
 
-Bağlı olduğu sürece oyun açılırken oradaki hesabınla giriş yapılır ve oyun, hangi başarımları açtığını, ötekilerde ne kadar
-ilerlediğini Google'a ya da Apple'a bildirir. Onlar da bunları oradaki profilinde, oradaki ayarlarının izin verdiği kişilere
-gösterir. Android uygulamasındaki Google kitaplığı ayrıca kendi analizi ve hata teşhisi için veri toplar. Google ve Apple
-bunların hepsini kendi gizlilik politikalarına göre işler ve bunu ülkenin dışında da yapabilir. Oradaki adını, resmini ya da
-kimliğini saklamayız; hiçbiri sunucumuza ulaşmaz, istatistiklerle ya da sıralamayla birleştirilmez.
+Android uygulaması oyunu Google Play Games hesabına, iOS uygulaması Game Center hesabına bağlamayı önerebilir. Bağlamasan
+da oyun aynıdır ve sen bağlayana kadar oyun ikisiyle de iletişim kurmaz.
 
-Bağlantıyı Ayarlar'da aynı satıra yeniden basarak bitirirsin; bundan sonra oyun onlara bir şey bildirmez ve giriş
-yapmaz; Google kitaplığı da uygulama kapanınca durur. Profiline işlenmiş olanlar orada kalır, *İlerlemeyi sıfırla* da
-onları değiştirmez; Google Play Games ya da Game Center hesabının ayarlarından silebilirsin.
+Bağlı olduğu sürece oyun açılırken oradaki hesabınla giriş yapılır; oyun, açtığın başarımları ve ötekilerdeki ilerlemeni
+başarım listende görünsün diye Google'a ya da Apple'a bildirir. Android uygulamasındaki Google kitaplığı kendi analizi ve
+hata teşhisi için de veri toplar. Google ve Apple bunları kendi politikalarına göre, yurt dışında da işler. Hukuki sebep,
+bağlantıyı kurarak verdiğin açık rızandır. Oradaki adın, resmin ya da kimliğin sunucumuza ulaşmaz.
 
-## Seçimin ve hakların
+Bağlantıyı *Ayarlar*'da aynı satıra yeniden basarak bitirirsin. Profiline işlenmiş olanlar orada kalır; *Verilerimi sil*
+de onlara ulaşamaz. Onları Google Play Games ya da Game Center hesabının ayarlarından silebilirsin.
 
-Oyun istatistiklerini ve sıralamadaki sonuçlarını, yoldayken de internet adresini, yalnızca açık rızanla işleriz (6698
-sayılı KVKK'ya göre açık rıza; GDPR'a göre Madde 6(1)(a)). *İstatistikleri paylaş* ayarını kapatarak ya da sıralamada
-*Çık* düğmesine basarak rızanı geri alırsın; bundan sonra istatistik ya da tur sonucu gönderilmez, sıran da sorulmaz. Başarımların da
-Google'a ya da Apple'a yalnızca açık rızanla, sen Ayarlar'da bağlantıyı bitirene kadar gider. Sıralamayı açınca
-gönderilenler yalnızca açtığın listeyi sana göstermek için kullanılır; hiç açmazsan onun için hiçbir şey gönderilmez.
-Oyun iki durumda da aynıdır.
+## Bize yazarsan
 
-Yasalar sana, hakkında hangi verileri tuttuğumuzu sorma, bunların düzeltilmesini, silinmesini ya da sana verilmesini
-isteme ve kullanılmalarına itiraz etme hakkı verebilir. Bunun için en üstteki adrese yaz. İstatistiklerde kime ait
-olduklarını gösteren bir şey bulunmadığı için tek bir oyuncunun verilerini bulup silemeyiz. Sıralamadaki sonucunu *Çık* ile kendin silersin. Yaşadığın yerdeki veri koruma
-kurumuna da şikâyette bulunabilirsin; Türkiye'de bu, Kişisel Verileri Koruma Kurumu'dur.
+Email'ini ve içinde yazdıklarını yalnızca sana yanıt vermek ve isteğini yerine getirmek için kullanırız, işin bitince
+sileriz. Posta kutumuz Google'ın Gmail hizmetindedir. Hukuki sebep, isteklerini yanıtlama yükümlülüğümüz ve sorulara yanıt
+vermekteki meşru menfaatimizdir (KVKK madde 5/2-ç ve 5/2-f; GDPR madde 6(1)(c) ve 6(1)(f)).
+
+## Hakların
+
+KVKK'nın 11. maddesine göre verilerinin işlenip işlenmediğini, neden işlendiğini ve yurt içinde ya da dışında kimlere
+aktarıldığını öğrenebilir; düzeltilmesini, silinmesini ve bunun aktarılan yerlere bildirilmesini isteyebilir; yalnızca otomatik
+incelemeyle aleyhine çıkan bir sonuca itiraz edebilir; kanuna aykırı işleme yüzünden uğradığın zararın giderilmesini
+isteyebilirsin. AB'deysen verilerinin bir kopyasını da isteyebilirsin.
+
+Bunun için yukarıdaki adrese yaz; en geç 30 gün içinde, ücretsiz yanıtlarız. Verilerinde adın bulunmadığından hangilerinin
+sana ait olduğunu çoğu zaman bulamayız; en kesin yol oyundaki *Verilerimi sil* düğmesidir. Yanıtımız yetmezse Kişisel
+Verileri Koruma Kurulu'na, başka bir ülkedeysen oranın veri koruma kurumuna şikâyette bulunabilirsin.
 
 ## İzinler
 
 Android uygulamasının iki izni vardır ve Android ikisini de sana sormaz: telefonu titreştirmek ve, yalnızca yukarıdaki
-istatistikler, sıralama ve Google Play Games için, interneti kullanmak. Ayarlar'daki *Gizlilik politikası* bu sayfayı
+istatistikler, sıralama, silme isteği ve Google Play Games için, interneti kullanmak. *Gizlilik politikası* bu sayfayı
 telefonunun tarayıcısında açar.
 
 ## Çocuklar
 
-Oyun 13 yaşından küçük çocuklara yönelik değildir. Çocuklar dahil kimseden bilerek kişisel veri toplamayız.
+Oyun 13 yaşından küçük çocuklara yönelik değildir ve onlardan bilerek veri toplamayız. 18 yaşından küçüksen istatistik
+paylaşmadan, sıralamaya katılmadan ya da hesap bağlamadan önce annene, babana ya da vasine sor. Çocuğunun verilerini sildirmek isteyen bir
+ebeveyn aynı düğmeyi kullanabilir ya da bize yazabilir.
 
 ## Değişiklikler
 
-Oyun verileri başka bir biçimde işlemeye başlarsa (reklam, satın alma, bulut kaydı gibi) önce bu politika, başındaki
-yeni tarihle birlikte değişir.
+Oyun verileri başka bir biçimde işlemeye başlarsa (reklam, satın alma, bulut kaydı gibi) önce bu metin, başındaki yeni
+tarihle birlikte değişir.

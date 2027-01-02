@@ -60,7 +60,8 @@ After a change to `schema.sql` or `src/`, in this folder:
    (only adds what is missing; what is there stays).
 2. `npx wrangler deploy`
 
-In this order: the Worker from before runs on with the new column.
+In this order: the Worker from before runs on with the new column. A game that
+sends something new is released after the Worker that knows it.
 
 To see that the ranking answers (`players 0` on a quiet day):
 
