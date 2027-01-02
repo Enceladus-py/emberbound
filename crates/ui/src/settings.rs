@@ -502,12 +502,14 @@ fn spawn_settings(
             }
             match open {
                 SettingsTab::Game => {
+                    // Right under the row it is about, where it is seen even if
+                    // large text takes the notes off the screen.
+                    list.spawn((Notice, note(String::new(), theme::HEALTH)));
                     // What sharing play stats sends, in plain words, and apart
                     // from that what turning it on says: the law wants the two
                     // kept separate.
                     list.spawn(note(say(lang, Key::AnalyticsNote), theme::MUTED));
                     list.spawn(note(say(lang, Key::AnalyticsConsent), theme::PARCHMENT));
-                    list.spawn((Notice, note(String::new(), theme::HEALTH)));
                 }
                 SettingsTab::Controls => _ = list.spawn(how_to_play(lang)),
                 SettingsTab::About => {

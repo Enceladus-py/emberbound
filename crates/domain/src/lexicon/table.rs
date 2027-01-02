@@ -404,8 +404,8 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             "Günün en iyi turunu herkes {0} adıyla görür. Hesap yok, istediğin an çıkabilirsin.",
         ],
         RankingJoinText => [
-            "If you join, your best run of the day comes to us: its points, realm, length and what you did in it, how many realms you have open, and a random key drawn anew each day. The first ten are seen by everyone; you would be {0}. We use it only for the ranking and its prizes, and keep it about three days, on our server outside Türkiye. Leaving deletes it. If you are under 18, ask a parent first.",
-            "Katılırsan günün en iyi turun bize gelir: puanı, diyarı, süresi, içinde neler yaptığın, kaç diyar açtığın ve her gün yenilenen rastgele bir anahtar. İlk onu herkes görür; senin adın {0} olur. Yalnızca sıralama ve ödülleri için kullanır, yurt dışındaki sunucumuzda yaklaşık üç gün saklarız. Çıkınca silinir. 18 yaşından küçüksen önce ailene sor.",
+            "If you join, your best run of the day comes to us: its points, realm, length and what you did in it, how many realms you have open, and a random key drawn anew each day. The first ten are seen by everyone; you would be {0}. It is only for the ranking and its prizes, and stays about three days on our server outside Türkiye; leaving deletes it. If you are under 18, ask a parent first.",
+            "Katılırsan günün en iyi turun bize gelir: puanı, diyarı, süresi, içinde neler yaptığın, kaç diyar açtığın ve her gün yenilenen rastgele bir anahtar. İlk onu herkes görür; adın {0} olur. Yalnızca sıralama ve ödülleri içindir; yurt dışındaki sunucumuzda yaklaşık üç gün durur, çıkınca silinir. 18 yaşından küçüksen ailene sor.",
         ],
         RankingConsent => [
             "Do you give your explicit consent to our using your results for this?",
@@ -894,7 +894,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         SettingAnalytics => ["Share play stats", "İstatistikleri paylaş"],
         AnalyticsNote => [
             "Play stats: runs, deaths, kut picks, gear, achievements, ¤ earned and spent, tutorial steps and a random key drawn anew each day. No name, account or device ID. More under About, in the privacy policy.",
-            "Oyun istatistikleri: turlar, ölümler, kut seçimleri, ekipman, başarımlar, kazanılan ve harcanan ¤, eğitim adımları ve her gün yenilenen rastgele bir anahtar. Ad, hesap ya da cihaz kimliği yok. Ayrıntısı Hakkında'daki gizlilik politikasında.",
+            "Oyun istatistikleri: turlar, ölümler, kut seçimleri, ekipman, başarımlar, kazanılan ve harcanan ¤, eğitim adımları ve her gün yenilenen rastgele bir anahtar. Ad, hesap, cihaz kimliği yok. Ayrıntısı Hakkında'daki gizlilik politikasında.",
         ],
         AnalyticsConsent => [
             "Turning it on gives your explicit consent to our using them to balance the game. Turning it off takes it back.",
