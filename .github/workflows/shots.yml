@@ -64,10 +64,20 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: store-en-high, size: 1920x1080, mode: store, view: '', graphics: high, notch: '' }
-          - { name: store-tr-high, size: 1920x1080, mode: store-tr, view: '', graphics: high, notch: '' }
-          - { name: store-en-low, size: 1920x1080, mode: store, view: '', graphics: '', notch: '' }
-          - { name: store-tr-low, size: 1920x1080, mode: store-tr, view: '', graphics: '', notch: '' }
+          - { name: woods-en, size: 1920x1080, mode: promo-woods, view: '', graphics: high, notch: '', lang: en }
+          - { name: snow-en, size: 1920x1080, mode: promo-snow, view: '', graphics: high, notch: '', lang: en }
+          - { name: desert-en, size: 1920x1080, mode: promo-desert, view: '', graphics: high, notch: '', lang: en }
+          - { name: marsh-en, size: 1920x1080, mode: promo-marsh, view: '', graphics: high, notch: '', lang: en }
+          - { name: lava-en, size: 1920x1080, mode: promo-lava, view: '', graphics: high, notch: '', lang: en }
+          - { name: camp-en, size: 1920x1080, mode: promo-camp, view: '', graphics: high, notch: '', lang: en }
+          - { name: dragons-en, size: 1920x1080, mode: promo-dragons, view: '', graphics: high, notch: '', lang: en }
+          - { name: woods-tr, size: 1920x1080, mode: promo-woods, view: '', graphics: high, notch: '', lang: tr }
+          - { name: snow-tr, size: 1920x1080, mode: promo-snow, view: '', graphics: high, notch: '', lang: tr }
+          - { name: desert-tr, size: 1920x1080, mode: promo-desert, view: '', graphics: high, notch: '', lang: tr }
+          - { name: marsh-tr, size: 1920x1080, mode: promo-marsh, view: '', graphics: high, notch: '', lang: tr }
+          - { name: lava-tr, size: 1920x1080, mode: promo-lava, view: '', graphics: high, notch: '', lang: tr }
+          - { name: camp-tr, size: 1920x1080, mode: promo-camp, view: '', graphics: high, notch: '', lang: tr }
+          - { name: dragons-tr, size: 1920x1080, mode: promo-dragons, view: '', graphics: high, notch: '', lang: tr }
     steps:
       - name: Install system libraries and a software renderer
         run: |
@@ -85,6 +95,7 @@ jobs:
           EMBERBOUND_VIEW: ${{ matrix.view }}
           SHOTS_GRAPHICS: ${{ matrix.graphics }}
           EMBERBOUND_NOTCH: ${{ matrix.notch }}
+          SHOTS_LANG: ${{ matrix.lang }}
         run: |
           chmod +x tool/shots
           # Without a GPU, High graphics take the phone's over a quarter of an hour. Past the limit, it hangs.

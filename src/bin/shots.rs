@@ -98,6 +98,8 @@ enum Step {
     /// Give the player a played profile: every hero and dragon, a belt of
     /// potions, gear worn, a Forge build, a dye.
     Played,
+    /// The day's missions part done, as after a run or two.
+    Progress,
     /// Change the window's size, as a phone does when it turns or goes
     /// fullscreen.
     Resize(u32, u32),
@@ -1161,6 +1163,110 @@ fn store(lang: Lang) -> Vec<Step> {
     steps
 }
 
+/// The language the store page's pictures are taken in.
+fn store_lang() -> Lang {
+    if std::env::var("SHOTS_LANG").is_ok_and(|lang| lang == "tr") { Lang::Tr } else { Lang::En }
+}
+
+/// Every boss of a realm, one after another, a picture every few frames of a
+/// fight the hero is winning.
+fn promo_bosses(hero: HeroId, dragon: DragonId, realm: RealmId, bosses: usize) -> Vec<Step> {
+    let mut steps = vec![
+        Step::Wait(120),
+        Step::Touch,
+        Step::Played,
+        Step::Speak(store_lang()),
+        Step::BossesSoon,
+    ];
+    let kut = [Boon::KinshipOfWyrms, Boon::TwinFlame, Boon::Wildfire, Boon::EmberHalo];
+    steps.extend(staged(hero, dragon, realm, &kut));
+    steps.push(Step::Send(vec![Command::GrantEmbers { amount: 500 }, Command::Heal]));
+    for _ in 0..12 {
+        steps.extend([Step::Send(picks()), Step::Wait(4)]);
+    }
+    for boss in 1..=bosses {
+        steps.extend(lure());
+        steps.extend(lure());
+        // The words that announce it go first.
+        for frame in 0..22 {
+            let sway = if frame % 4 < 2 { 0.5 } else { -0.5 };
+            let intent = Intent { movement: (sway, 0.2), attack: true, ..default() };
+            steps.extend([
+                Step::Send(vec![Command::Revive, Command::Heal, Command::Hold { intent, ticks: 12 }]),
+                Step::Send(picks()),
+                Step::Wait(12),
+            ]);
+            if frame >= 10 && frame % 2 == 0 {
+                steps.extend([Step::Send(picks()), Step::Wait(2)]);
+                steps.push(Step::Shot(format!("boss-{realm:?}-{boss}-{frame}").to_lowercase()));
+            }
+        }
+        steps.extend([Step::Send(vec![Command::SmiteDragon, Command::Heal]), Step::Wait(150)]);
+        steps.extend([Step::Send(picks()), Step::Wait(20), Step::Send(picks()), Step::Wait(20)]);
+    }
+    steps.push(Step::Wait(10));
+    steps
+}
+
+/// The camp, its daily board and the dragon meadow.
+fn promo_camp() -> Vec<Step> {
+    let shot = |name: &str| Step::Shot(format!("camp-{name}"));
+    let mut steps = vec![
+        Step::Wait(120),
+        Step::Touch,
+        Step::Played,
+        Step::Known,
+        Step::Speak(store_lang()),
+        Step::Go(GameState::MainMenu),
+        Step::Wait(20),
+        Step::Go(GameState::Hearth),
+        Step::Wait(100),
+        Step::Progress,
+        shot("wide"),
+        Step::Visit(NpcId::NoticeBoard),
+        Step::Arrive,
+        Step::Wait(SETTLE),
+        shot("board"),
+        Step::Visit(NpcId::DragonKeeper),
+        Step::Arrive,
+        Step::Wait(SETTLE),
+        shot("keeper"),
+        Step::Head(PlaceId::Meadow),
+        Step::Arrive,
+        Step::Wait(SETTLE),
+    ];
+    for frame in 1..=3 {
+        steps.extend([shot(&format!("meadow-{frame}")), Step::Wait(90)]);
+    }
+    for (state, name) in [
+        (GameState::Dragons, "dragons"),
+        (GameState::Heroes, "heroes"),
+        (GameState::Realms, "realms"),
+        (GameState::Equipment, "equipment"),
+        (GameState::Ranking, "ranking"),
+        (GameState::Undercity, "undercity"),
+    ] {
+        steps.extend([Step::Go(state), Step::Wait(60), shot(name)]);
+    }
+    steps.push(Step::Wait(10));
+    steps
+}
+
+/// The dragon friends: a flight with each, and the hero carried by them.
+fn promo_dragons() -> Vec<Step> {
+    let mut steps = vec![
+        Step::Wait(120),
+        Step::Touch,
+        Step::Played,
+        Step::Known,
+        Step::Speak(store_lang()),
+    ];
+    steps.extend(areas());
+    steps.extend(ride());
+    steps.push(Step::Wait(10));
+    steps
+}
+
 /// Each tab of the settings, its name followed by `suffix`.
 fn settings(suffix: &str) -> Vec<Step> {
     let mut steps = vec![Step::Go(GameState::Settings), Step::Wait(40)];
@@ -1659,6 +1765,12 @@ fn run_tour(
             played(&mut profile);
             true
         }
+        Step::Progress => {
+            for (index, mission) in profile.daily.missions.iter_mut().enumerate() {
+                mission.done = [mission.goal, mission.goal * 6 / 10, mission.goal * 3 / 10][index.min(2)];
+            }
+            true
+        }
         Step::Resize(width, height) => {
             window.resolution.set(width as f32, height as f32);
             true
@@ -1939,6 +2051,13 @@ fn main() {
         Some("foes") => foes(),
         Some("tutorial") => tutorial(),
         Some("store") => store(Lang::En),
+        Some("promo-woods") => promo_bosses(HeroId::Warrior, DragonId::Cinder, RealmId::Emberwood, 3),
+        Some("promo-snow") => promo_bosses(HeroId::Emberseer, DragonId::Cinder, RealmId::Frostfang, 3),
+        Some("promo-desert") => promo_bosses(HeroId::Warrior, DragonId::Rime, RealmId::Sunscar, 3),
+        Some("promo-marsh") => promo_bosses(HeroId::Ranger, DragonId::Volta, RealmId::Marsh, 4),
+        Some("promo-lava") => promo_bosses(HeroId::Bastion, DragonId::Rime, RealmId::Caldera, 7),
+        Some("promo-camp") => promo_camp(),
+        Some("promo-dragons") => promo_dragons(),
         Some("store-tr") => store(Lang::Tr),
         _ => tour(),
     };
