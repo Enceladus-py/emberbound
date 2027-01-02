@@ -1222,10 +1222,12 @@ fn promo_camp() -> Vec<Step> {
         Step::Go(GameState::Hearth),
         Step::Wait(100),
         Step::Progress,
+        // The badges just won go first.
+        Step::Wait(900),
         shot("wide"),
         Step::Visit(NpcId::NoticeBoard),
         Step::Arrive,
-        Step::Wait(SETTLE),
+        Step::Wait(700),
         shot("board"),
         Step::Visit(NpcId::DragonKeeper),
         Step::Arrive,
@@ -2012,7 +2014,7 @@ fn run_tour(
 
 /// The store page's fights are ones the hero wins (temporary branch).
 fn stay_well(mut hero: Query<&mut emberbound_core::Health, With<emberbound_core::Player>>) {
-    if std::env::var("SHOTS_CLOSE").is_ok() {
+    if std::env::var("SHOTS_CLOSE").is_ok_and(|v| !v.is_empty()) {
         for mut health in &mut hero {
             if !health.is_dead() {
                 health.heal(99_999.0);
@@ -2027,7 +2029,7 @@ fn near_boss(
     mut bosses: Query<&mut Transform, With<emberbound_core::Dragon>>,
 ) {
     let Ok(hero) = hero.single() else { return };
-    if std::env::var("SHOTS_CLOSE").is_err() {
+    if !std::env::var("SHOTS_CLOSE").is_ok_and(|v| !v.is_empty()) {
         return;
     }
     let hero = hero.translation.truncate();
