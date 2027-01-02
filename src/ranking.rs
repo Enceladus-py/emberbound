@@ -17,7 +17,8 @@
 //! The same line brings over that the player wants their data deleted
 //! (`Profile::take_back_data`): the keys of their play stats, before anything
 //! else, and the results as for who leaves. Both are said until the server has
-//! answered.
+//! answered, and the keys once more on a later day: stats go another way, and
+//! may have arrived behind the word to delete them.
 
 use std::time::Duration;
 
@@ -162,7 +163,7 @@ fn take_asks(
         ranking.unreachable = true;
         return;
     };
-    if let Some(keys) = profile.shared_stats.to_erase().filter(|_| !on_its_way.not_erased) {
+    if let Some(keys) = profile.shared_stats.to_erase(today.day).filter(|_| !on_its_way.not_erased) {
         line.0.post(SharedStats::request(&keys));
         on_its_way.request = Some((Said::Erase(keys), time.elapsed() + PATIENCE));
         (ranking.asking, ranking.unreachable) = (true, false);
@@ -184,7 +185,8 @@ fn take_asks(
 
 /// Whether the server is yet to hear of something.
 fn waits(profile: &PlayerProfile, today: &Today, league: u8) -> bool {
-    profile.shared_stats.to_erase().is_some() || profile.ranking.waits(today.day, today.seconds_left, league)
+    profile.shared_stats.to_erase(today.day).is_some()
+        || profile.ranking.waits(today.day, today.seconds_left, league)
 }
 
 fn hear(
@@ -207,11 +209,11 @@ fn hear(
     let request = match request {
         Said::Ranking(request) => request,
         Said::Erase(keys) => {
-            let erased = text.is_some_and(|text| profile.shared_stats.answered(keys, &text));
+            let erased = text.is_some_and(|text| profile.shared_stats.answered(today.day, keys, &text));
             (on_its_way.request, on_its_way.not_erased) = (None, !erased);
             on_its_way.again |= on_its_way.look
                 || profile.ranking.waits(today.day, today.seconds_left, league)
-                || erased && profile.shared_stats.to_erase().is_some();
+                || erased && profile.shared_stats.to_erase(today.day).is_some();
             (ranking.asking, ranking.unreachable) = (on_its_way.again, !erased);
             return;
         }
@@ -230,11 +232,7 @@ fn hear(
         on_its_way.look &= !of_today;
         // What still waits behind a look was refused just before, or is asked
         // for since.
-        let more = if look {
-            on_its_way.again
-        } else {
-            profile.ranking.waits(today.day, today.seconds_left, league)
-        };
+        let more = if look { on_its_way.again } else { waits(&profile, &today, league) };
         on_its_way.again = on_its_way.look || more;
     } else if refused {
         (on_its_way.again, on_its_way.refused) = (on_its_way.look, on_its_way.look);
@@ -624,6 +622,21 @@ mod tests {
         assert!(!to_delete(&app) && !ranking(&app).asking && server.asked().is_empty());
         ask(&mut app, RankingAsk::CatchUp);
         assert!(server.asked().is_empty());
+    }
+
+    #[test]
+    fn a_deletion_asked_for_while_something_else_is_on_its_way_goes_right_after_it() {
+        let server = Server::default();
+        let mut app = joined(&server);
+        server.answers(&mut app);
+        ask(&mut app, RankingAsk::Leave);
+        let mut profile = app.world_mut().resource_mut::<PlayerProfile>();
+        profile.shared_stats.begin(1, emberbound_domain::ranking::key_of(7, 1));
+        profile.take_back_data();
+        ask(&mut app, RankingAsk::CatchUp);
+        assert!(is(&server.answers(&mut app), "leave"));
+        app.update();
+        assert!(is(&server.asked()[0], "erase") && ranking(&app).asking);
     }
 
     #[test]

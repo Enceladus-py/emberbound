@@ -16,7 +16,8 @@ Veri sorumlusu, oyunu yapan Berat Dalsuna'dır (aşağıda "biz"). Bize alazdrag
 Oyunda *Ayarlar*'ı aç, *Hakkında* sekmesine geç, *Verilerimi sil*'e iki kez bas. Paylaştığın oyun istatistikleri ve
 sıralamadaki sonuçların sunucumuzdan silinir; istatistik paylaşımı kapanır, sıralamadan çıkarsın ve oradaki adın
 telefonundan da silinir. Oyundaki ilerlemen kalır.
-Bağlantın yoksa oyun isteği saklar ve bağlantı olduğunda ana menüye dönünce ya da bir sonraki açılışta yeniden gönderir. Silinen
+Bağlantın yoksa oyun isteği saklar ve bağlantı olduğunda ana menüye dönünce ya da bir sonraki açılışta yeniden gönderir. Silindikten
+sonra, o sırada yolda olan bir istatistik kalmasın diye, isteği sonraki bir günde bir kez daha gönderir. Silinen
 veriler sunucunun kendi yedeklerinden de en geç 30 gün sonra çıkar.
 
 Hangi verilerin sana ait olduğunu yalnızca cihazındaki anahtarlar gösterir. Bu yüzden uygulamayı kaldırmadan ya da
@@ -31,7 +32,7 @@ Silmek için bize email de yazabilirsin. Sıralamadaki adını ve günü yazarsa
 
 İlerlemen, ayarların, yarım kalan turun ve yukarıdaki anahtarlar cihazında durur: Android ve iOS'ta uygulamanın özel
 alanında, web'de tarayıcının yerel deposunda. Biz bunları göremeyiz. *İlerlemeyi sıfırla* ilerlemeni siler ve sıralamadaki
-sonuçlarını da sunucudan kaldırır. Uygulamayı kaldırmak cihazındakilerin hepsini siler.
+sonuçlarını da sunucudan kaldırır; paylaştığın istatistikler sunucuda kalır, onları *Verilerimi sil* siler. Uygulamayı kaldırmak cihazındakilerin hepsini siler.
 
 Telefonunda yedekleme açıksa Android Google hesabında, iOS iCloud'da bunların bir kopyasını tutabilir. Bu kopya Google'ın ya
 da Apple'ın politikasına bağlıdır; bizim erişimimiz yoktur. *Paylaş* düğmesi turunla ilgili kısa bir metni telefonunun
@@ -42,9 +43,10 @@ paylaşım ekranında açar; nereye gideceğini sen seçersin.
 Oyun ilk turundan sonra bir kez sorar; *Ayarlar*'daki *İstatistikleri paylaş* ile de açıp kapatabilirsin. Sen açana kadar
 kapalıdır.
 
-- **Ne:** turların (kahraman, diyar, süre, seviye, yenilen düşmanlar), düşüşlerin ve nedenleri, kutların, ekipmanın ve
-  başarımların, kazandığın ve harcadığın altın, eğitim adımları, oyunun sürümü, geldikleri gün ve o gün için cihazının
-  ürettiği rastgele bir anahtar. Anahtar her gün değişir ve yalnızca silebilmen içindir. Ad, hesap, cihaz ya da oyuncu kimliği
+- **Ne:** oyunu açtığın; turların (kahraman, ejderha, diyar, süre, seviye, yenilen düşmanlar ve ejderhalar, biten
+  görevler, ejderhanı kaç kez beslediğin, kusursuz kaçışların, kinli düşmanınla nasıl bittiği); düşüşlerin ve nedenleri;
+  kutların ve birlikte uyandırdıkları güçler, ekipmanın ve başarımların; kazandığın altın ve onunla ne aldığın; eğitim adımları; oyunun
+  sürümü, geldikleri gün ve o gün için cihazının ürettiği rastgele bir anahtar. Anahtar her gün değişir ve yalnızca silebilmen içindir. Ad, hesap, cihaz ya da oyuncu kimliği
   yoktur.
 - **Neden:** yalnızca oyunu dengelemek için.
 - **Nasıl:** sen oynarken oyun tarafından, internet üzerinden, otomatik olarak.
@@ -66,7 +68,7 @@ kapalıdır.
   yoktur.
 - **Nasıl:** sıralamada olduğun sürece oyun tarafından, internet üzerinden, otomatik olarak.
 - **Hukuki sebep:** açık rızan (KVKK madde 5/1; GDPR madde 6(1)(a)). Katılırken ayrıca sorarız. *Çık*'a basınca geri almış
-  olursun ve sonuçların silinir.
+  olursun ve sonuçların silinir; bağlantın yoksa oyun sunucuya ulaşır ulaşmaz.
 - **Ne kadar:** yaklaşık üç gün, sonra kendiliğinden silinir.
 - **Kime:** sunucuyu çalıştıran Cloudflare'e. Ayrıca sıralamayı açan herkes ilk on kişinin adını, puanını, diyarını ve
   süresini görür; bir günün birincisi ertesi gün de gösterilir. Adın sen değiştirene kadar aynı kalır, bu yüzden başkaları
@@ -100,7 +102,7 @@ başarım listende görünsün diye Google'a ya da Apple'a bildirir. Android uyg
 hata teşhisi için de veri toplar. Google ve Apple bunları kendi politikalarına göre, yurt dışında da işler. Hukuki sebep,
 bağlantıyı kurarak verdiğin açık rızandır. Oradaki adın, resmin ya da kimliğin sunucumuza ulaşmaz.
 
-Bağlantıyı *Ayarlar*'da aynı satıra yeniden basarak bitirirsin. Profiline işlenmiş olanlar orada kalır; *Verilerimi sil*
+Bağlantıyı *Ayarlar*'da aynı satıra yeniden basarak bitirirsin; Google kitaplığı da uygulama kapanınca durur. Profiline işlenmiş olanlar orada kalır; *Verilerimi sil*
 de onlara ulaşamaz. Onları Google Play Games ya da Game Center hesabının ayarlarından silebilirsin.
 
 ## Bize yazarsan

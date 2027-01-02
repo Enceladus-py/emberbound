@@ -519,7 +519,7 @@ mod tests {
             assert!(batch.contains(&format!(r#""key":"{key}""#)), "{key}: {batch}");
         }
         assert_eq!(
-            app.world().resource::<PlayerProfile>().shared_stats.to_erase(),
+            app.world().resource::<PlayerProfile>().shared_stats.to_erase(0),
             None,
             "nothing is deleted unasked"
         );
@@ -536,7 +536,7 @@ mod tests {
         play_a_run(&mut app);
         assert!(uploaded(&kept).is_empty(), "{:?}", uploaded(&kept));
         let profile = app.world().resource::<PlayerProfile>();
-        assert!(profile.shared_stats.to_erase().is_some() && profile.shared_stats.key().is_none());
+        assert!(profile.shared_stats.to_erase(0).is_some() && profile.shared_stats.key().is_none());
     }
 
     #[test]

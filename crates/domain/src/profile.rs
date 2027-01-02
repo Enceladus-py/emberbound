@@ -298,6 +298,11 @@ impl Profile {
     /// The format [`Profile::to_text`] writes.
     pub const VERSION: u32 = 1;
 
+    /// Which notice the players' yeses to the play stats and the ranking are
+    /// given to. Raise it when what the game sends, keeps or uses it for
+    /// changes, so that they are asked again.
+    pub const NOTICE: u32 = 1;
+
     /// The profile to start with, from what storage holds: the saved profile
     /// if there is one, otherwise a fresh one that keeps the best run saved
     /// by older builds (`legacy_best_run`, in [`BestRun::to_text`] form).
@@ -339,7 +344,23 @@ impl Profile {
 
     /// Whether the server is yet to hear that something is to be deleted.
     pub fn data_to_delete(&self) -> bool {
-        self.shared_stats.to_erase().is_some() || !self.ranking.leaving.is_empty()
+        self.shared_stats.erasing() || !self.ranking.leaving.is_empty()
+    }
+
+    /// Whether the player agreed to send anything: play stats, or results to
+    /// the day's ranking.
+    pub fn sends_data(&self) -> bool {
+        self.settings.analytics || self.ranking.joined
+    }
+
+    /// The saved yeses were given to an older notice than this build's, so they
+    /// don't count for what it does: nothing is sent until the player is asked
+    /// again. Who had said no to the play stats is not.
+    fn ask_for_consent_again(&mut self) {
+        if std::mem::take(&mut self.settings.analytics) {
+            self.settings.analytics_asked = false;
+        }
+        self.ranking.joined = false;
     }
 
     /// What is left when the player erases their progress. Everything earned

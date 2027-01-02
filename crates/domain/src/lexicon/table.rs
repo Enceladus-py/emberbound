@@ -898,7 +898,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         ],
         AnalyticsConsent => [
             "Turning it on gives your explicit consent to our using them to balance the game. Turning it off takes it back.",
-            "Açman, bunların oyunu dengelemek için işlenmesine açık rıza vermendir. Kapatman rızanı geri alır.",
+            "Açarsan bunların oyunu dengelemek için işlenmesine açık rıza vermiş olursun. Kapatırsan rızanı geri alırsın.",
         ],
         BackToRun => ["Back to your run...", "Turuna dönülüyor..."],
         ShareStatsTitle => ["Help us balance the game?", "Oyunu dengelememize yardım eder misin?"],

@@ -32,7 +32,7 @@ pub(crate) fn plugin(app: &mut App) {
         .init_resource::<Joining>()
         .add_systems(OnEnter(GameState::Ranking), (ask, spawn_screen))
         .add_systems(OnExit(GameState::Ranking), |mut joining: ResMut<Joining>| joining.0 = false)
-        .add_systems(Update, (choose, go_back, fill_board).run_if(in_state(GameState::Ranking)));
+        .add_systems(Update, ((choose, fill_board).chain(), go_back).run_if(in_state(GameState::Ranking)));
 }
 
 /// What a button here does.
@@ -316,10 +316,11 @@ fn consent(own: &mut ChildSpawnerCommands, record: &RankRecord, lang: Lang) {
     own.spawn(Node { flex_grow: 1.0, ..default() });
     own.spawn(wrapped(say(lang, Key::RankingConsent), theme::XP));
     own.spawn(Node { column_gap: px(12), ..default() }).with_children(|row| {
-        let yes = button(1, say(lang, Key::RankingConsentYes), font::SMALL, 220.0);
-        row.spawn((Item::Ask(RankingAsk::Join), MenuRow(0), yes));
-        let no = button(2, say(lang, Key::RankingConsentNo), font::SMALL, 144.0);
+        // First, so that a key pressed twice agrees to nothing.
+        let no = button(1, say(lang, Key::RankingConsentNo), font::SMALL, 144.0);
         row.spawn((Item::Consent(false), MenuRow(0), no));
+        let yes = button(2, say(lang, Key::RankingConsentYes), font::SMALL, 220.0);
+        row.spawn((Item::Ask(RankingAsk::Join), MenuRow(0), yes));
     });
     if PRIVACY_LINKED {
         let policy = button(3, say(lang, Key::PrivacyPolicy), font::SMALL, 376.0);

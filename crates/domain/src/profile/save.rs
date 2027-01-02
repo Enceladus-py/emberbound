@@ -90,6 +90,7 @@ impl Profile {
         if s.simple_menu {
             lines.push("settings.simple_menu=1".to_owned());
         }
+        lines.push(format!("consent.notice={}", Profile::NOTICE));
         lines.push(format!("settings.analytics={}", flag(s.analytics)));
         if s.analytics_asked {
             lines.push("settings.analytics_asked=1".to_owned());
@@ -200,11 +201,17 @@ impl Profile {
         let mut best_run = String::new();
         let mut best_run_extra = Vec::new();
         let (mut tutorial_saved, mut guide_saved) = (false, false);
+        // Saves from before the notice had a number have none.
+        let mut notice = 0;
         for line in text.lines() {
             let Some((key, value)) = line.split_once('=') else { continue };
             let (key, value) = (key.trim(), value.trim());
             tutorial_saved |= key == "tutorial_done";
             guide_saved |= key == "guide.story";
+            if key == "consent.notice" {
+                notice = value.parse().unwrap_or(0);
+                continue;
+            }
             match key.strip_prefix("best_run.") {
                 Some(field) if BestRun::FIELDS.contains(&field) => {
                     best_run.push_str(&format!("{field}={value}\n"))
@@ -232,6 +239,9 @@ impl Profile {
         if !guide_saved && profile.stats.runs > 0 {
             // Likewise the guide: they know everyone in camp.
             profile.guide = crate::guide::Guide::known();
+        }
+        if notice < Profile::NOTICE {
+            profile.ask_for_consent_again();
         }
         // The realm needs the tuning's threshold: run setup checks it.
         profile.selected = profile.playable_with(profile.selected, None, TESTING_UNLOCK_ALL);

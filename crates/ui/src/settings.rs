@@ -308,13 +308,21 @@ struct DataTakenBack(bool);
 
 /// How far the deletion the player asked for has got.
 fn deletion_value(profile: &Profile, outside: &Outside, lang: Lang) -> String {
-    match (profile.data_to_delete(), outside.ranking.asking, outside.taken_back.0) {
-        (true, true, _) => say(lang, Key::DeleteDataAsking),
-        // The game tells the server at the next main menu, or as it opens.
-        (true, false, _) => say(lang, Key::DeleteDataWaits),
-        (false, _, true) => say(lang, Key::DeleteDataDone),
-        (false, _, false) => String::new(),
+    // A result also waits to be taken off when they only left the ranking, and
+    // then the stats stay.
+    let asked = outside.taken_back.0 || profile.shared_stats.erasing();
+    if !asked || profile.sends_data() {
+        return String::new();
     }
+    let key = match (profile.data_to_delete(), outside.ranking.asking) {
+        (true, true) => Key::DeleteDataAsking,
+        // The game tells the server at the next main menu, or as it opens.
+        (true, false) => Key::DeleteDataWaits,
+        // They shared again since.
+        (false, _) if profile.shared_stats.key().is_some() => return String::new(),
+        (false, _) => Key::DeleteDataDone,
+    };
+    say(lang, key)
 }
 
 /// What some rows tell of that is not the profile's: the phone's game service
@@ -948,7 +956,7 @@ mod tests {
             app.world_mut().resource_mut::<Messages<RankingAsk>>().drain().collect()
         };
         press(&mut app, Row::DeleteData);
-        press(&mut app, Row::Privacy);
+        press(&mut app, Row::Contact);
         press(&mut app, Row::DeleteData);
         assert!(asked(&mut app).is_empty() && !app.world().resource::<PlayerProfile>().data_to_delete());
         assert_eq!(value(&mut app), "");
@@ -962,10 +970,37 @@ mod tests {
         assert_eq!(value(&mut app), "DELETING...");
         app.world_mut().resource_mut::<Ranking>().asking = false;
         let mut profile = app.world_mut().resource_mut::<PlayerProfile>();
-        let keys = profile.shared_stats.to_erase().unwrap();
-        profile.shared_stats.answered(&keys, "erased");
+        let keys = profile.shared_stats.to_erase(3).unwrap();
+        profile.shared_stats.answered(3, &keys, "erased");
         app.update();
         assert_eq!(value(&mut app), "DELETED");
+        // They share again, and stop: that is on the server.
+        for share in [true, false] {
+            let mut profile = app.world_mut().resource_mut::<PlayerProfile>();
+            profile.settings.choose_analytics(share);
+            profile.shared_stats.begin(3, key_of(2, 2));
+            app.update();
+            assert_eq!(value(&mut app), "");
+        }
+    }
+
+    #[test]
+    fn leaving_the_ranking_does_not_read_as_deleting_the_stats() {
+        let mut app = settings_app();
+        app.insert_resource(CanSendStats);
+        app.insert_state(GameState::Settings);
+        let key = emberbound_domain::ranking::key_of;
+        {
+            let mut profile = app.world_mut().resource_mut::<PlayerProfile>();
+            profile.shared_stats.begin(3, key(1, 1));
+            profile.ranking.leaving.push((3, key(2, 2)));
+        }
+        app.update();
+        app.update();
+        press(&mut app, TabButton(SettingsTab::About));
+        let mut values = app.world_mut().query::<(&RowValue, &Text)>();
+        let (_, text) = values.iter(app.world()).find(|(value, _)| value.0 == Row::DeleteData).unwrap();
+        assert_eq!(text.0, "");
     }
 
     #[test]

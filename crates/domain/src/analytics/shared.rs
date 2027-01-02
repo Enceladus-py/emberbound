@@ -14,6 +14,9 @@ pub struct SharedStats {
     /// The keys of what the player wants deleted, until the server has said
     /// that it is.
     erasing: Vec<String>,
+    /// The keys it has deleted by, and the day it did: once more on a later one,
+    /// for what was still on its way to it then.
+    erased: Vec<(u32, String)>,
 }
 
 impl SharedStats {
@@ -52,10 +55,17 @@ impl SharedStats {
         self.erasing.extend(self.days.drain(..).map(|(_, key)| key));
     }
 
-    /// The keys to ask the server to delete by next, if any.
-    pub fn to_erase(&self) -> Option<Vec<String>> {
-        let some = self.erasing.len().min(SharedStats::MOST_KEYS);
-        (some > 0).then(|| self.erasing[..some].to_vec())
+    /// Whether the server is yet to delete what the player wants deleted.
+    pub fn erasing(&self) -> bool {
+        !self.erasing.is_empty()
+    }
+
+    /// The keys to ask the server to delete by next on `day`, if any.
+    pub fn to_erase(&self, day: u32) -> Option<Vec<String>> {
+        let again = self.erased.iter().filter(|(on, _)| *on != day).map(|(_, key)| key);
+        let keys: Vec<String> =
+            self.erasing.iter().chain(again).take(SharedStats::MOST_KEYS).cloned().collect();
+        (!keys.is_empty()).then_some(keys)
     }
 
     /// The request for `keys`, as the server reads it.
@@ -63,13 +73,15 @@ impl SharedStats {
         format!("{{\"schema\":1,\"ask\":\"erase\",\"keys\":[\"{}\"]}}", keys.join("\",\""))
     }
 
-    /// The server answered the request for `keys` with `told`. Returns whether
+    /// The server answered the request for `keys` on `day` with `told`. Returns whether
     /// they are deleted; anything but its word for it leaves them to be asked
     /// for again.
-    pub fn answered(&mut self, keys: &[String], told: &str) -> bool {
+    pub fn answered(&mut self, day: u32, keys: &[String], told: &str) -> bool {
         let erased = told.trim() == SharedStats::ERASED;
         if erased {
-            self.erasing.retain(|key| !keys.contains(key));
+            self.erased.retain(|(_, key)| !keys.contains(key));
+            let done = self.erasing.extract_if(.., |key| keys.contains(key));
+            self.erased.extend(done.map(|key| (day, key)));
         }
         erased
     }
@@ -77,9 +89,11 @@ impl SharedStats {
     /// `key=value` lines for the profile, read back by [`SharedStats::read`].
     pub(crate) fn to_lines(&self) -> Vec<String> {
         let mut lines = Vec::new();
-        if !self.days.is_empty() {
-            let days: Vec<String> = self.days.iter().map(|(day, key)| format!("{day},{key}")).collect();
-            lines.push(format!("shared.days={}", days.join(";")));
+        for (field, keyed) in [("days", &self.days), ("erased", &self.erased)] {
+            if !keyed.is_empty() {
+                let keyed: Vec<String> = keyed.iter().map(|(day, key)| format!("{day},{key}")).collect();
+                lines.push(format!("shared.{field}={}", keyed.join(";")));
+            }
         }
         if !self.erasing.is_empty() {
             lines.push(format!("shared.erasing={}", self.erasing.join(";")));
@@ -92,6 +106,7 @@ impl SharedStats {
     pub(crate) fn read(&mut self, field: &str, value: &str) -> bool {
         match field {
             "days" => self.days = value.split(';').filter_map(read_keyed).collect(),
+            "erased" => self.erased = value.split(';').filter_map(read_keyed).collect(),
             "erasing" => {
                 self.erasing = value.split(';').filter(|key| is_key(key)).map(str::to_owned).collect();
             }
@@ -141,26 +156,43 @@ mod tests {
         stats.begin(7, key(3));
         assert_eq!(stats.key(), Some(key(1).as_str()));
         stats.erase();
-        assert_eq!(stats.to_erase().unwrap(), [key(2), key(1)]);
+        assert_eq!(stats.to_erase(8).unwrap(), [key(2), key(1)]);
     }
 
     #[test]
     fn erased_keys_are_asked_for_until_the_server_says_so_and_never_used_again() {
         let mut stats = shared(3);
-        assert_eq!(stats.to_erase(), None);
+        assert_eq!(stats.to_erase(3), None);
         stats.erase();
         assert!(stats.key().is_none() && stats.wants_key(3), "the same day starts on a new one");
         stats.begin(3, key(9));
-        let keys = stats.to_erase().unwrap();
+        let keys = stats.to_erase(3).unwrap();
         assert_eq!(keys, [key(1), key(2), key(3)]);
         for refusal in
             ["", "not a request", "not found", "<html>Sign in</html>", "day 3\nleague 1\nplayers 0\n"]
         {
-            assert!(!stats.answered(&keys, refusal));
-            assert_eq!(stats.to_erase().as_ref(), Some(&keys), "{refusal}");
+            assert!(!stats.answered(3, &keys, refusal));
+            assert_eq!(stats.to_erase(3).as_ref(), Some(&keys), "{refusal}");
         }
-        assert!(stats.answered(&keys, "erased\n"));
-        assert_eq!((stats.to_erase(), stats.key()), (None, Some(key(9).as_str())));
+        assert!(stats.erasing() && stats.answered(3, &keys, "erased\n"));
+        assert_eq!((stats.to_erase(3), stats.key()), (None, Some(key(9).as_str())));
+    }
+
+    /// Stats that were still on their way when the player had them deleted
+    /// reach the server behind the request.
+    #[test]
+    fn what_was_on_its_way_is_deleted_on_a_later_day() {
+        let mut stats = shared(2);
+        stats.erase();
+        let keys = stats.to_erase(2).unwrap();
+        assert!(stats.answered(2, &keys, "erased"));
+        assert!(!stats.erasing() && stats.to_erase(2).is_none());
+        let mut stats = read_back(&stats);
+        assert_eq!(stats.to_erase(3).as_ref(), Some(&keys));
+        assert!(!stats.erasing(), "the player was told that it is done");
+        assert!(!stats.answered(3, &keys, "") && stats.to_erase(4).is_some());
+        assert!(stats.answered(4, &keys, "erased"));
+        assert_eq!(stats, SharedStats::default(), "twice is enough");
     }
 
     #[test]
@@ -170,9 +202,9 @@ mod tests {
         stats.erase();
         assert_eq!(read_back(&stats), stats);
         let mut asked = Vec::new();
-        while let Some(keys) = stats.to_erase() {
+        while let Some(keys) = stats.to_erase(500) {
             assert!(SharedStats::request(&keys).len() < 4_096, "the server's MAX_BODY");
-            assert!(stats.answered(&keys, "erased"));
+            assert!(stats.answered(500, &keys, "erased"));
             asked.extend(keys);
         }
         let first = key(6);
@@ -191,8 +223,9 @@ mod tests {
         let mut stats = SharedStats::default();
         assert!(stats.read("days", &format!("x;3,{};4,short;;", key(3))));
         assert!(stats.read("erasing", &format!("{};no\"key", key(4))));
+        assert!(stats.read("erased", &format!("2,{};z", key(5))));
         assert!(!stats.read("else", ""));
         assert_eq!(stats.key(), Some(key(3).as_str()));
-        assert_eq!(stats.to_erase().unwrap(), [key(4)]);
+        assert_eq!(stats.to_erase(3).unwrap(), [key(4), key(5)]);
     }
 }

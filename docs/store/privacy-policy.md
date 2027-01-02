@@ -18,7 +18,8 @@ In the game open *Settings*, go to *About* and select *Delete my data* twice. Th
 the ranking are deleted from our server, sharing turns off, you leave the ranking, and your name there is deleted from your
 phone too. Your progress in the game stays.
 Without a connection the game keeps the request and sends it again when you come back to the main menu with one, or the
-next time the game opens. What is deleted also leaves the server's own backups after 30 days at most.
+next time the game opens. Once they are deleted it
+sends the request once more on a later day, for stats that were still on their way. What is deleted also leaves the server's own backups after 30 days at most.
 
 Only the keys on your device tell which data are yours. So delete before you uninstall the app or clear the site's data in
 your browser: the keys go with them, and then neither you nor we can find your stats any more. The keys were added on
@@ -31,7 +32,7 @@ Results are deleted by themselves about three days later in any case.
 
 Your progress, your settings, a run you have not finished and the keys above are on your device: in the app's private
 storage on Android and iOS, in the browser's local storage on the web. We cannot see them. *Reset progress* clears your progress,
-and also takes your results off the ranking's server. Uninstalling the app deletes all that is on your device.
+and also takes your results off the ranking's server; stats you shared stay there, and *Delete my data* deletes them. Uninstalling the app deletes all that is on your device.
 
 If backup is on in your phone, Android may keep a copy of these in your Google account, or iOS in iCloud. Google or Apple
 handles that copy under its own policy; we have no access to it. The *Share* button opens your phone's share sheet with a short
@@ -42,9 +43,10 @@ text about your run, and you choose where it goes.
 The game asks once, after your first run, and *Share play stats* in *Settings* turns them on and off. They are off until
 you turn them on.
 
-- **What:** your runs (hero, realm, length, level, foes beaten), your falls and their cause, your blessings, gear and
-  achievements, gold earned and spent, steps of the tutorial, the game's version, the day they arrived, and a random key that your
-  device draws for that day. The key changes every day and is only there so that you can delete them. There is no name,
+- **What:** that you opened the game; your runs (hero, dragon, realm, length, level, foes and dragons beaten, objectives
+  done, how often you fed your dragon, your perfect dodges, how it ended with the foe that held a grudge); your falls and
+  their cause; your blessings, the synergies you woke, your gear and achievements; gold earned and what you bought with it;
+  steps of the tutorial; the game's version, the day they arrived, and a random key that your device draws for that day. The key changes every day and is only there so that you can delete them. There is no name,
   account, device or player ID.
 - **Why:** only to balance the game.
 - **How:** sent by the game over the internet as you play, automatically.
@@ -66,7 +68,7 @@ You are not in the ranking until you press *Join the ranking* and confirm. *Leav
 - **Why:** only to show the day's ranking and to pay the first ten in gold of the game, which has no value outside it.
 - **How:** sent by the game over the internet while you are in the ranking, automatically.
 - **Legal ground:** your explicit consent (KVKK Article 5/1; GDPR Article 6(1)(a)). The game asks for it separately as you join.
-  *Leave* takes it back and deletes your results.
+  *Leave* takes it back and deletes your results, or does so as soon as the game reaches the server if you are offline.
 - **How long:** about three days, then they are deleted by themselves.
 - **Who gets them:** Cloudflare, which runs the server. And everyone who opens the ranking sees the name, the points, the realm and the
   length of the run of the best ten; the first of a day is shown the day after too. Your name stays the same until you
@@ -102,7 +104,7 @@ also collects data for analytics and diagnostics of its own. Google and Apple ha
 too. The legal ground is the explicit consent you give by linking. Your name, picture or ID from there never reaches our
 server.
 
-You end it in *Settings* by pressing the same line again. What is already in your profile there stays, and *Delete my
+You end it in *Settings* by pressing the same line again; Google's library stops when the app is closed. What is already in your profile there stays, and *Delete my
 data* cannot reach it; you can delete it in the settings of your Google Play Games or Game Center account.
 
 ## If you write to us
