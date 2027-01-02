@@ -1595,6 +1595,8 @@ fn skip_tutorial(mut profile: ResMut<PlayerProfile>) {
 /// Makes `profile` one that has been played a while.
 fn played(profile: &mut Profile) {
     profile.stats.runs = profile.stats.runs.max(5);
+    // Asked only where the tour asks: the question holds the camp's hero still.
+    profile.settings.choose_analytics(false);
     profile.gold = 1_250;
     profile.unlocked_heroes.extend(HeroId::ALL);
     profile.unlocked_dragons.extend(DragonId::ALL);
